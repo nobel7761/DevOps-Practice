@@ -1,803 +1,884 @@
 {
   "lesson": {
-    "oneLiner": "এই chapter শেষে তুমি কাজ অনুযায়ী Opus/Sonnet/Haiku বাছতে, thinking (adaptive), effort ও fast mode বুঝতে, model আপগ্রেডের breaking change সামলাতে, `usage` পড়ে cost model বানাতে এবং prompt caching ও Batch API দিয়ে Chai-Bot-এর খরচ কমাতে পারবে।",
+    "oneLiner": "এই chapter শেষে তুমি thinking, effort ও fast mode-এর আচরণ ব্যাখ্যা ও নিয়ন্ত্রণ করতে পারবে, ChaiCart-এর জন্য model tier-কে constraint ধরে বাছতে ও release-এর আগে regression eval চালাতে পারবে, আর usage report পড়ে খরচের আসল কারণ খুঁজে prompt caching, Batch API ও token budget দিয়ে সেটা কমাতে পারবে।",
     "blocks": [
       {
         "type": "markdown",
-        "markdown": "## সকালের ফোন: বিল তিন গুণ!\n\nChaiCart-এর Chai-Bot প্রথম সপ্তাহে ভালোই চলছিল। দ্বিতীয় সপ্তাহের সোমবার সকালে Nusrat Apu Rafi-কে ডাকলেন।\n\n**Nusrat Apu:** \"Rafi, এই মাসের Anthropic বিলটা দেখেছ? গত সপ্তাহের চেয়ে প্রায় তিন গুণ। traffic তো তিন গুণ হয়নি।\"\n\nRafi লগ খুলে দেখল তিনটা জিনিস ঘটেছে:\n\n1. সবচেয়ে বড় আর দামি model-টা **সব** কাজে ব্যবহার হচ্ছে, এমনকি \"আপনাদের অফিস কখন খোলা?\" ধরনের প্রশ্নেও।\n2. প্রতিটা request-এ প্রায় ৮,০০০ token-এর policy আর tool definition নতুন করে পাঠানো হচ্ছে, কোনো caching নেই।\n3. রাতে যে ৫,০০০ পুরোনো অর্ডারের review summary বানানো হয় সেটাও realtime API দিয়ে, যদিও সকালের আগে কেউ ফলাফল দেখে না।\n\n**Nusrat Apu:** \"তিনটাই ঠিক করা যায়। আজ তুমি শিখবে কোন কাজে কোন model, কখন thinking দরকার, token কীভাবে মাপতে হয়, cache কীভাবে কাজ করে আর কোন কাজ batch-এ পাঠানো যায়। আর শেষে একটা ছোট lab করে নিজের চোখে cache hit দেখবে।\"\n\nএই chapter-এর সব তথ্য আমরা Anthropic-এর official docs থেকে মিলিয়ে নিয়েছি। Claude platform দ্রুত বদলায়, তাই কোথাও সংখ্যা বা model-এর নাম সময়ের সাথে বদলে যেতে পারে। পরীক্ষার প্রস্তুতির সময় মনে রাখবে: **নীতি (principle) স্থির, নির্দিষ্ট সংখ্যা বদলায়।**\n\n### আজকের ছয়টা বিষয়\n\n| # | বিষয় | Chai-Bot-এর কোন সমস্যা সমাধান করে |\n|---|---|---|\n| ১ | Opus vs Sonnet vs Haiku | সব কাজে সবচেয়ে দামি model |\n| ২ | Fast mode, extended/adaptive thinking, effort | কখন কত চিন্তা, কত দ্রুত উত্তর |\n| ৩ | Model version pinning ও breaking changes | model বদলালে হঠাৎ 400 error |\n| ৪ | Token usage tracking ও cost modeling | বিলের হিসাব নেই |\n| ৫ | Prompt caching ও check-pointing | প্রতি request-এ একই ৮,০০০ token |\n| ৬ | Realtime vs Batch | রাতের কাজ realtime-এ |"
+        "markdown": "## শুরুর আগে: এই chapter-এর শব্দগুলো\n\nএই chapter-এ তিনটা বিষয় আছে: Claude কতটা ভাববে ও কতটা যত্ন নেবে (generation), কোন model বাছবে (tier), আর খরচ কোথায় বেশি যায় ও কমানো যায় কীভাবে (cost)। এর প্রতিটায় কিছু শব্দ বারবার আসবে। কোনো শব্দ না জানলে বাকি অংশ কঠিন লাগবে, তাই আগে এক জায়গায় সহজ মানে দিলাম। পরে কোথাও আটকালে এই টেবিলে ফিরে এসো।\n\n| শব্দ | সহজ মানে | উপমা বা উদাহরণ |\n|---|---|---|\n| **Token** | লেখার ছোট টুকরো। খরচ আর সীমা এতে মাপা হয় (ch01-এ বিস্তারিত) | একটা শব্দ কয়েকটা token হতে পারে |\n| **Thinking** (থিংকিং) | উত্তর লেখার আগে model-এর ভেতরের যুক্তির ধাপ | রাফ খাতায় হিসাব; ব্যবহারকারী শুধু চূড়ান্ত লেখাটা দেখে |\n| **Adaptive thinking** | Claude নিজে ঠিক করে কখন আর কতটা ভাববে | রিকশাওয়ালা বোঝে কোন মোড়ে গতি কমাতে হবে |\n| **budget_tokens** | পুরনো পদ্ধতিতে thinking-এর জন্য একটা সংখ্যা বেঁধে দেওয়া | \"এই প্রশ্নে ১০ মিনিট\" বরাদ্দ। নতুন model এটা নেয় না |\n| **Effort** (ইফোর্ট) | উত্তরে কতটা যত্ন নেওয়া হবে: low থেকে max | একই রাঁধুনি, কম বা বেশি সময় নিয়ে রান্না |\n| **Fast mode** | একই model, কিন্তু বেশি দামে দ্রুত output | এক্সপ্রেস ডেলিভারি |\n| **max_tokens** | একটা request-এর output-এর শেষ সীমা (thinking সহ) | টিফিন বক্সের আয়তন; বেশি ভাত ঢুকবে না |\n| **stop_reason** | উত্তর কেন থামল তার কারণ | `end_turn` = স্বাভাবিক শেষ; `max_tokens` = বাক্স ভরে গেছে |\n| **usage** | response-এর সাথে আসা হিসাব: কত input, কত output, cache-এর কত | বিদ্যুতের মিটার রিডিং |\n| **Cache write** | প্রথমবার একটা অংশ জমা করে রাখা; একটু বেশি দাম | টিফিন বক্সে ভাত তোলা |\n| **Cache read (hit)** | জমা অংশ আবার ব্যবহার; অনেক সস্তা | বক্স থেকে নতুন করে না রেঁধে বের করা |\n| **Prefix** | request-এর শুরু থেকে একটা জায়গা পর্যন্ত হুবহু একই অংশ | দুটো বই প্রথম পাতা থেকে মিললে তবেই \"একই বই\" |\n| **Breakpoint** (`cache_control`) | \"এখানে cache জমাও\" লেখা চিহ্ন | খাতায় বুকমার্ক |\n| **TTL** (টিটিএল) | cache কত সময় বাঁচে: 5 মিনিট বা 1 ঘণ্টা | দুধের মেয়াদ |\n| **Batch API** | অনেক request একসাথে জমা দেওয়া, উত্তর পরে নেওয়া; দাম অর্ধেক | রাতে লন্ড্রিতে কাপড় দেওয়া |\n| **Model tier** | একই পরিবারের স্তর: Fable, Opus, Sonnet, Haiku | গাড়ি: ট্রাক, মাইক্রোবাস, রিকশা |\n| **Model ID** | model-এর নাম, request-এর `model` ঘরে যায় | `claude-opus-5-5` |\n| **Alias** | একটা নামের পয়েন্টার, যা পেছনে অন্য সংস্করণে দেখাতে পারে | রাস্তার নামের সাইনবোর্ড |\n| **Snapshot** (স্ন্যাপশট) | একটা নির্দিষ্ট সংস্করণ, যার ওজন বদলায় না | ফটোকপি করা নির্দিষ্ট পাতা |\n| **Deprecated / Retired** | Deprecated = এখনো চলে, কিন্তু সরানোর সময়। Retired = আর চলে না, request 404 পায় | পুরনো লাইসেন্সের মেয়াদ শেষ |\n| **Regression eval** | নতুন model বা setting-এ পুরনো যাচাই-প্রশ্নগুলো আবার চালিয়ে মান মাপা | নতুন বাটখারা দিয়ে আগে নিজের দোকানের ওজন মাপা |\n| **Latency SLA** (লেটেন্সি SLA) | উত্তর আসতে সর্বোচ্চ কত সময় লাগবে, তার চুক্তি | \"৩ সেকেন্ডের মধ্যে উত্তর\" |\n| **Data residency** | data কোন দেশ বা এলাকায় প্রক্রিয়া হবে তার নিয়ম | ব্যাংকের লকার কোন শহরে থাকবে |\n| **Binding constraint** | যে শর্ত কোনোভাবে ভাঙা যাবে না | প্রবেশপত্র ছাড়া পরীক্ষাকেন্দ্রে ঢোকা যায় না |\n| **Dominant cost driver** | মোট খরচের সবচেয়ে বড় অংশ কোনটা | মাসের বিলে সবচেয়ে বড় লাইন |\n| **Token budget** | output বা মোট token-এর একটা সীমা ঠিক করে রাখা | মাসিক হাত খরচের সীমা |\n\n## ChaiCart-এর সমস্যা: মাসের শেষে বিল দ্বিগুণ\n\nChaiCart ঢাকার একটা অনলাইন চায়ের দোকান। তাদের support agent **Chai-Bot** Claude ব্যবহার করে customer-দের প্রশ্নের উত্তর দেয়। নতুন developer **Rafi** গত মাসে model বদলেছে, আর সাথে refund policy আর delivery policy-র একটা লম্বা নথি প্রতিটা request-এর সাথে পাঠানো শুরু করেছে। মাস শেষে bill প্রায় দ্বিগুণ।\n\nRafi ভাবল, \"উত্তর তো আগের মতোই ভালো, তবু খরচ বাড়ল কেন?\" Tech lead **Nusrat Apu** চারটা প্রশ্ন করলেন:\n\n1. নতুন model-এ thinking আর effort কীভাবে বসাতে হয়? পুরনো `budget_tokens` কোড কেন ভাঙছে?\n2. কোন কাজে কোন model বাছা যুক্তিসংগত, আর সেটা কিসের ভিত্তিতে?\n3. model বদলালে যে আচরণ বদলায়, সেটা production-এ ঢোকার আগে কীভাবে ধরা যায়?\n4. bill-এর কোন অংশ সবচেয়ে বেশি, আর উত্তরের চরিত্র না বদলিয়ে খরচ কীভাবে কমে?\n\nএই chapter-এর প্রতিটা অংশ এই চারটা প্রশ্নের একটার উত্তর দেবে। শেষে Rafi-র bill-এর হিসাবও মেলাবে।\n\n## ১. Generation mechanics: thinking, effort ও fast mode\n\n### কী এটা?\n\nClaude একটা উত্তর লেখার সময় তিনটা জিনিস নিয়ন্ত্রণ করা যায়:\n\n- **কতটা ভাববে** (thinking): উত্তরের আগে ভেতরে যুক্তি সাজাবে কিনা, আর কতটা।\n- **কতটা যত্ন নেবে** (effort): পুরো উত্তরে, মানে যুক্তি, লেখা আর tool call সবকিছুতে কতটা শক্তি যাবে।\n- **কত দ্রুত লিখবে** (fast mode): একই model, কিন্তু দ্রুত output পাওয়া যাবে, তার জন্য বাড়তি দাম।\n\nউপমা: একজন রাঁধুনি। thinking হলো রান্নার আগে রাফ খাতায় হিসাব করা। effort হলো কতটা সময় নিয়ে সাজিয়ে পরিবেশন করা। fast mode হলো রান্নার দ্রুততা কিনে নেওয়া, যার জন্য বেশি টাকা দিতে হয়।\n\n### কীভাবে কাজ করে: একটা request-এর কোড\n\nনিচের কোডটা ChaiCart-এর Chai-Bot থেকে নেওয়া একটা সরল request। এটা official Python SDK দিয়ে লেখা:\n\n```python\nimport os\nimport anthropic\n\nclient = anthropic.Anthropic()\nMODEL = os.environ[\"CLAUDE_MODEL\"]\n\nresponse = client.messages.create(\n    model=MODEL,\n    max_tokens=4000,\n    thinking={\"type\": \"adaptive\"},\n    output_config={\"effort\": \"medium\"},\n    messages=[{\"role\": \"user\", \"content\": \"ChaiCart-এর refund policy সংক্ষেপে বলো।\"}],\n)\n\nprint(response.stop_reason)\nprint(response.usage.input_tokens, response.usage.output_tokens)\n```\n\n| লাইন | মানে |\n|---|---|\n| `import os`, `import anthropic` | Python-এর environment পড়ার সুবিধা আর official SDK আনা হলো |\n| `client = anthropic.Anthropic()` | API key `ANTHROPIC_API_KEY` নামের environment variable থেকে SDK নিজে পড়ে; key কোডে লেখা হয় না |\n| `MODEL = os.environ[\"CLAUDE_MODEL\"]` | model-এর নাম কোডে বসানো নেই। model বদলাতে কোড বদলাতে হয় না, শুধু environment বদলাতে হয় |\n| `model=MODEL` | কোন model চলবে। এটা একটা model ID, যার কথা section ৩-এ আসবে |\n| `max_tokens=4000` | এই উত্তরের output-এর শেষ সীমা। thinking-এর token-ও এর ভেতরে ঢোকে |\n| `thinking={\"type\": \"adaptive\"}` | Claude নিজে ঠিক করবে কখন ভাববে আর কতটা |\n| `output_config={\"effort\": \"medium\"}` | output-এর যত্নের মাত্রা। এটা thinking-এর ভেতরে নয়, আলাদা `output_config`-এ বসে |\n| `messages=[...]` | user-এর প্রশ্ন। এখানে শুধু একটা message আছে |\n| `response.stop_reason` | উত্তর কেন থামল: স্বাভাবিক শেষ, নাকি বাক্স ভরে গেছে |\n| `response.usage` | কত input token আর কত output token গেল, তার হিসাব |\n\n### Thinking-এর চারটা রূপ\n\n| `thinking` ধরন | মানে | কোথায় চলে |\n|---|---|---|\n| `{\"type\": \"adaptive\"}` | নতুন পদ্ধতি। Claude নিজে ঠিক করে কখন ও কতটা ভাববে | নতুন model-এর মূল পথ (4.6 প্রজন্ম ও তার পরে) |\n| `{\"type\": \"disabled\"}` | ভাববে না | Haiku 5.5-এ `high` বা তার নিচের effort-এ চলে। Opus 5.5-এ কোনো effort-এই চলে না (400)। Opus 5-এ `xhigh`/`max`-এ চলে না (400) |\n| `{\"type\": \"between_tools\"}` | শুরুতে ভাববে না, তবে tool call-এর মাঝে ভাবতে পারে | Sonnet 5.5-এ `low`, `medium`, `high`-এ চলে। `xhigh`/`max`-এ 400 |\n| `{\"type\": \"enabled\", \"budget_tokens\": N}` | পুরনো manual পদ্ধতি: একটা সংখ্যা বেঁধে দেওয়া | Opus 4.6 ও Sonnet 4.6-এ deprecated। 4.7 ও তার পরের model-এ 400 error |\n\n### Effort-এর স্তর\n\n| effort | কী বোঝায় | কখন |\n|---|---|---|\n| `low` | সবচেয়ে কম token, সবচেয়ে দ্রুত। কম কাজে বেশি সংক্ষেপ | সহজ প্রশ্ন, ছোট subagent, high-volume কাজ |\n| `medium` | সুষম মাঝামাঝি। agentic কাজের ভালো শুরু | Opus 5.5 ও Haiku 5.5-এর ডিফল্ট |\n| `high` | জটিল যুক্তির জন্য যতটা লাগে তত খরচ | Sonnet 5.5, Sonnet 5, Opus 5, Fable 5.x-এর ডিফল্ট |\n| `xhigh` | দীর্ঘ, agentic ও coding কাজ (অনেকক্ষণ ধরে চলা) | Sonnet 4.6-এ নেই। বাকি সাম্প্রতিক model-এ আছে |\n| `max` | সীমা ছাড়া সর্বোচ্চ সক্ষমতা | শুধু মাপার জন্য বা দরকারী কয়েকটা কঠিন কাজে। বেশির ভাগ কাজে অপচয় |\n\nমূল নিয়মগুলো সহজ কথায়:\n\n- **Effort একটা soft নির্দেশনা, কড়া সীমা নয়।** কম effort-এও কঠিন সমস্যায় Claude ভাবতে পারে, শুধু কম ভাবে।\n- **Effort সব output token-এ কাজ করে:** লেখা, tool call-এর argument, আর thinking। কম effort-এ tool call-ও কম হয়।\n- **ডিফল্ট model ভেদে আলাদা।** Opus 5.5 ও Haiku 5.5-এ ডিফল্ট `medium`, আর Opus 5-এ `high`। তাই পুরনো model থেকে নতুনে গেলে effort না বসালে আচরণ বদলে যায়। এটা পরে release planning-এ বড় trap।\n- **ডিফল্ট-সমান মান দিলে কিছু বদলায় না।** `effort` সরাসরি model-এর ডিফল্টের সমান লিখলে আচরণ আর prompt cache দুটোই একই থাকে।\n\n### Thinking ও max_tokens: টিফিন বক্সের নিয়ম\n\nthinking-এর token `max_tokens`-এর ভেতরেই গোনা হয়। অর্থাৎ thinking যদি বেশি খায়, উত্তরের জায়গা কমে যায়। `stop_reason` যদি `max_tokens` হয়, তাহলে উত্তর মাঝপথে কাটা গেছে। দুটো উপায় আছে:\n\n1. `max_tokens` বাড়ানো, যাতে thinking আর উত্তর দুটোই ধরে।\n2. effort কমানো, যাতে Claude কম ভাবে আর উত্তরের জন্য জায়গা বাঁচে।\n\nকোনটা ঠিক, তা নির্ভর করে কাটা উত্তরগুলোর যুক্তির প্রয়োজন ছিল কিনা। যুক্তির দরকার থাকলে `max_tokens` বাড়াও। যুক্তি অতিরিক্ত হয়ে গেলে effort কমাও।\n\n### Thinking-এর খরচ: যা দেখা যায় আর যা বিল হয়\n\n`display` নামের একটা setting ঠিক করে thinking-এর লেখা response-এ দেখা যাবে কিনা (`summarized` বা `omitted`)। কিন্তু বিল দুই ক্ষেত্রেই একই। কারণ Claude আসলে যতটা ভেবেছে, সেই পুরো thinking token output হিসাবে বিল হয়, দেখানো লেখাটুকু নয়। এই কারণে response দেখে খরচ আন্দাজ করলে ভুল হবে। সঠিক সংখ্যাটা `usage.output_tokens_details.thinking_tokens`-এ থাকে। `output_tokens` সব output-এর মোট, যা বিলের মূল ভিত্তি। stream করলে এই ভাগের হিসাব শুধু শেষ `message_delta` event-এ আসে।\n\n### Tool use-এর সাথে: thinking কীভাবে মেশে\n\nAdaptive thinking-এ Claude tool call-এর মাঝেও ভাবতে পারে, অর্থাৎ প্রতিটা tool result দেখে পরের পদক্ষেপ ঠিক করে। এটাকে interleaved thinking বলে, এবং আলাদা beta header লাগে না। দুটো নিয়ম মনে রাখবে:\n\n- tool use চলাকালীন thinking block-কে অপরিবর্তিতভাবে আবার পাঠাতে হয়। কোড দিয়ে তার লেখা বদলালে যুক্তির ধারাবাহিকতা নষ্ট হয়।\n- Opus 4.5 ও পরবর্তী, Sonnet 4.6 ও পরবর্তী, Haiku 5.5, আর সব Fable ও Mythos model-এ আগের turn-এর thinking block ডিফল্টভাবে রাখা থাকে। তাই শুধু tool result যোগ হলে cache ভাঙে না।\n\nএফেক্টের আরেকটা দিক: effort কম হলে tool call কম হয়। আর tool-এর ফলাফল প্রক্রিয়া করা follow-up request-এ thinking নাও থাকতে পারে, এমনকি `xhigh` বা `max`-এও।\n\n### Caching ও streaming-এর সাথে\n\n- **top-level effort বা thinking config বদলালে cache ভাঙে।** কারণ এই মানগুলো prompt-এর রূপে ঢুকে যায়। যেমন একটা conversation-এর তৃতীয় request-এ effort `medium` থেকে `low` করলে, তৃতীয় request-এ `cache_read` শূন্য আর `cache_creation` পূর্ণ হয়।\n- **Per-message effort cache রাখে।** কিছু model-এ (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.x, Opus 5, মূলত beta) একটা message-এর ভেতরে effort বদলানো যায়, এবং তাতে আগের cache অক্ষত থাকে। model সাপোর্ট দেখে নিতে হবে।\n- **Streaming-এ thinking-ও event হিসেবে আসে।** thinking-এর লেখা আংশিকভাবে আসে, আর শেষে উত্তর। event-এর ক্রম ch03-এ বিস্তারিত।\n\n### Sampling parameter: নতুন API version-এর নিয়ম\n\n`temperature`, `top_p`, `top_k` নতুন API version `2026-10-21`-এ সরানো হয়েছে। এই version বা তার পরে পাঠালে request 400 error দেয়। ch01-এ শিখেছ যে temperature 0 দিলেও উত্তর হুবহু মেলে না। এখন সেই parameter-ই পাঠানো যায় না। আচরণ নিয়ন্ত্রণ করতে হবে prompt, effort আর code-এর validation দিয়ে।\n\n### Fast mode: দাম দিয়ে গতি\n\nFast mode-এ `speed: \"fast\"` পাঠালে output token প্রতি সেকেন্ডে (output tokens per second) আগের চেয়ে প্রায় 2.5 গুণ পর্যন্ত বাড়তে পারে। মনে রাখার কথা:\n\n- এটা শুধু output-এর গতি বাড়ায়। প্রথম token কত তাড়াতাড়ি আসে (time to first token) তা বাড়ায় না।\n- দাম বেশি। docs-এর price table থেকে দেখা যায়, Opus 5.5-এ standard input $4 আর output $20 প্রতি million token, আর fast mode-এ যথাক্রমে $8 আর $40। অর্থাৎ দ্বিগুণ। যোগ করো যে fast mode-এর ওপর prompt caching-এর multiplier-ও লাগে।\n- Batch API-তে fast mode নেই।\n- fast ও standard request একে অপরের cache শেয়ার করে না। তাই fast থেকে standard-এ ফিরে গেলে cache miss হবে।\n- fast mode-এর আলাদা rate limit আছে। সীমা ছাড়ালে 429 আসে, আর `retry-after` দেখে SDK দুইবার আবার চেষ্টা করে। তারপর standard speed-এ ফেরার ব্যবস্থা নিজে করতে হয়।\n- response-এর `usage.speed` বলে দেয় request আসলে `fast` না `standard` চলেছে।\n\nFast mode সাপোর্ট দেখে নিতে হয়। docs অনুযায়ী Fable 5.2, Mythos 5.2 আর Opus 5.5-এ আছে। Opus 5-এ research preview, যার জন্য beta header `fast-mode-2026-02-01` লাগে। Opus 4.6-এ fast চাইলে error আসে না। request standard speed-এ চলে, আর `usage.speed` বলে `standard`।\n\n### Migration: পুরনো budget_tokens কোড নতুন করে লেখা\n\nপুরনো কোড:\n\n```json\n{\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 16000,\n  \"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 10000}\n}\n```\n\nনতুন রূপ:\n\n```json\n{\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 16000,\n  \"thinking\": {\"type\": \"adaptive\"},\n  \"output_config\": {\"effort\": \"high\"}\n}\n```\n\nএখানে `budget_tokens` সরে গেছে। গভীরতার নিয়ন্ত্রণ এখন `output_config.effort` দিয়ে। `effort: high` এখানে Sonnet 4.6-এর ডিফল্ট, তাই লিখলেও আচরণ একই। কিন্তু শুধু syntax বদলালেই হবে না। আচরণও বদলায়: একটা নির্দিষ্ট budget-এ Claude প্রতিটা turn-এ ভাবত, কিন্তু adaptive-এ Claude নিজে ঠিক করে কোন request-এ ভাববে। কম effort-এ সহজ input-এ thinking একেবারেই হয় না। তাই migration-এর পর eval চালাতে হবে।\n\n> ### Corner case ও advanced\n>\n> - **budget_tokens-এর নিয়ম:** ন্যূনতম 1,024, এবং `max_tokens`-এর চেয়ে কম হতে হবে। manual পদ্ধতিতে interleaved thinking থাকলে ব্যতিক্রম আছে, কিন্তু সেটাও deprecated পথ।\n> - **budget একটা target, কড়া cap নয়।** Claude budget শেষ না করেও থামতে পারে। আসল কড়া সীমা শুধু `max_tokens`।\n> - **Manual budget বদলালে cache ভাঙে।** budget সংখ্যাটা prompt-এর ভেতরে রেন্ডার হয়, তাই এক conversation-এ budget স্থির রাখতে হয়।\n> - **Managed Agents-এ** Claude 4.5 model-এ fixed budget নিজে চালু করে, নতুন model-এ adaptive চলে। সেখানে effort-ই নিয়ন্ত্রণ।\n> - **Thinking বন্ধ করলে কী হবে?** Opus 5.5 সবসময় adaptive থাকে, বন্ধ করা যায় না। তাই \"এই প্রশ্নে ভাবতে দিও না\" বলার বদলে Haiku বা Sonnet-এ effort কমাও, অথবা `between_tools` ব্যবহার করো।\n> - **Prompt দিয়ে thinking থামানো সবসময় কাজ করে না।** Sonnet 5.5, Haiku 5.5 ও Fable 5.2-এ \"সরাসরি উত্তর দাও\" বললেও অনেক সময় ভাবে। নিয়ন্ত্রণ আগে effort দিয়ে করো।"
       },
       {
-        "type": "markdown",
-        "markdown": "## ১. Opus, Sonnet ও Haiku: এক কাজে এক tier\n\nClaude-এর model-গুলো কয়েকটা **tier**-এ সাজানো। সাধারণ ধারণা (docs-এর বর্তমান overview অনুযায়ী) এরকম:\n\n| Tier | docs-এর ভাষায় পরিচয় | Latency (তুলনামূলক) | কখন বাছবে |\n|---|---|---|---|\n| **Haiku** | বেশি পরিমাণ, latency-সংবেদনশীল কাজ: classification, extraction, routing | সবচেয়ে দ্রুত | লাখ লাখ ছোট কাজ, intent চেনা, ট্যাগ বসানো |\n| **Sonnet** | speed আর intelligence-এর সেরা মিশেল | দ্রুত | বেশির ভাগ production কাজের default |\n| **Opus** | দীর্ঘ-চলা agentic coding আর knowledge work | মাঝারি | কঠিন, বহু-ধাপের কাজ যেখানে ভুলের দাম বেশি |\n\nএর ওপরেও আরও শক্তিশালী tier থাকতে পারে (docs-এর overview-তে আমরা যখন দেখেছি, তখন \"Fable\" নামে একটা tier ছিল, যা সবচেয়ে কঠিন reasoning আর long-horizon agentic কাজের জন্য, এবং সবচেয়ে ধীর ও দামি)। পরীক্ষায় মূল ধারণা একটাই: **tier যত ওপরে, সাধারণত ততটা বুদ্ধিমান, ততটা ধীর, ততটা দামি।**\n\n### ঠিক সিদ্ধান্ত নেওয়ার তিন অক্ষ\n\nপ্রতিটা model বাছাই আসলে তিন অক্ষের টানাপোড়েন: **quality**, **latency**, **cost**। তিনটাই একসাথে সর্বোচ্চ হয় না।\n\n- **কাজ সহজ, পরিমাণ বেশি** (যেমন \"এই message-টা REFUND না ORDER_STATUS?\") → Haiku।\n- **কাজ মাঝারি, গ্রাহক সরাসরি অপেক্ষা করছে** (Chai-Bot-এর সাধারণ উত্তর) → Sonnet।\n- **কাজ কঠিন, বহু tool জড়িত, ভুল হলে ক্ষতি** (জটিল refund বিরোধ বিশ্লেষণ) → Opus।\n\nনিজের প্রশ্ন নিজেকে করো: \"একটা ছোট tier কি এই কাজে যথেষ্ট ভালো?\" উত্তর **তোমার নিজের eval দিয়ে** ঠিক করবে, নামের খ্যাতি দেখে নয়। docs নিজেই বলে: নতুন model-এ গেলে নিজের eval-এ fresh sweep চালাও, আগের সেটিং অন্ধভাবে নিও না।\n\n### Router pattern: Chai-Bot-এর সমাধান\n\nRafi একটা ছোট router বানাল: প্রথমে সস্তা Haiku-কে দিয়ে message-টা classify করানো হয়; সহজ হলে Haiku বা Sonnet নিজেই উত্তর দেয়, কঠিন হলে (refund বিরোধ, একাধিক order) Opus-এ পাঠানো হয়।\n\n```python\nimport os\nMODELS = {\n    \"cheap\":  os.environ[\"CLAUDE_MODEL_SMALL\"],   # Haiku tier-এর id\n    \"normal\": os.environ[\"CLAUDE_MODEL_MID\"],     # Sonnet tier-এর id\n    \"hard\":   os.environ[\"CLAUDE_MODEL_BIG\"],     # Opus tier-এর id\n}\n\ndef pick_model(category: str, needs_tools: bool) -> str:\n    if category in {\"faq\", \"order_status\"} and not needs_tools:\n        return MODELS[\"cheap\"]\n    if category in {\"refund_dispute\", \"multi_order\"}:\n        return MODELS[\"hard\"]\n    return MODELS[\"normal\"]\n```\n\nলক্ষ করো: model id কোডে হার্ডকোড নেই, env var থেকে আসছে। কারণ পরের অংশে বলছি।\n\n### Context window ও output limit\n\ndocs-এর বর্তমান overview অনুযায়ী এই tier-গুলোর context window **1M token** আর synchronous max output **128K token**। কিন্তু পুরোনো model-এ এই সংখ্যা ছোট ছিল। সংখ্যা মুখস্থ করার চেয়ে অভ্যাস রাখো: **প্রোগ্রামেই Models API থেকে `max_input_tokens`, `max_tokens` আর `capabilities` পড়া যায়**, তাই কোনো model-এর সীমা নিয়ে সন্দেহ হলে hard-code না করে সেখান থেকে জেনে নাও।"
+        "type": "callout",
+        "tone": "tip",
+        "title": "পুরো চিত্রটা এক লাইনে",
+        "markdown": "thinking দিয়ে কতটা ভাববে তা ঠিক হয় না: সেটা effort-এর কাজ। `thinking` শুধু ভাবার পদ্ধতি বলে (adaptive, disabled, between_tools), `output_config.effort` বলে গভীরতা, `max_tokens` বলে সর্বোচ্চ সীমা, আর `speed` বলে দ্রুততার দাম। চারটা আলাদা লিভার, একটাকে অন্যটার জায়গায় ব্যবহার করো না।"
       },
       {
         "type": "callout",
         "tone": "warning",
-        "title": "Exam trap: 'সবচেয়ে বড় model মানেই সবচেয়ে ভালো সিদ্ধান্ত'",
-        "markdown": "পরীক্ষা প্রায়ই এমন দৃশ্য দেয়: ছোট, উচ্চ-পরিমাণ, সরল কাজ (classification, extraction, routing) আর অপশনে \"সবচেয়ে শক্তিশালী model ব্যবহার করো\"। এটা সাধারণত **ভুল**: খরচ আর latency বাড়ে, গুণমানের লাভ নগণ্য। উল্টোটাও ফাঁদ: জটিল, বহু-ধাপের agentic কাজে সবচেয়ে ছোট model বাছা। সঠিক উত্তর সাধারণত \"কাজের কঠিনতা অনুযায়ী tier, আর নিজের eval দিয়ে যাচাই\"।"
+        "title": "Exam trap: budget_tokens এখনো চলে, এটা ভুল ধারণা",
+        "markdown": "পুরনো blog post আর পুরনো কোড `thinking: {type: enabled, budget_tokens}` দেখায়। 4.7 ও তার পরের model-এ এটা 400 error দেয়, আর Opus 4.6 ও Sonnet 4.6-এ deprecated। নতুন কাজে `adaptive` thinking আর `output_config.effort` ব্যবহার করো।"
+      },
+      {
+        "type": "callout",
+        "tone": "warning",
+        "title": "Exam trap: Effort আর max_tokens এক জিনিস নয়",
+        "markdown": "Effort হলো যত্নের মাত্রা: নরম নির্দেশনা, এবং thinking আর লেখা দুটোতেই কাজ করে। `max_tokens` হলো সর্বোচ্চ output: কড়া সীমা। effort কমালে `max_tokens` বদলায় না, আর `max_tokens` বাড়ালে Claude বেশি ভাবতে বাধ্য হয় না। কাটা উত্তর ঠিক করতে হলে দেখো যুক্তির দরকার ছিল কিনা: দরকার থাকলে সীমা বাড়াও, অতিরিক্ত ভাবনা হলে effort কমাও।"
       },
       {
         "type": "simulator",
         "id": "sort-game",
         "props": {
-          "title": "কোন কাজে কোন tier?",
-          "hint": "প্রতিটা কাজ সবচেয়ে মানানসই বাকেটে ফেলো। যুক্তিটা পড়ো: কঠিনতা, পরিমাণ আর ভুলের দাম দেখো।",
+          "title": "Chai-Bot-এর request-এর ফল আগে থেকে বলো",
+          "hint": "কী করবে: প্রতিটা ঘটনা পড়ে সবচেয়ে সম্ভাব্য ফলের বাকেটে ফেলো, তারপর Submit করো। কী দেখবে: প্রতিটা ঘটনার নিচে কেন সেটা ঠিক বা ভুল, তার কারণ। চারটা বাকেট: (১) API error (400): request গ্রহণই হবে না। (২) উত্তর মাঝপথে কাটবে: `stop_reason: max_tokens`। (৩) Cache কাজ করবে না: `cache_read` শূন্য। (৪) স্বাভাবিকভাবে চলবে। Submit করো চাপলে ঠিক বাকেট আর স্কোর দেখাবে।",
           "buckets": [
             {
-              "id": "haiku",
-              "label": "Haiku-ধরনের (ছোট/দ্রুত)"
+              "id": "err400",
+              "label": "API error (400) আসবে"
             },
             {
-              "id": "sonnet",
-              "label": "Sonnet-ধরনের (মাঝারি)"
+              "id": "cut",
+              "label": "উত্তর মাঝপথে কাটবে (max_tokens)"
             },
             {
-              "id": "opus",
-              "label": "Opus-ধরনের (বড়)"
+              "id": "miss",
+              "label": "Cache কাজ করবে না (cache miss)"
+            },
+            {
+              "id": "ok",
+              "label": "স্বাভাবিকভাবে চলবে"
             }
           ],
           "items": [
             {
-              "text": "দিনে ২ লাখ incoming message-কে ৫টা category-তে ভাগ করা",
-              "bucket": "haiku",
-              "why": "সরল, বিপুল পরিমাণ, latency ও খরচ সংবেদনশীল: classification-এর আদর্শ ক্ষেত্র।"
+              "text": "পুরনো কোড Opus 5.5-এ পাঠাচ্ছে: thinking: {type: 'enabled', budget_tokens: 8000}",
+              "bucket": "err400",
+              "why": "4.7 ও তার পরের model-এ manual enabled + budget_tokens 400 দেয়। ঠিক করতে thinking: {type: 'adaptive'} লিখে গভীরতা effort দিয়ে নিয়ন্ত্রণ করো।"
             },
             {
-              "text": "order নম্বর, তারিখ ও পরিমাণ message থেকে JSON-এ বের করা (extraction)",
-              "bucket": "haiku",
-              "why": "সংকীর্ণ ও যাচাইযোগ্য কাজ; ছোট tier সাধারণত যথেষ্ট।"
+              "text": "max_tokens: 600, কঠিন প্রশ্নে effort xhigh; Claude অনেক ভেবেছে",
+              "bucket": "cut",
+              "why": "thinking-ও max_tokens-এর ভেতরে গোনা হয়। 600 খুব ছোট, তাই stop_reason = max_tokens। max_tokens বাড়াও অথবা effort কমাও।"
             },
             {
-              "text": "গ্রাহকের সাধারণ প্রশ্নের বন্ধুত্বপূর্ণ বাংলা উত্তর, ২–৩টা tool সহ",
-              "bucket": "sonnet",
-              "why": "speed ও intelligence-এর ভারসাম্য দরকার; বেশির ভাগ production চ্যাটের default।"
+              "text": "Sonnet 5.5-এ temperature: 0 পাঠানো হচ্ছে, API version 2026-10-21",
+              "bucket": "err400",
+              "why": "এই version-এ temperature, top_p, top_k সরানো হয়েছে, তাই 400। temperature 0 দিলেও উত্তর হুবহু মেলে না, তাই parameter সরিয়ে prompt ও code validation দিয়ে নিয়ন্ত্রণ করো।"
             },
             {
-              "text": "রাতের ব্যাচে হাজারটা review-এর সংক্ষিপ্তসার",
-              "bucket": "sonnet",
-              "why": "মাঝারি জটিলতা, পরিমাণ বেশি; সাথে batch-এও পাঠানো যায়।"
+              "text": "একই conversation-এর তৃতীয় request-এ top-level output_config.effort medium থেকে low করা হলো",
+              "bucket": "miss",
+              "why": "top-level effort rendered prompt-এ ঢোকে, তাই বদলালে আগের breakpoint মেলে না। cache_read শূন্য আর cache_creation পূর্ণ। per-message effort সাপোর্ট করা model হলে cache টিকত।"
             },
             {
-              "text": "তিনটা order, দুইটা refund policy আর পরস্পরবিরোধী গ্রাহক-দাবির জটিল বিরোধ নিষ্পত্তি পরিকল্পনা",
-              "bucket": "opus",
-              "why": "বহু-ধাপ ও বহু tool; ভুলের দাম বেশি, তাই শক্তিশালী tier ও উচ্চ effort।"
+              "text": "Haiku 5.5-এ adaptive thinking, effort medium, max_tokens 4000; সাধারণ FAQ-এর প্রশ্ন",
+              "bucket": "ok",
+              "why": "সাধারণ প্রশ্নে Claude কম ভাবে বা ভাবেই না; 4000 যথেষ্ট। error বা কাটা উত্তরের কারণ নেই।"
             },
             {
-              "text": "অনেক ফাইলজুড়ে দীর্ঘ-চলা agentic কোড রিফ্যাক্টর",
-              "bucket": "opus",
-              "why": "docs অনুযায়ী Opus tier দীর্ঘ-চলা agentic coding ও knowledge work-এর জন্য।"
+              "text": "Opus 5.5-এ speed: 'fast' দেওয়া হলো, response-এ usage.speed = 'fast' এলো",
+              "bucket": "ok",
+              "why": "কোনো error নেই। তবে এটা খরচের সিদ্ধান্ত: docs অনুযায়ী দাম standard-এর প্রায় দ্বিগুণ। ফলাফলের সমস্যা নয়, bill-এর বিষয়।"
             },
             {
-              "text": "চ্যাটে 'আপনার অফিস কখন খোলা?' ধরনের FAQ রাউটিং",
-              "bucket": "haiku",
-              "why": "সবচেয়ে সরল ও সবচেয়ে বেশি আসা কাজ; সবচেয়ে সস্তা ও দ্রুত tier-এ মানায়।"
+              "text": "Opus 5.5-এ thinking: {type: 'disabled'} পাঠানো, যেকোনো effort-এ",
+              "bucket": "err400",
+              "why": "Opus 5.5-এ adaptive thinking সবসময় চালু, বন্ধ করা যায় না। তাই প্রতিটা effort-এ 400। ভাবনা কমাতে effort কমাও বা অন্য tier নাও।"
             }
           ],
-          "takeaway": "Tier বাছো কাজের কঠিনতা, পরিমাণ আর ভুলের দামের ওপর ভিত্তি করে, নামের জৌলুসে নয়। আর সিদ্ধান্ত যাচাই করো নিজের eval দিয়ে।"
+          "takeaway": "API error, কাটা উত্তর, cache miss আর স্বাভাবিক চলা, চারটা আলাদা লক্ষণ। প্রতিটার কারণ আলাদা, তাই আগে লক্ষণটা চেনো।"
         }
       },
       {
         "type": "markdown",
-        "markdown": "## ২. Thinking: fast mode, extended thinking, adaptive thinking ও effort\n\nএই অংশে চারটা আলাদা জিনিস গুলিয়ে ফেলা সবচেয়ে সহজ। আগে সবগুলোর সংজ্ঞা স্পষ্ট করি।\n\n| ধারণা | কী | কীভাবে নিয়ন্ত্রণ |\n|---|---|---|\n| **Extended thinking** (manual) | পুরোনো পদ্ধতি: তুমি নিজে `thinking: {\"type\":\"enabled\",\"budget_tokens\": N}` দিয়ে thinking-এর token সীমা ঠিক করতে | নতুন model-এ **400 error** |\n| **Adaptive thinking** | model নিজে ঠিক করে এই request-এ ভাবার দরকার আছে কি না, আর কতটা | `thinking: {\"type\":\"adaptive\"}` বা `thinking` field বাদ দেওয়া |\n| **Effort** | model কতটা ভাববে/কতটা token খরচ করবে তার নরম নির্দেশনা | `output_config: {\"effort\": \"...\"}` |\n| **Fast mode** | **একই model**, দ্রুততর inference, premium দামে | `speed: \"fast\"` |\n\n### Adaptive thinking: model নিজে বিচার করে\n\ndocs-এর ভাষায় thinking এখন adaptive: প্রতিটা request-এ model দেখে ইনপুট কতটা জটিল, তারপর ঠিক করে ভাববে কি না। সরল প্রশ্নে thinking block নাও থাকতে পারে, কঠিন গণিত বা ডিবাগিং-এ গভীর ভাবনা হয়। একই চ্যাটের কিছু turn-এ thinking থাকতে পারে, কিছু turn-এ না। তাই **ধরে নিয়ো না প্রতিটা assistant turn thinking block দিয়ে শুরু হবে।**\n\nAdaptive thinking tool use-এর সাথেও মেশে: tool result পড়ার পর model আবার ভাবতে পারে (interleaved thinking), এজন্য আলাদা beta header লাগে না।\n\n### Effort: খরচ আর গভীরতার নিয়ন্ত্রণ-বোতাম\n\nEffort হলো `output_config.effort`, **`thinking` object-এর ভেতরে নয়**। docs-এর পাঁচটা স্তর:\n\n| Level | আচরণ |\n|---|---|\n| `max` | সবচেয়ে বেশি ও গভীর ভাবনা, কোনো সীমা নেই |\n| `xhigh` | `high`-এর চেয়ে বেশি; দীর্ঘ অনুসন্ধানের কাজে |\n| `high` | বেশির ভাগ model-এ ডিফল্ট; জটিল কাজে গভীর reasoning |\n| `medium` | মাঝারি; সরল প্রশ্নে thinking এড়াতে পারে (docs-এ Opus 5.5 ও Haiku 5.5-এর ডিফল্ট) |\n| `low` | thinking ন্যূনতম; speed সবচেয়ে গুরুত্বপূর্ণ হলে |\n\nগুরুত্বপূর্ণ কথা: effort একটা **আচরণগত সংকেত, কঠোর token বাজেট নয়**। low-তেও খুব কঠিন সমস্যায় model ভাববে, শুধু কম। আর \"কম ভাবুক\" চাইলে docs বলে: **আগে effort কমাও, তারপর prompt-এ বলো।** কারণ effort একটা calibrated control, আর prompt-এর শব্দচয়ন-নির্ভর নির্দেশ ভঙ্গুর। কিছু model-এ (docs অনুযায়ী Sonnet 5.5, Haiku 5.5) prompt-এ \"কম ভাবো\" বললে নির্ভরযোগ্যভাবে কাজ হয় না।\n\n```python\nimport os, anthropic\nclient = anthropic.Anthropic()\nMODEL = os.environ[\"CLAUDE_MODEL\"]\n\nr = client.messages.create(\n    model=MODEL,\n    max_tokens=4096,                       # thinking + উত্তর দুটোই এর মধ্যে\n    output_config={\"effort\": \"medium\"},    # thinking-এর ভেতরে নয়, output_config-এ\n    messages=[{\"role\": \"user\", \"content\": \"৩টা order আর ২টা refund নিয়ম মিলিয়ে সিদ্ধান্ত দাও: ...\"}],\n)\nfor block in r.content:\n    if block.type == \"text\":\n        print(block.text)\n```\n\n> SDK-র পুরোনো সংস্করণে `output_config` টাইপ না থাকলে `extra_body={\"output_config\": {\"effort\": \"medium\"}}` দিয়েও পাঠানো যায়। SDK আপডেট রাখাই ভালো।\n\n### Thinking-এর খরচ কীভাবে গোনা হয়\n\n- Thinking token **output token হিসেবে বিল হয়**।\n- তুমি thinking-এর আলাদা budget দাও না। দুটো নিয়ন্ত্রণ আছে: `max_tokens` (thinking + উত্তর মিলিয়ে কঠিন সীমা) আর `effort` (নরম নির্দেশনা)।\n- দেখানো thinking text হলো **সারাংশ**; বিল হয় পুরো আসল thinking-এর, যা দেখা সারাংশের চেয়ে বেশি হতে পারে। `display` সেটিং যা-ই হোক, বিল একই।\n- কতটা token reasoning-এ গেল দেখতে `usage.output_tokens_details.thinking_tokens` পড়ো; `output_tokens` সব মিলিয়ে চূড়ান্ত বিলের সংখ্যা।\n- `max_tokens` thinking-এর জন্যও জায়গা রেখে ঠিক করো। না হলে `stop_reason: \"max_tokens\"` এসে উত্তর কেটে যায়। প্রতিকার দুটো: `max_tokens` বাড়াও (যদি ভাবনা দরকার হয়), অথবা effort কমাও (যদি অতিরিক্ত ভাবছিল)।\n\n### Model-ভেদে thinking সমর্থন (docs-এর \"Configuring thinking\" সারণি)\n\nএই সারণি দ্রুত বদলায়, তাই নিচেরটা fetch-এর সময়কার চিত্র:\n\n| Model | `thinking` field বাদ | `\"enabled\"` + `budget_tokens` | `\"disabled\"` |\n|---|---|---|---|\n| Opus 5.5 | adaptive (সবসময় চালু) | 400 error | 400 error |\n| Sonnet 5.5 | adaptive | 400 error | 400 error; বদলে `\"between_tools\"` (up-front thinking বন্ধ, `high` effort বা কম হলে) |\n| Haiku 5.5 | adaptive | 400 error | চলে, `high` effort বা কম হলে; `xhigh`/`max`-এ 400 |\n\nধারণা হিসেবে মনে রাখো: নতুন model-এ **manual `budget_tokens` আর কাজ করে না**; docs বলে Opus 4.7 থেকে এটা 400 error। পুরোনো Opus 4.6/Sonnet 4.6-এ এটা deprecated ছিল। আর কোন model-এ thinking পুরোপুরি বন্ধ করা যায় সেটা model ধরে ধরে বদলায়: নিশ্চিত হতে Models API-র `capabilities.thinking.types` দেখো।\n\n### Fast mode: একই model, দ্রুত উত্তর, বেশি দাম\n\nFast mode সম্পর্কে docs-এর কথাগুলো পরীক্ষার জন্য মুখস্থ রাখার মতো:\n\n- **একই model**, বুদ্ধি বা সক্ষমতায় কোনো পরিবর্তন নেই। শুধু inference কনফিগারেশন দ্রুততর।\n- docs অনুযায়ী **সর্বোচ্চ ২.৫ গুণ বেশি output token প্রতি সেকেন্ডে** (OTPS)। গতির লাভ output-এর ওপর; **time-to-first-token নয়**।\n- `speed: \"fast\"` দিয়ে opt-in করতে হয়; premium দাম (docs-এর সারণিতে Opus 5.5-এর জন্য standard-এর প্রায় দ্বিগুণ)।\n- সব model-এ নেই: fetch-এর সময় Opus 5.5-এ available, আর Opus 5 ও 4.8-এ research preview। সমর্থন-বিহীন model-এ `speed: \"fast\"` পাঠালে error আসে।\n- Batch API-তে fast mode **চলে না**।\n- Fast mode-এর আলাদা rate limit আছে; সীমা পেরোলে `429` আর `retry-after` header। চাইলে standard speed-এ fallback করা যায়, কিন্তু **speed বদলালে prompt cache miss হয়**, কারণ আলাদা speed-এর request cache শেয়ার করে না।\n- `usage.speed` দেখে জানা যায় আসলে কোন speed-এ চলল (`\"fast\"` বা `\"standard\"`)।\n\nChai-Bot-এ fast mode কখন? যদি গ্রাহক লাইভ চ্যাটে লম্বা উত্তরের জন্য অপেক্ষা করে আর বাজেট সামলায়, তখন। রাতের batch-এ কখনোই নয়।"
+        "markdown": "## ২. Model tier বাছা: Opus, Sonnet, Haiku ও Fable\n\n### কী এটা?\n\nmodel tier হলো একই পরিবারের ভেতরের স্তর। ChaiCart-এর সামনে এখন চারটা: **Fable 5.2** (সবচেয়ে সক্ষম, কঠিন যুক্তি আর দীর্ঘ agentic কাজের জন্য), **Opus 5.5** (দীর্ঘ agentic coding ও knowledge work), **Sonnet 5.5** (গতি আর বুদ্ধির সেরা মিশ্রণ), **Haiku 5.5** (বড় পরিমাণের, দ্রুত কাজ যেমন classification, extraction, routing)।\n\nউপমা: গাড়ি বাছা। ট্রাক সবচেয়ে ভারী মাল বয়, কিন্তু দামি আর ধীর শহরে। রিকশা সস্তা আর দ্রুত ছোট রাস্তায়, কিন্তু ভারী মাল নিতে পারে না। Sonnet হলো মাইক্রোবাস: বেশির ভাগ রাস্তায় চলে। সঠিক গাড়ি মালের ওজন আর রাস্তার নিয়মের ওপর নির্ভর করে, শুধু দাম দেখে নয়।\n\n### কীভাবে বাছবে: যাচাইয়ের ক্রম\n\n| ধাপ | প্রশ্ন | উদাহরণ |\n|---|---|---|\n| ১. Binding constraint আগে | কোনটা ভাঙা যাবে না? latency SLA, মাসিক budget, data residency, compliance | \"live chat-এ ২ সেকেন্ডের মধ্যে উত্তর\" |\n| ২. Quality threshold | নিজের eval-এ কোন tier কত পাস করে? | classification-এ ৯৫%, legal যুক্তিতে ৯০% |\n| ৩. সবচেয়ে সস্তা পাস | constraint ও quality দুটোই পাস করে এমন সস্তম tier | Haiku পাস না করলে Sonnet |\n| ৪. লিখিত যুক্তি | কেন এটা বাছলে, কোন মাপে, কোন বিকল্প কেন বাদ গেল | Release notes বা design doc |\n\nক্রমটা গুরুত্বপূর্ণ। আগে quality দেখে Opus বেছে পরে দাম মেলালে, কখনও latency SLA ভেঙে যায়।\n\n### তুলনা টেবিল\n\n| model | API ID | base input / output (per million token) | latency | ডিফল্ট effort | ভালো যেখানে |\n|---|---|---|---|---|---|\n| Claude Fable 5.2 | `claude-fable-5-2` | $8 / $40 | Moderate | `high` | কঠিন যুক্তি, দীর্ঘ agentic কাজ |\n| Claude Opus 5.5 | `claude-opus-5-5` | $4 / $20 | Moderate | `medium` | দীর্ঘ coding ও knowledge work |\n| Claude Sonnet 5.5 | `claude-sonnet-5-5` | $2 / $10 | Fast | `high` | গতি আর বুদ্ধির ভারসাম্য |\n| Claude Haiku 5.5 | `claude-haiku-5-5` | $0.10 / $0.50 (100k token পর্যন্ত prompt) | Fastest | `medium` | বড় পরিমাণের, দ্রুত classification ও routing |\n\nসবগুলোর context window 1M token আর synchronous output সীমা 128K token। ratio হিসাব করো: Opus 5.5-এর input দাম Sonnet 5.5-এর দ্বিগুণ, আর Haiku 5.5-এর ৪০ গুণ (`$4 / $0.10`)। Fable 5.2 Opus 5.5-এর দ্বিগুণ। output-এর দামের ratio-ও একই ধাঁচের।\n\n### উদাহরণ: তিনটা ChaiCart কাজ, তিন সিদ্ধান্ত\n\n- **Live chat (customer এখনই উত্তর চায়):** latency SLA সবচেয়ে কড়া। Sonnet 5.5 দিয়ে শুরু, effort `medium` বা `low` দিয়ে। Opus 5.5-এ `xhigh` দিলে SLA ভাঙতে পারে।\n- **১০ লাখ ticket classification (রাতের কাজ):** quality threshold মাঝারি, budget কড়া। Haiku 5.5 eval-এ পাস করলে সেটাই। Opus 5.5 দিলে খরচ কয়েকগুণ হবে।\n- **Refund-এর জটিল policy যুক্তি (কম সংখ্যক কিন্তু ভুলের দাম বেশি):** quality-ই binding। Opus 5.5 বা Fable 5.2 eval-এ পাস করলে সেটাই, আর effort `high` বা `xhigh`।\n\nসিদ্ধান্তটা লিখে রাখো। যেমন: \"Live chat → Sonnet 5.5, effort medium, কারণ latency SLA ২ সেকেন্ড; eval-এ quality ৯২%, Opus 5.5-এ ৯৪% কিন্তু latency SLA ভাঙে।\"\n\n### Data residency: দাম নয়, নিয়মই আগে\n\nChaiCart-এর কিছু চুক্তিতে US-এর ভেতরে inference লাগে। API-তে এটা `inference_geo: \"us\"` দিয়ে চাওয়া হয়। Claude 4.6 ও তার পরের model-এ এটা চাইলে সব token category-তে 1.1 গুণ multiplier লাগে, cache write আর cache read সহ। 4.6-এর আগের model এই parameter নেয় না, request 400 দেয়। তাই এখানে সস্তা পুরনো model বেছে লাভ নেই। এটা binding constraint, তাই আগে ধরতে হবে।\n\n> ### Corner case ও advanced\n>\n> - **Haiku 5.5-এর দাম prompt-এর দৈর্ঘ্যে বদলায়।** prompt 100,000 token-এর বেশি হলে পুরো request-এর দাম বেশি: input $0.50 আর output $2.50 প্রতি million, অর্থাৎ ৫ গুণ। cache read আর write-ও prompt-এর দৈর্ঘ্যে গোনা হয়। তাই \"Haiku সস্তা\" ধরে বড় document দিলে bill বাড়তে পারে।\n> - **Tokenizer বদলালে একই লেখায় বেশি token।** docs অনুযায়ী 4.7 ও তার পরের model-এ একই লেখায় প্রায় ৩০% বেশি token আসতে পারে। তাই model বদলে দাম তুলনা করতে হলে প্রতিটা model-এ আলাদা করে `count_tokens` চালাও (ch01)।\n> - **সবচেয়ে বড় model সবসময় সেরা নয়।** কম effort-এ Haiku বা Sonnet অনেক সময় বড় model-এর কাছাকাছি উত্তর দেয়। তাই eval ছাড়া \"বড় = ভালো\" ধরা ভুল।\n> - **Opus 5.5 ও Opus 5-এর ডিফল্ট effort আলাদা।** Opus 5-এ `high`, Opus 5.5-এ `medium`। একই কোড Opus 5 থেকে 5.5-এ নিলে effort না বসালে আচরণ বদলাবে।"
       },
       {
         "type": "callout",
         "tone": "warning",
-        "title": "Exam trap: 'thinking বন্ধ করলে বা fast mode দিলে model ছোট হয়ে যায়'",
-        "markdown": "ভুল। **Fast mode একই model**; intelligence বদলায় না, শুধু output-এর গতি বাড়ে (আর দাম)। আবার **effort কমানো মানে model বদলানো নয়**, শুধু কম ভাবা। আরেকটা ফাঁদ: ধরে নেওয়া `budget_tokens` সব model-এ কাজ করে। নতুন model-এ এটা 400 error; সঠিক পথ adaptive thinking + effort।"
-      },
-      {
-        "type": "diagram",
-        "diagram": {
-          "kind": "compare",
-          "caption": "পুরোনো manual extended thinking বনাম নতুন adaptive thinking + effort: নিয়ন্ত্রণ কার হাতে।",
-          "beforeTitle": "Manual extended thinking (পুরোনো model)",
-          "before": "তুমি ঠিক করো: thinking: {\"type\":\"enabled\",\"budget_tokens\": 8000}\n\nসমস্যা: সরল প্রশ্নেও ভাবনার খরচ; কঠিন প্রশ্নে budget কম পড়তে পারে। তোমাকে অনুমান করে সংখ্যা বসাতে হয়।\n\nনতুন model-এ: 400 error।",
-          "afterTitle": "Adaptive thinking + effort (নতুন model)",
-          "after": "thinking: {\"type\":\"adaptive\"} (বা field বাদ) + output_config: {\"effort\": \"medium\"}\n\nmodel নিজে বিচার করে ভাববে কি না ও কতটা। তুমি শুধু effort-এ গড় ঝোঁক ঠিক করো, আর max_tokens দিয়ে কঠিন সীমা বাঁধো।"
-        }
-      },
-      {
-        "type": "markdown",
-        "markdown": "## ৩. Model version pinning ও breaking changes\n\nChai-Bot একদিন নতুন model-এ আপগ্রেড হলো, আর প্রোডাকশনে হঠাৎ 400 error: \"temperature is not supported\"। Rafi-র কোডে `temperature=0.2` ছিল। এটাই আজকের তৃতীয় বিষয়: **model বদলালে শুধু নাম বদলায় না, নিয়মও বদলাতে পারে।**\n\n### Pinning মানে কী\n\ndocs-এর \"Model IDs and versioning\" পাতার মূল কথা:\n\n- প্রতিটা Claude model ID একটা **pinned snapshot**: ID একই থাকলে ভেতরের weights বদলায় না। নতুন সংস্করণ এলে নতুন ID-তে আসে।\n- 4.6 generation থেকে ID **dateless** (যেমন `claude-sonnet-4-6`): এটা evergreen \"latest\" পয়েন্টার **নয়**, এটাই সেই নির্দিষ্ট snapshot।\n- 4.6-এর আগের model-এ তারিখসহ ID আছে (যেমন `claude-sonnet-4-5-20250929`), আর `claude-sonnet-4-5` ধরনের ছোট **alias** একটা সুবিধাজনক পয়েন্টার, যা সবচেয়ে সাম্প্রতিক dated snapshot-এ যায়।\n- প্রতিটা ID-র নিজস্ব deprecation ও retirement সময়সূচি আছে। docs-এর overview-তে প্রতিটা model-এর \"Retirement: not sooner than ...\" তারিখ দেওয়া থাকে।\n- সতর্কতা: weights স্থির হলেও serving infrastructure (router, safety classifier, sampling logic) বদলাতে পারে। তাই একই ID-তে সামান্য আচরণ-পার্থক্য দেখলে সেটা infrastructure আপডেট হতে পারে। এজন্য eval চালু রাখো।\n\nপ্রোডাকশনে তাই: **পরিষ্কার, নির্দিষ্ট ID ব্যবহার করো, config-এ রাখো (env var বা settings), আর আপগ্রেডকে একটা পরিকল্পিত পরিবর্তন হিসেবে eval চালিয়ে করো।** \"যা latest তাই চালাও\" ধারণা এখানে ভুল।\n\n### Breaking changes: docs যা নিশ্চিত করে\n\nOpus 5.5 migration guide থেকে আমরা যা নিশ্চিত দেখেছি (সংস্করণসহ):\n\n| পরিবর্তন | কোথা থেকে শুরু (docs অনুযায়ী) | ফল |\n|---|---|---|\n| Manual `thinking: {\"type\":\"enabled\",\"budget_tokens\":N}` সরানো | Opus 4.7 ও পরবর্তী | 400 error; adaptive thinking + effort ব্যবহার করো |\n| `temperature`, `top_p`, `top_k` সরানো | Opus 4.7 থেকে (Opus 5.5 guide-এ: omit করো) | non-default মান দিলে error; prompt দিয়ে আচরণ নিয়ন্ত্রণ করো |\n| Assistant **prefill** সরানো (messages শেষ assistant-এ) | Opus 4.6 ও পরবর্তী Opus | 400 error; structured outputs বা system prompt ব্যবহার করো |\n| নতুন **tokenizer** | Opus 4.7 | একই টেক্সটে প্রায় ১x–১.৩৫x token (বিষয়বস্তুভেদে); `count_tokens`-এর সংখ্যা বদলে যায় |\n| `thinking: {\"type\":\"disabled\"}` সরানো | Opus 5.5 (Opus 5 চলত) | 400 error; effort কমাও |\n| Forced `tool_choice` (`any`/`tool`) | Opus 5.5-এ প্রত্যাখ্যাত | 400 error; `auto` বা `none` |\n| thinking text ডিফল্টে খালি (`display: \"omitted\"`) | Opus 4.7 থেকে | thinking block আসে কিন্তু `thinking` field খালি; দেখতে `summarized` চাও |\n\nএখান থেকে সাধারণ শিক্ষা, যা পরীক্ষার ধরন ধরে:\n\n1. **Sampling parameter**: আগে `temperature` ইত্যাদি দিয়ে \"creativity\"/\"determinism\" ঠিক করা যেত; নতুন model-এ সেগুলো পাঠানোই যায় না। আর docs বলে `temperature=0` আগেও কখনো হুবহু একই output-এর নিশ্চয়তা দেয়নি।\n2. **Tokenizer** বদলালে একই বাংলা বা ইংরেজি টেক্সটে token সংখ্যা ও খরচ বদলায়। তাই migrate করে `max_tokens`-এ বাড়তি জায়গা রাখো, আর client-side token আন্দাজ করা কোড আবার পরীক্ষা করো; যাচাইয়ে token counting endpoint ব্যবহার করো।\n3. **Response আকার** বদলাতে পারে: যেমন নতুন model-এ response thinking block দিয়ে শুরু হয়, তাই `r.content[0].text` ধরে নেওয়া কোড ভাঙে। content block-কে `type` দিয়ে বাছো।\n4. Effort-এর **ক্যালিব্রেশন model-ভেদে আলাদা**: ডিফল্ট কোথাও `high`, কোথাও `medium`। পুরোনো মান কপি না করে নতুন করে sweep চালাও।\n\n### Migration চেকলিস্ট (Chai-Bot-এর জন্য)\n\n```text\n1. config-এ model id বদলাও (কোডে নয়)\n2. temperature/top_p/top_k সরাও\n3. thinking: enabled/budget_tokens সরাও -> adaptive + effort\n4. assistant prefill সরাও -> structured outputs / system prompt\n5. content block-কে type দিয়ে বাছো (thinking block আগে আসতে পারে)\n6. count_tokens দিয়ে নতুন token সংখ্যা মাপো, max_tokens বাড়াও\n7. eval সেট চালাও: quality, latency, cost তুলনা\n8. staging -> ধাপে ধাপে rollout, পুরোনো ID-র retirement তারিখ খেয়াল রাখো\n```"
-      },
-      {
-        "type": "callout",
-        "tone": "tip",
-        "title": "Rafi-র শিক্ষা: আপগ্রেড মানে নতুন eval",
-        "markdown": "Rafi এখন model id env var-এ রাখে, আর প্রতিটা আপগ্রেডে ৫০টা বাস্তব Chai-Bot কথোপকথনের eval সেট পুরোনো ও নতুন model-এ চালায়: সঠিকতা, latency আর token খরচ পাশাপাশি দেখে। পরীক্ষার ভাষায়: **Configuration Management**-এর অংশ \"model version pinning\"।"
-      },
-      {
-        "type": "simulator",
-        "id": "flow-stepper",
-        "props": {
-          "title": "model আপগ্রেড: Chai-Bot-এ কী কী ভাঙে",
-          "hint": "ধাপে ধাপে দেখো পুরোনো কোড নতুন model-এ কোথায় আটকায় আর কীভাবে ঠিক হয়।",
-          "actors": [
-            {
-              "id": "app",
-              "label": "Chai-Bot কোড"
-            },
-            {
-              "id": "api",
-              "label": "Messages API"
-            },
-            {
-              "id": "eval",
-              "label": "Eval সেট"
-            }
-          ],
-          "steps": [
-            {
-              "from": "app",
-              "to": "api",
-              "label": "নতুন model id + temperature=0.2",
-              "note": "Rafi শুধু model id বদলে আগের পুরো request পাঠাল।"
-            },
-            {
-              "from": "api",
-              "to": "app",
-              "label": "400: sampling param সমর্থিত নয়",
-              "note": "নতুন model non-default temperature/top_p/top_k প্রত্যাখ্যান করে। এটা সরাতে হবে।"
-            },
-            {
-              "from": "app",
-              "to": "api",
-              "label": "thinking enabled + budget_tokens",
-              "note": "manual thinking budget নতুন model-এ আবার 400 দেয়। adaptive + effort-এ যেতে হবে।"
-            },
-            {
-              "from": "app",
-              "to": "api",
-              "label": "ঠিক করা request (effort সহ)",
-              "note": "পরামিতি সরানো, effort বসানো, max_tokens-এ জায়গা বাড়ানো হলো।"
-            },
-            {
-              "from": "api",
-              "to": "app",
-              "label": "200 + thinking block আগে",
-              "note": "কোড r.content[0].text ধরলে ভাঙে। type দিয়ে text block বাছতে হয়।"
-            },
-            {
-              "from": "app",
-              "to": "eval",
-              "label": "পুরোনো বনাম নতুন চালাও",
-              "note": "quality, latency, token খরচ তুলনা করো। tokenizer বদলালে সংখ্যা বদলায়।"
-            },
-            {
-              "from": "eval",
-              "to": "app",
-              "label": "পাশ হলে rollout",
-              "note": "পাশ করলে ধাপে ধাপে চালু করো; না হলে effort ও prompt টিউন করো।"
-            }
-          ],
-          "takeaway": "আপগ্রেড = request নিয়ম মিলিয়ে নেওয়া + response আকার মিলিয়ে নেওয়া + eval। শুধু model id বদলানো যথেষ্ট নয়।"
-        }
-      },
-      {
-        "type": "callout",
-        "tone": "warning",
-        "title": "Exam trap: 'dateless ID মানে সবসময় সর্বশেষ model' আর 'temperature=0 হলে নিরাপদ'",
-        "markdown": "দুটোই ভুল। (১) 4.6 generation থেকে dateless ID একটা **নির্দিষ্ট pinned snapshot**, evergreen পয়েন্টার নয়; নতুন সংস্করণ নতুন ID-তে আসে। (২) নতুন model-এ `temperature` পাঠানোই যায় না (400), আর আগেও `0` হুবহু একই উত্তরের গ্যারান্টি দিত না। প্রশ্নের গল্পে model-এর সংস্করণ দেখো: সঠিক সমাধান সাধারণত \"parameter সরাও + prompt স্পষ্ট করো + output validate করো\"।"
-      },
-      {
-        "type": "markdown",
-        "markdown": "## ৪. Token usage tracking ও cost modeling\n\nNusrat Apu: \"বিল বেড়েছে বললে হবে না। কোন feature, কোন model কত খরচ করছে, সেটা বলতে হবে।\" এজন্য আগে মাপতে শিখতে হবে।\n\n### প্রতিটা response-এ `usage`\n\n| Field | অর্থ |\n|---|---|\n| `input_tokens` | **শেষ cache breakpoint-এর পরের** input token (caching চালু থাকলে এটা পুরো input নয়!) |\n| `cache_creation_input_tokens` | এই request-এ cache-এ **লেখা** token |\n| `cache_read_input_tokens` | cache থেকে **পড়া** token |\n| `output_tokens` | মোট output (thinking সহ); এটাই বিলের সংখ্যা |\n| `output_tokens_details.thinking_tokens` | output-এর যে অংশ reasoning-এ গেছে (observability) |\n| `speed` | fast mode ব্যবহার হলে `\"fast\"`, নইলে `\"standard\"` |\n\ndocs-এর সূত্র: **মোট input = `cache_read_input_tokens` + `cache_creation_input_tokens` + `input_tokens`**। cache-এর দুটো field-ই `0` হলে prompt cache হয়নি (প্রায়ই prompt ন্যূনতম দৈর্ঘ্যের চেয়ে ছোট বলে)।\n\n```python\ndef log_usage(tag, r):\n    u = r.usage\n    cr = getattr(u, \"cache_read_input_tokens\", 0) or 0\n    cw = getattr(u, \"cache_creation_input_tokens\", 0) or 0\n    total_in = u.input_tokens + cr + cw\n    print(f\"{tag}: in={total_in} (fresh={u.input_tokens}, cache_write={cw}, cache_read={cr}) out={u.output_tokens}\")\n```\n\n### পাঠানোর আগেই মাপা: token counting\n\n`/v1/messages/count_tokens` endpoint (SDK-তে `client.messages.count_tokens`) দিয়ে request পাঠানোর আগেই input কত token হবে জানা যায়। বাংলা টেক্সটে সাধারণত ইংরেজির চেয়ে বেশি token লাগে, তাই **আসল ডেটা আর আসল model দিয়ে মাপো**, কারণ tokenizer model-ভেদে বদলায় (তৃতীয় অংশে দেখেছ)।\n\n### Cost model বানানো: সূত্র\n\n`P` = base input rate, `Q` = output rate:\n\n```text\nখরচ = (fresh_input          × P × 1.0)\n    + (cache_write_5m       × P × 1.25)    # ১ ঘণ্টার TTL হলে × 2.0\n    + (cache_read           × P × 0.1)     # docs: কিছু model-এ 0.05 বা 0.025\n    + (output (thinking সহ) × Q)\n```\n\nগুণক docs-এর prompt caching পাতা থেকে: ৫ মিনিটের write = ১.২৫ গুণ, ১ ঘণ্টার write = ২ গুণ, read = ০.১ গুণ (ব্যতিক্রম: Opus 5.5 ও Sonnet 5.5-এ ০.০৫, Fable 5.1-এ ০.০২৫)। Batch API: সব ব্যবহারে ৫০% ছাড়। **আসল $ দাম বদলায়, তাই কোডে হার্ডকোড না করে pricing পাতা দেখে config-এ রাখো।**\n\n### Chai-Bot-এর হিসাব (কাল্পনিক rate)\n\nধরো `P = ১` একক, `Q = ৫` একক। প্রতিটা request-এ ৮,০০০ token স্থির prefix, ২০০ token নতুন প্রশ্ন, ৩০০ token উত্তর।\n\n- **Caching ছাড়া:** (৮,০০০ + ২০০) × ১ + ৩০০ × ৫ = **৯,৭০০ একক**\n- **Cache hit হলে:** ৮,০০০ × ০.১ + ২০০ + ১,৫০০ = **২,৫০০ একক** (প্রায় ৭৪% কম)\n- **প্রথম request (write):** ৮,০০০ × ১.২৫ + ২০০ + ১,৫০০ = **১১,৭০০ একক**: একবার একটু বেশি, তারপর অনেক কম।\n\nনিচের slider-এ নিজে খেলে দেখো।"
-      },
-      {
-        "type": "simulator",
-        "id": "budget-meter",
-        "props": {
-          "title": "Chai-Bot-এর একটা request: caching ও batch-এর প্রভাব",
-          "hint": "costFactor বসানো হয়েছে docs-এর সাধারণ অনুপাত অনুযায়ী (cache read ০.১, write ১.২৫, batch ০.৫)। দামের ($/million) সংখ্যাটা কাল্পনিক, আসল দাম নয়। cached prefix বড় করলে মোট খরচ কীভাবে বদলায় দেখো।",
-          "capacity": 200000,
-          "capacityLabel": "Context window (উদাহরণ)",
-          "items": [
-            {
-              "id": "cached",
-              "label": "Cache read: policy+tool prefix (০.১x)",
-              "tokens": 8000,
-              "min": 0,
-              "max": 60000,
-              "step": 1000,
-              "costFactor": 0.1
-            },
-            {
-              "id": "fresh",
-              "label": "নতুন input (প্রশ্ন + সাম্প্রতিক চ্যাট) (১x)",
-              "tokens": 2000,
-              "min": 500,
-              "max": 50000,
-              "step": 500,
-              "costFactor": 1
-            },
-            {
-              "id": "write",
-              "label": "Cache write, ৫ মিনিট TTL (১.২৫x)",
-              "tokens": 0,
-              "min": 0,
-              "max": 60000,
-              "step": 1000,
-              "costFactor": 1.25
-            },
-            {
-              "id": "out",
-              "label": "Output, thinking সহ (এখানে ১x ধরা)",
-              "tokens": 1500,
-              "min": 200,
-              "max": 20000,
-              "step": 100,
-              "costFactor": 1
-            },
-            {
-              "id": "batch",
-              "label": "রাতের batch অংশ (০.৫x)",
-              "tokens": 10000,
-              "min": 0,
-              "max": 100000,
-              "step": 5000,
-              "costFactor": 0.5
-            }
-          ],
-          "ratePerMillion": 4,
-          "takeaway": "বড় স্থির prefix cache-এ পড়লে সবচেয়ে বড় সাশ্রয়; batch-এ অর্ধেক। কিন্তু cache write একবার বেশি দামি, তাই prefix একবারই ব্যবহার হলে caching লাভজনক নয়।"
-        }
-      },
-      {
-        "type": "callout",
-        "tone": "tip",
-        "title": "Chai-Bot-এর cost dashboard",
-        "markdown": "Rafi প্রতিটা response-এর `usage` একটা লগে ফেলে (feature, model ট্যাগ সহ)। সপ্তাহ শেষে দেখা গেল খরচের ৬০% আসছে একটা tool-heavy feature থেকে, যার system prompt আর tool definition প্রতিবার নতুন করে যায়। এটাই caching-এর প্রথম প্রার্থী। Organization-wide হিসাবের জন্য Anthropic-এর Usage and Cost Analytics API আছে, কিন্তু request-স্তরের ডিবাগিংয়ে নিজের লগের `usage`-ই সবচেয়ে কাজের।"
-      },
-      {
-        "type": "markdown",
-        "markdown": "## ৫. Prompt caching ও cache check-pointing\n\nPrompt caching: **একই লম্বা prefix বারবার পাঠালে প্রতিবার নতুন করে প্রক্রিয়া না করে আগের প্রক্রিয়াকৃত অংশ ব্যবহার করা।** এতে খরচ আর time-to-first-token দুটোই কমে।\n\n### Prefix-এর ক্রম: tools → system → messages\n\nCache কাজ করে prefix ধরে, এই ক্রমে: **`tools` → `system` → `messages`**, `cache_control` দেওয়া block পর্যন্ত। তাই **স্থির জিনিস আগে, পরিবর্তনশীল জিনিস পরে**।\n\n```text\n[tools: ১২টা definition]            <- স্থির\n[system: policy, tone, উদাহরণ]      <- স্থির      <-- cache breakpoint এখানে\n[messages: পুরোনো চ্যাট]            <- ধীরে বাড়ে\n[messages: এখনকার প্রশ্ন, সময়]    <- প্রতিবার বদলায়\n```\n\n### Cache breakpoint ও check-pointing\n\nBreakpoint মানে `cache_control` বসানো block: সেখান পর্যন্ত prefix cache-এ **চেকপয়েন্ট** হিসেবে লেখা হয়। পরীক্ষার \"cache check-pointing\" এই ধারণাই: লম্বা বহু-turn আলাপে নির্দিষ্ট জায়গায় breakpoint বসিয়ে পরের request-এ সেই পর্যন্ত অংশ আবার ব্যবহার করা।\n\n1. **Automatic caching:** request-এর সর্বোচ্চ স্তরে একটা `cache_control` দিলে breakpoint আলাপ বাড়ার সাথে সাথে শেষ cacheable block-এ সরে যায়। বহু-turn চ্যাটে সুবিধাজনক।\n2. **Explicit breakpoints:** আলাদা আলাদা block-এ `cache_control`; **এক request-এ সর্বোচ্চ ৪টা**, আর automatic caching একটা slot নেয়।\n\n```python\nr = client.messages.create(\n    model=MODEL,\n    max_tokens=1024,\n    system=[\n        {\"type\": \"text\", \"text\": \"তুমি ChaiCart-এর সাপোর্ট সহকারী Chai-Bot। ...\"},\n        {\n            \"type\": \"text\",\n            \"text\": LONG_POLICY_TEXT,                       # স্থির, বড়\n            \"cache_control\": {\"type\": \"ephemeral\"},         # এই পর্যন্ত cache\n        },\n    ],\n    messages=[{\"role\": \"user\", \"content\": \"আমার অর্ডার কোথায়?\"}],   # প্রতিবার বদলায়, cache-এর বাইরে\n)\n```\n\n**সবচেয়ে বড় সাধারণ ভুল** (docs): breakpoint এমন block-এ বসানো যা প্রতি request-এ বদলায় (timestamp বা user message)। বসাও **শেষ স্থির block-এ**।\n\n### Lookback: ২০ block\n\nপ্রতিটা request-এ সিস্টেম breakpoint থেকে পেছনে হেঁটে সর্বোচ্চ **২০টা block** পর্যন্ত খোঁজে আগের কোনো request-এর লেখা entry আছে কি না। Cache লেখা হয় **কেবল breakpoint-এ**। তাই আলাপ ২০ block-এর বেশি বাড়লে পুরোনো breakpoint আর ধরা পড়ে না; নতুন breakpoint লাগে (automatic caching এটা সামলে দেয়)।\n\n### TTL: ৫ মিনিট বনাম ১ ঘণ্টা\n\n| | ডিফল্ট | বাড়ানো |\n|---|---|---|\n| TTL | ৫ মিনিট (প্রতিবার ব্যবহারে বিনা খরচে নবায়ন) | `\"cache_control\": {\"type\":\"ephemeral\",\"ttl\":\"1h\"}` |\n| Write | base input-এর ১.২৫x | ২x |\n| Read | ০.১x (কিছু model-এ ০.০৫x বা ০.০২৫x) | একই |\n\nTTL মাপা হয় যে request cache লেখে বা পড়ে তার **শুরু** থেকে, তাই stream করতে যে সময় যায় সেটাও গোনা হয়। দুই TTL মেশালে **১ ঘণ্টার entry ৫ মিনিটের entry-র আগে** থাকতে হবে। মিনিটে একাধিক request আসা চ্যাটে ৫ মিনিটই যথেষ্ট; কম traffic বা batch-এর মতো ফাঁকা সময়ে ১ ঘণ্টা ভাবো।\n\n### ন্যূনতম দৈর্ঘ্য\n\nPrompt ন্যূনতম দৈর্ঘ্যের চেয়ে ছোট হলে caching **নীরবে বাদ যায়, কোনো error আসে না**। docs-এর সারণিতে model-ভেদে এটা আলাদা: যেমন নতুন Opus/Sonnet/Haiku 5.5-এ ৫১২ token, কিছু model-এ ১,০২৪, ২,০৪৮ বা ৪,০৯৬। \"cache কাজ করছে না\" মনে হলে আগে `usage`-এর দুটো cache field `0` কি না আর prompt-এর দৈর্ঘ্য দেখো।\n\n### কী cache ভাঙে (invalidation)\n\n- **Exact match** লাগে: breakpoint পর্যন্ত সব টেক্সট ও ছবি হুবহু এক (এমনকি `tool_use`-এর key-এর ক্রমও)।\n- একটা স্তরের পরিবর্তন সেই স্তর **এবং তার পরের সব স্তর** অবৈধ করে: tool definition বদলালে **সব**; system বদলালে system + messages; `tool_choice`, ছবি বা thinking কনফিগারেশন বদলালে messages cache।\n- **Effort বদলালেও** cache ভাঙতে পারে। docs-এর উদাহরণ: একই আলাপে ডিফল্ট `medium` থেকে `low`-তে গেলে তৃতীয় request-এ `cache_read_input_tokens=0` আর আবার পুরো `cache_creation`। (মিড-কনভারসেশনে effort বদলাতে docs-এ \"per-message effort\" নামে একটা beta আছে, যা cache রাখে।)\n- **Speed** (fast ↔ standard) বদলালে system ও message cache মিস।\n- Caching **output বদলায় না**, শুধু খরচ ও গতি।\n- Cache তোমার **organization-এর** (কিছু প্ল্যাটফর্মে workspace-এরও) মধ্যে আলাদা।\n\n### Concurrency: প্রথমটা শুরু না হলে cache নেই\n\nCache entry পাওয়া যায় **প্রথম response শুরু হওয়ার পর**। একসাথে ১০০টা parallel request ছুড়লে সবাই write করে, কেউ read করে না। প্রথমটা পাঠাও, response শুরু হওয়া পর্যন্ত অপেক্ষা করো, তারপর বাকিগুলো। docs-এ `max_tokens: 0` দিয়ে \"pre-warming\"-ও আছে (cache লেখা হয়, response-এর `content` খালি থাকে); এটা streaming, manual extended thinking, structured outputs, forced tool_choice বা Batch-এর ভেতরে চলে না।"
-      },
-      {
-        "type": "diagram",
-        "diagram": {
-          "kind": "steps",
-          "caption": "একটা cache-এর জীবনচক্র: লেখা, হিট, আর prompt বদলালে মিস।",
-          "steps": [
-            {
-              "title": "১. প্রথম request: cache write",
-              "body": "স্থির prefix (tools + system) cache-এ লেখা হয়। usage-এ cache_creation_input_tokens > 0, cache_read = 0। এই request একটু বেশি দামি (১.২৫x)।"
-            },
-            {
-              "title": "২. দ্বিতীয় request: cache hit",
-              "body": "prefix হুবহু এক, TTL-এর মধ্যে। cache_read_input_tokens > 0, cache_creation = 0। এই অংশের দাম base input-এর ভগ্নাংশ।"
-            },
-            {
-              "title": "৩. প্রতিটা hit-এ TTL নবায়ন",
-              "body": "৫ মিনিটের TTL প্রতিবার ব্যবহারে বিনা খরচে নতুন করে শুরু হয়। ব্যবহার না হলে মেয়াদ শেষে entry হারিয়ে যায়।"
-            },
-            {
-              "title": "৪. prompt বদলালে মিস",
-              "body": "tool definition বা system-এর একটা অক্ষর, এমনকি effort বা speed বদলালে সংশ্লিষ্ট স্তর ও তার পরের সব স্তরের cache মিস। আবার write লাগে।"
-            }
-          ]
-        }
-      },
-      {
-        "type": "simulator",
-        "id": "flow-stepper",
-        "props": {
-          "title": "Cache write, hit আর মিস: তিনটা request",
-          "hint": "প্রতিটা ধাপে usage-এর cache field কেমন হয় খেয়াল করো।",
-          "actors": [
-            {
-              "id": "app",
-              "label": "Chai-Bot কোড"
-            },
-            {
-              "id": "api",
-              "label": "Messages API"
-            },
-            {
-              "id": "cache",
-              "label": "Prompt cache"
-            }
-          ],
-          "steps": [
-            {
-              "from": "app",
-              "to": "api",
-              "label": "request ১ (system + policy ৮k, breakpoint সহ)",
-              "note": "policy block-এ cache_control বসানো; এর পরের user message বদলায় বলে বাইরে।"
-            },
-            {
-              "from": "api",
-              "to": "cache",
-              "label": "prefix লেখা (write)",
-              "note": "breakpoint পর্যন্ত prefix cache-এ লেখা হয়। বাড়তি দাম (৫ মিনিটের TTL হলে ১.২৫x)।"
-            },
-            {
-              "from": "api",
-              "to": "app",
-              "label": "usage: cache_creation=8000, cache_read=0",
-              "note": "প্রথমবার, তাই write। input_tokens-এ থাকে শুধু breakpoint-এর পরের অংশ।"
-            },
-            {
-              "from": "app",
-              "to": "api",
-              "label": "request ২ (একই prefix, নতুন প্রশ্ন)",
-              "note": "৩০ সেকেন্ড পর। prefix হুবহু এক, TTL-এর মধ্যে।"
-            },
-            {
-              "from": "api",
-              "to": "cache",
-              "label": "prefix মিলল (hit)",
-              "note": "সিস্টেম breakpoint থেকে পেছনে খুঁজে entry পায়।"
-            },
-            {
-              "from": "api",
-              "to": "app",
-              "label": "usage: cache_creation=0, cache_read=8000",
-              "note": "৮k token এখন সস্তা হারে। TTL নবায়ন হলো।"
-            },
-            {
-              "from": "app",
-              "to": "api",
-              "label": "request ৩ (system-এ একটা শব্দ বদলানো)",
-              "note": "কেউ policy-তে একটা শব্দ বদলেছে। prefix আর হুবহু এক নয়।"
-            },
-            {
-              "from": "api",
-              "to": "app",
-              "label": "usage: cache_creation=8000, cache_read=0",
-              "note": "মিস: আবার পুরো write। পরিবর্তন যত আগে, ক্ষতি তত বেশি।"
-            }
-          ],
-          "takeaway": "Hit-এর শর্ত: হুবহু একই prefix, TTL-এর মধ্যে, ন্যূনতম দৈর্ঘ্যের ওপরে, আর একই thinking/effort/speed কনফিগারেশন।"
-        }
-      },
-      {
-        "type": "callout",
-        "tone": "warning",
-        "title": "Exam trap: caching-এর পাঁচটা ভুল ধারণা",
-        "markdown": "(১) \"`input_tokens` মানে মোট input\": না, caching চালু থাকলে এটা শুধু শেষ breakpoint-এর পরের অংশ; মোট = read + creation + input_tokens। (২) \"breakpoint user message-এ বসাও\": না, স্থির শেষ block-এ। (৩) \"prompt খুব ছোট হলে error আসবে\": না, নীরবে caching বাদ যায়। (৪) \"caching output-এর মান বদলায়\": না, শুধু খরচ ও গতি। (৫) \"cache write বিনামূল্যে\": না, write base-এর চেয়ে বেশি দামি; লাভ hit-এ। একবারই ব্যবহার হবে এমন prefix cache করা লোকসান।"
-      },
-      {
-        "type": "markdown",
-        "markdown": "## ৬. Realtime বনাম Batch API\n\nরাতের কাজ: ৫,০০০ পুরোনো অর্ডারের review-এর সংক্ষিপ্তসার। কেউ রাতে উত্তর দেখার জন্য অপেক্ষা করছে না। এটা realtime API-তে পাঠানো মানে অকারণে পুরো দাম দেওয়া।\n\n### Message Batches API\n\nবহু Messages request একসাথে জমা দিয়ে **অ্যাসিনক্রোনাসভাবে** প্রক্রিয়া করানো। docs-এর মূল তথ্য:\n\n| বিষয় | docs অনুযায়ী |\n|---|---|\n| খরচ | সব ব্যবহারে **৫০% ছাড়** |\n| গতি | বেশির ভাগ batch ১ ঘণ্টার মধ্যে শেষ; ২৪ ঘণ্টায় শেষ না হলে মেয়াদোত্তীর্ণ (expire) |\n| সীমা | এক batch-এ সর্বোচ্চ **১,০০,০০০ request বা ২৫৬ MB**, যেটা আগে ছোঁয় |\n| ফলাফল | তৈরির পর **২৯ দিন** ডাউনলোডযোগ্য |\n| পরিচয় | প্রতিটা request-এ অনন্য `custom_id` (১–৬৪ অক্ষর, `[a-zA-Z0-9_-]`) |\n| ফল-ক্রম | ইনপুটের ক্রমে ফল আসার নিশ্চয়তা নেই: `custom_id` দিয়ে মেলাও |\n| চলে না | `stream: true`, `speed` (fast mode), `max_tokens: 0` |\n| বিল | `errored` ও `canceled` request-এর জন্য বিল হয় না |\n\nBatch-এ প্রায় সব Messages ফিচার চলে: vision, tool use, system message, multi-turn, thinking। প্রতিটা request স্বাধীনভাবে প্রক্রিয়া হয়, তাই আলাদা ধরনের request এক batch-এ মেশানো যায়।\n\n```python\nimport os, anthropic\nclient = anthropic.Anthropic()\nMODEL = os.environ[\"CLAUDE_MODEL\"]\n\nbatch = client.messages.batches.create(\n    requests=[\n        {\n            \"custom_id\": f\"review-{rid}\",\n            \"params\": {\n                \"model\": MODEL,\n                \"max_tokens\": 300,\n                \"messages\": [{\"role\": \"user\", \"content\": f\"এই review-এর ২ বাক্যের সারাংশ দাও: {text}\"}],\n            },\n        }\n        for rid, text in reviews    # reviews = [(id, text), ...]\n    ]\n)\nprint(batch.id, batch.processing_status)       # \"in_progress\"\n```\n\n```python\nimport time\nwhile True:\n    b = client.messages.batches.retrieve(batch.id)\n    if b.processing_status == \"ended\":\n        break\n    time.sleep(60)\n\nfor entry in client.messages.batches.results(batch.id):\n    if entry.result.type == \"succeeded\":\n        msg = entry.result.message\n        text = next(b.text for b in msg.content if b.type == \"text\")\n        print(entry.custom_id, text)\n    else:\n        print(entry.custom_id, entry.result.type)   # errored / canceled / expired\n```\n\n### Batch + caching একসাথে\n\nদুটো ছাড় **একসাথে কাজ করতে পারে** (docs: stack করে)। কিন্তু batch-এর request সমান্তরালে ও যেকোনো ক্রমে চলে, তাই cache hit **best-effort**, নিশ্চিত নয়। docs-এর পরামর্শ: batch ৫ মিনিটের বেশি সময় নিতে পারে, তাই shared context থাকলে **১ ঘণ্টার TTL** ভাবো।\n\n### সিদ্ধান্তের ছক\n\n| প্রশ্ন | Realtime | Batch |\n|---|---|---|\n| ব্যবহারকারী অপেক্ষা করছে? | হ্যাঁ | না |\n| ফল কত দ্রুত লাগবে? | সেকেন্ড | ঘণ্টা (২৪ ঘণ্টা পর্যন্ত) |\n| পরিমাণ | কম-বেশি | বিপুল |\n| দাম | পুরো | ৫০% ছাড় |\n| Streaming/fast mode | চলে | চলে না |\n| উদাহরণ | লাইভ চ্যাট, tool-use agent | রাতের সারাংশ, eval, ডেটা লেবেলিং, মডারেশন |"
-      },
-      {
-        "type": "callout",
-        "tone": "warning",
-        "title": "Exam trap: batch-এ 'দ্রুততর' বা 'streaming' আশা করা",
-        "markdown": "Batch **সস্তা কিন্তু ধীর**: কাজ সময়-নির্ভর বা ব্যবহারকারী-মুখী হলে Batch ভুল। আবার বিপুল, অ-জরুরি কাজ realtime-এ পাঠানো মানে অকারণ খরচ। আরেকটা ফাঁদ: ধরে নেওয়া ফলাফল ইনপুটের ক্রমে আসবে; আসলে `custom_id` দিয়ে মেলাতে হয়। আর batch-এর ৫০% ছাড় নিজে নিজে cache hit-এর নিশ্চয়তা দেয় না।"
+        "title": "Exam trap: Haiku সস্তা, কিন্তু লম্বা prompt-এ দাম বদলায়",
+        "markdown": "Haiku 5.5-এ prompt 100,000 token-এর বেশি হলে দাম পাঁচগুণ হয়ে যায় (input $0.50, output $2.50 প্রতি million)। আর prompt-এর দৈর্ঘ্য গোনা হয় cache read আর cache write সহ। তাই বড় document-কে সাধারণ ticket-এর সাথে মিশিয়ে 'Haiku সস্তা' ধরলে bill বাড়বে।"
       },
       {
         "type": "diagram",
         "diagram": {
           "kind": "architecture",
-          "caption": "Chai-Bot-এর ট্রাফিক ভাগ: লাইভ প্রশ্ন realtime পথে (cache সহ), রাতের কাজ batch পথে।",
+          "caption": "Tier বাছার প্রবাহ: প্রতিটা request আগে constraint gate পেরোয়, তারপর সবচেয়ে সস্তা পাস করা tier-এ যায়।",
           "nodes": [
             {
-              "id": "user",
-              "kind": "user",
-              "label": "গ্রাহক (লাইভ চ্যাট)",
-              "x": 0,
-              "y": 0
-            },
-            {
-              "id": "cron",
+              "id": "req",
               "kind": "client",
-              "label": "রাতের Job",
+              "label": "Chai-Bot request",
               "x": 0,
-              "y": 120
+              "y": 60
             },
             {
-              "id": "router",
+              "id": "gate",
               "kind": "gateway",
-              "label": "Chai-Bot Router",
+              "label": "Constraint gate",
               "x": 220,
               "y": 60
             },
             {
-              "id": "rt",
+              "id": "haiku",
               "kind": "server",
-              "label": "Messages API (realtime)",
+              "label": "Haiku 5.5: সস্তা, দ্রুত",
               "x": 440,
               "y": 0
             },
             {
-              "id": "bt",
-              "kind": "queue",
-              "label": "Batches API (৫০% ছাড়)",
+              "id": "sonnet",
+              "kind": "server",
+              "label": "Sonnet 5.5: live chat",
               "x": 440,
               "y": 120
             },
             {
-              "id": "log",
-              "kind": "database",
-              "label": "usage লগ / dashboard",
+              "id": "opus",
+              "kind": "external",
+              "label": "Opus 5.5: কঠিন যুক্তি",
               "x": 660,
               "y": 60
             }
           ],
           "edges": [
             {
-              "from": "user",
-              "to": "router",
-              "label": "প্রশ্ন"
+              "from": "req",
+              "to": "gate",
+              "label": "নতুন প্রশ্ন"
             },
             {
-              "from": "cron",
-              "to": "router",
-              "label": "৫০০০ review"
+              "from": "gate",
+              "to": "haiku",
+              "label": "classify"
             },
             {
-              "from": "router",
-              "to": "rt",
-              "label": "জরুরি, ছোট"
+              "from": "gate",
+              "to": "sonnet",
+              "label": "live chat"
             },
             {
-              "from": "router",
-              "to": "bt",
-              "label": "অ-জরুরি, বিপুল"
+              "from": "gate",
+              "to": "opus",
+              "label": "কঠিন যুক্তি"
+            }
+          ]
+        }
+      },
+      {
+        "type": "simulator",
+        "id": "layer-toggle",
+        "props": {
+          "title": "Tier বাছাই: কোন constraint কোন ভুল পছন্দ আটকায়?",
+          "hint": "কী করবে: একটা একটা করে constraint (layer) চালু করো। প্রতিটা layer ChaiCart-এর একটা নিয়ম: live chat-এর latency SLA, মাসিক budget, eval gate, data residency, আর release নিয়ম। কী দেখবে: layer চালু হলে কোন ভুল পছন্দ (attack) বাদ পড়ে। attack মানে ভুল বাছাই, যেমন Fable সব কাজে, বা Opus দিয়ে high-volume classification। সব layer চালু হলে যা বাকি থাকে, তার মধ্যে সবচেয়ে সস্তা পাস করা tier বাছো।",
+          "layers": [
+            {
+              "id": "latency",
+              "label": "Live chat-এ ২ সেকেন্ডের latency SLA",
+              "desc": "customer এখনই উত্তর চায়। Opus 5.5 আর Fable 5.2 দুটোই Moderate latency, তাই live chat-এ ভারী effort দেরি করায়।",
+              "blocks": ["opus-live"]
             },
             {
-              "from": "rt",
-              "to": "log",
-              "label": "usage"
+              "id": "budget",
+              "label": "মাসিক budget: high-volume কাজের দাম",
+              "desc": "রাতের ১০ লাখ classification-এর দাম কয়েক গুণ যাতে না হয়। Haiku 5.5-এর input দাম Opus 5.5-এর চেয়ে ৪০ গুণ কম।",
+              "blocks": ["fable-everywhere", "opus-classify"]
             },
             {
-              "from": "bt",
-              "to": "log",
-              "label": "usage"
+              "id": "quality",
+              "label": "Eval gate: legal যুক্তির quality threshold",
+              "desc": "policy যুক্তিতে নিজের golden set-এ ন্যূনতম quality পাস করতে হবে। Haiku সবসময় পাস করে না।",
+              "blocks": ["haiku-legal"]
+            },
+            {
+              "id": "residency",
+              "label": "Data residency: US-এর ভেতরে inference",
+              "desc": "inference_geo: us শুধু 4.6+ model-এ দেওয়া যায়। 4.6-এর আগের model এটা নেয় না, তাই 400 আসে।",
+              "blocks": ["old-model-us"]
+            },
+            {
+              "id": "release",
+              "label": "Release নিয়ম: eval ছাড়া model বদল নয়",
+              "desc": "pinned ID বদলাতে হলে নতুন ID লাগে আর golden set-এ মাপতে হয়। নাম দেখে ধরে নেওয়া যাবে না।",
+              "blocks": ["alias-swap"]
+            }
+          ],
+          "attacks": [
+            {
+              "id": "fable-everywhere",
+              "label": "Fable 5.2 সব কাজে",
+              "desc": "সবচেয়ে সক্ষম, কিন্তু Opus 5.5-এর দ্বিগুণ input দাম। সব কাজে দিলে budget ভাঙে।"
+            },
+            {
+              "id": "opus-classify",
+              "label": "Opus 5.5 দিয়ে high-volume classification",
+              "desc": "Haiku 5.5-এর চেয়ে input দামে ৪০ গুণ বেশি। quality দরকার না হলে এটা অপচয়।"
+            },
+            {
+              "id": "opus-live",
+              "label": "Opus 5.5 live chat-এ xhigh effort",
+              "desc": "ভারী effort-এ উত্তর দেরিতে আসে। Sonnet 5.5 বা Haiku 5.5 কম effort-এ দ্রুত।"
+            },
+            {
+              "id": "haiku-legal",
+              "label": "Haiku 5.5 দিয়ে legal policy যুক্তি",
+              "desc": "সস্তা ও দ্রুত, কিন্তু কঠিন যুক্তিতে quality না পেলে ভুল উত্তর ঝুঁকিপূর্ণ। eval-এ পাস করলেই ব্যবহার।"
+            },
+            {
+              "id": "old-model-us",
+              "label": "পুরনো model + inference_geo us",
+              "desc": "4.6-এর আগের model residency parameter নেয় না, তাই request 400 দেয়।"
+            },
+            {
+              "id": "alias-swap",
+              "label": "নাম দেখে model নিজে থেকে বদল ধরা",
+              "desc": "dateless ID একটা snapshot। নতুন সংস্করণ আসতে হলে নতুন ID লাগে, আর eval ছাড়া নয়।"
+            }
+          ],
+          "takeaway": "tier বাছা মানে আগে constraint, তারপর quality। সব constraint পাস করে যেটা সবচেয়ে সস্তা, সেটাই উত্তর, আর সিদ্ধান্তটা লিখে রাখো।"
+        }
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৩. Release planning: model ID, alias, deprecation ও regression eval\n\n### কী এটা?\n\nrelease planning হলো model বদলানো বা না বদলানোর পরিকল্পনা। কোন ID production-এ রাখবে, কখন পুরনো model সরাবে, আর নতুন model-এ আচরণ পরিবর্তনের ঝুঁকি কীভাবে মাপবে। সহজ কথায়: নতুন বাটখারা কেনার আগে নিজের দোকানের মাপ যাচাই করা।\n\n### কীভাবে কাজ করে: ID, alias ও snapshot\n\n- **4.6 প্রজন্ম ও তার পরে (dateless ID):** `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`। docs স্পষ্ট বলে: এগুলো **pinned snapshot**, alias নয়। একটা ID-এর ওজন বদলায় না। নতুন সংস্করণ এলে সেটা নতুন ID-তে আসে। তাই \"`claude-opus-5-5` নিজে থেকে নতুন Opus-এ উঠে যাবে\" ধারণা ভুল।\n- **4.5 ও তার আগে:** কিছু alias থাকে, যেমন `claude-haiku-4-5`, যা সবচেয়ে সাম্প্রতিক dated snapshot-এ পয়েন্ট করে। dated ID হলো `claude-haiku-4-5-20251001`।\n- **Infrastructure বদলাতে পারে।** ওজন একই থাকলেও request router, safety classifier বা sampling logic-এর মতো serving অংশ বদলাতে পারে। তাই মাঝে মাঝে ছোট আচরণ পার্থক্য দেখা যেতে পারে, যদিও ID একই।\n\n### Lifecycle: Active, Legacy, Deprecated, Retired\n\n| অবস্থা | মানে | Rafi-র করণীয় |\n|---|---|---|\n| Active | পুরোপুরি সমর্থিত ও সুপারিশকৃত | production-এ ব্যবহার করা যাবে |\n| Legacy | আর আপডেট পাবে না; ভবিষ্যতে deprecated হতে পারে | নতুন পরিকল্পনা শুরু করো |\n| Deprecated | এখনও চলে, তবে সুপারিশকৃত নয়; replacement ও retirement তারিখ দেওয়া থাকে | replacement-এ migrate করার পরিকল্পনা ও eval |\n| Retired | আর চলে না; request আসে 404 `not_found_error` | চলমান কোড ভাঙবে |\n\ndocs অনুযায়ী সর্বসাধারণের জন্য মুক্তি পাওয়া model-এর retirement-এর আগে কমপক্ষে ৬০ দিনের নোটিশ দেওয়া হয়। cloud partner (Bedrock, Google Cloud) নিজেদের তারিখ ঠিক করে, তাই তাদের তারিখ আলাদা হতে পারে।\n\ndocs-এর তালিকা থেকে কয়েকটা বাস্তব উদাহরণ:\n\n- Claude Sonnet 4.5 (`claude-sonnet-4-5-20250929`): Anthropic-চালিত platform-এ retired হয়েছে 30 নভেম্বর 2026। replacement `claude-sonnet-5-5`।\n- Claude Opus 4.5 (`claude-opus-4-5-20251101`): deprecated, 22 জানুয়ারি 2027-এ retire। replacement `claude-opus-5-5`।\n- Claude Sonnet 4.6 (`claude-sonnet-4-6`): Active, তবে retirement \"sooner than\" 17 ফেব্রুয়ারি 2027-এর আগে নয়।\n\nClaude API-তে (Anthropic-চালিত platform) আজকের তারিখে (ডিসেম্বর 2026) Sonnet 4.5 চালানো কোড এখন 404 পাবে। Bedrock-এর মতো partner platform-এ তারিখ আলাদা। এটাই deprecation পরিকল্পনার কারণ।\n\n### Behavior change: release-এর পর কী বদলায়\n\nএকই ID-তেও নয়, নতুন ID-তে গেলে এই জিনিসগুলো বদলাতে পারে। এর প্রতিটা পরীক্ষার প্রশ্নে এসেছে:\n\n| যা বদলায় | উদাহরণ | কী করবে |\n|---|---|---|\n| ডিফল্ট effort | Opus 5 `high`, Opus 5.5 `medium` | effort সবসময় স্পষ্ট লেখো |\n| Tokenizer | 4.7+ এ প্রায় ৩০% বেশি token | নতুন model-এ `count_tokens` ও budget নতুন করে হিসাব |\n| thinking config | `enabled` + `budget_tokens` 4.7+ এ 400 | adaptive-এ migrate, eval |\n| sampling parameter | `temperature`/`top_p`/`top_k` নতুন version-এ 400 | parameter সরাও |\n| উত্তরের দৈর্ঘ্য ও শৈলী | model-এর ঝোঁক বদলায় | golden set-এ format ও দৈর্ঘ্য মাপো |\n| thinking-এর ঝোঁক | একই effort-এ কতটা ভাবে বদলায় | token ও latency মাপো |\n\n### Regression eval: switch করার আগের নিয়ম\n\nRegression eval মানে পুরনো পরীক্ষা নতুন অবস্থায় আবার চালানো, যাতে আগের যা ঠিক ছিল তা ভেঙেছে কিনা ধরা যায়। ChaiCart-এর জন্য পদ্ধতি:\n\n1. **Golden set বানাও।** আসল traffic থেকে নেওয়া প্রশ্ন, প্রতিটা ধরনের জন্য কয়েকটা (refund, delivery, complaint, অস্পষ্ট প্রশ্ন, প্রতিকূল প্রশ্ন)। প্রতিটার সাথে কী ঠিক উত্তর, তার মাপকাঠি লেখা থাকবে।\n2. **Config স্থির রাখো।** model ID, effort, thinking config, `max_tokens`, system prompt, tool definition। তুলনার সময় একটা ছাড়া বাকি সব একই থাকবে।\n3. **পুরনো ও নতুন দুটোতে চালাও।** প্রতিটা উত্তর, `stop_reason`, `usage` আর latency রেকর্ড করো।\n4. **মাপো:** quality rubric, format বৈধতা (JSON parse হচ্ছে কিনা), `max_tokens` কাটার হার, মোট token ও খরচ, p95 latency।\n5. **Gate ঠিক করো।** কোন মাপে এগোনো যাবে। উদাহরণ: quality কমবে না, format error শূন্য, খরচ নির্দিষ্ট সীমার ভেতরে।\n6. **Canary ও rollback।** ছোট অংশে আগে চালাও, পুরনো config রেখে দাও retirement-এর আগ পর্যন্ত।\n\nএখানে নতুন effort sweep ও চালাতে হয়: low, medium, high দিয়ে একই golden set চালিয়ে দেখো কোনটায় quality ধরে রেখে খরচ কমে। docs-ও বলে: পুরনো model-এর effort settings নতুন model-এ নিজে থেকে কাজ করবে ধরে নিও না, নিজের eval-এ যাচাই করো।\n\n> ### Corner case ও advanced\n>\n> - **Alias দিয়ে production চালানো ঝুঁকিপূর্ণ।** যে ID আজ সঠিক ফল দেয়, সেটা কখন কীভাবে বদলাবে তা তুমি নিয়ন্ত্রণ করো না। pinned ID নিয়ে নিজে তারিখ ঠিক করা ভালো।\n> - **Deprecated মানে \"এখনো চলে\" নয়, \"এখনই migrate করো\"।** deprecated model-এর নির্ভরযোগ্যতা কম হতে পারে, docs সতর্ক করে।\n> - **একটা ID-র পূর্ণ জীবনচক্র আলাদা।** dated আর dateless প্রতিটা ID-র নিজের deprecation ও retirement তারিখ থাকে।\n> - **Usage export দিয়ে deprecated model খোঁজা যায়।** Console-এর Usage পেজ থেকে CSV export করলে API key আর model অনুযায়ী ব্যবহার দেখা যায়।\n> - **Models API-তে capability দেখা যায়।** `capabilities` object বলে কোন thinking type, server tool আর effort সমর্থিত।"
+      },
+      {
+        "type": "callout",
+        "tone": "warning",
+        "title": "Exam trap: claude-opus-5-5 মানে auto-upgrade নয়",
+        "markdown": "4.6 প্রজন্মের dateless ID একটা pinned snapshot। docs বলে, একটা ID-র ওজন বদলায় না, নতুন সংস্করণ নতুন ID-তে আসে। তাই নতুন Opus চালু হলেও তোমার production আপনাআপনি বদলাবে না। বদলাতে হলে ID বদলানো আর eval দুটোই লাগবে।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৪. Cost diagnosis: usage report পড়ে খরচের আসল কারণ খোঁজা\n\n### কী এটা?\n\nখরচ কমানোর আগে জানতে হয় খরচ কোথায় যাচ্ছে। usage report হলো মিটার রিডিং। প্রতিটা response-এর `usage` থেকে চার ধরনের token আসে, আর প্রতিটার দাম আলাদা।\n\n### কীভাবে কাজ করে: চার ধরনের token\n\n| usage-এর ঘর | মানে | দাম (base input price-এর তুলনায়) |\n|---|---|---|\n| `input_tokens` | cache-এর বাইরে যাওয়া নতুন input | 1x |\n| `cache_creation_input_tokens` | cache-এ প্রথমবার লেখা অংশ | 5 মিনিট TTL: 1.25x; 1 ঘণ্টা TTL: 2x |\n| `cache_read_input_tokens` | cache থেকে পড়া অংশ | সাধারণত 0.1x; Opus 5.5 ও Sonnet 5.5-এ 0.05x; Fable 5.2 ও 5.1, Mythos 5.2 ও 5.1-এ 0.025x |\n| `output_tokens` | উত্তর ও thinking-এর output | model-ভেদে আলাদা; Opus 5.5-এ input-এর পাঁচগুণ ($20 / $4) |\n\nপরীক্ষার জন্য সবচেয়ে গুরুত্বপূর্ণ কথাটা হলো: **token সংখ্যা আর খরচ এক জিনিস নয়।** একটা বড় cache read token সংখ্যায় অনেক, কিন্তু দামে খুব কম। একটা ছোট output token দামে অনেক বেশি।\n\n### Dominant driver খোঁজার পদ্ধতি\n\n১. প্রতিটা ঘরের token সংখ্যা যোগ করো।\n২. প্রতিটাকে তার factor দিয়ে গুণ করো (উপরের টেবিল থেকে)। এতে \"দাম-ওজন করা একক\" পাওয়া যাবে।\n৩. মোটের কত শতাংশ কোন ঘর নিচ্ছে তা হিসাব করো।\n৪. সবচেয়ে বড় অংশটাই dominant cost driver।\n৫. এরপর একটা প্রশ্ন করো: এই অংশ কেন বড়? cache কাজ করছে না? উত্তর দীর্ঘ? thinking বেশি?\n\nউদাহরণ (সংখ্যা উদাহরণমাত্র, আসল ChaiCart-এর নয়): Chai-Bot-এর এক মাসের Opus 5.5 usage:\n\n| ঘর | token (মিলিয়ন) | factor | ওজন-করা একক |\n|---|---|---|---|\n| input (cache-এর বাইরে) | 40 | 1 | 40 |\n| cache write (5 মিনিট) | 14 | 1.25 | 17.5 |\n| cache read | 6 | 0.1 | 0.6 |\n| output | 5 | 5 | 25 |\n| **মোট** | | | **83.1** |\n\nএখানে token সংখ্যার দিক থেকে input সবচেয়ে বড় (40 + 14 + 6)। কিন্তু দামের দিক থেকে কারণ স্পষ্ট: input ওজনে ৪০ (প্রায় ৪৮%), output ওজনে ২৫ (প্রায় ৩০%), আর cache write ওজনে ১৭.৫ (প্রায় ২১%)। cache read-এর অংশ শূন্যের কাছে, অর্থাৎ cache সঠিকভাবে কাজ করছে না। লেখা হচ্ছে বেশি, পড়া হচ্ছে কম। এটা breakpoint-এর ভুল জায়গায় বসানোর সাধারণ লক্ষণ, যেটা section ৫-৬-এ বিস্তারিত।\n\n### একটা লক্ষণ, কয়েকটা কারণ\n\n| লক্ষণ (usage report) | সম্ভাব্য কারণ | প্রথম পদক্ষেপ |\n|---|---|---|\n| cache read প্রায় শূন্য, cache write বড় | breakpoint এমন জায়গায়, যেখানে প্রতিটা request-এর prefix আলাদা | breakpoint স্থির অংশের শেষে নাও; layered করো |\n| cache read ভালো, কিন্তু মাঝে মাঝে miss | TTL 5 মিনিটের কম, কিংবা গ্যাপ বেশি | TTL 1 ঘণ্টা বিবেচনা |\n| output বড়, কিছু উত্তর `max_tokens`-এ কাটে | effort বেশি, thinking দীর্ঘ | `max_tokens` বাড়াও বা effort কমাও |\n| সব request সমান বড়, কিন্তু উত্তর real-time দরকার নেই | live API-তে অপ্রয়োজনীয় দাম | Batch API |\n| মাঝারি input, কিন্তু প্রতিটা উত্তর লম্বা | prompt-এ অপ্রয়োজনীয় নির্দেশ | prompt ছোট করা (ছোট সঞ্চয়) |\n\n> ### Corner case ও advanced\n>\n> - **Cache write-এর খরচ আগেই দিতে হয়।** একবার লিখে অন্তত একবার পড়ার সুযোগ না থাকলে cache লাভের হয় না। সেই কারণে একটা breakpoint যদি কখনো না পড়া হয়, তা শুধু খরচ বাড়ায়।\n> - **Cache read-এর multiplier model-ভেদে আলাদা।** তাই \"cache কাজ করছে, খরচ কম\" ধরার আগে model দেখো।\n> - **Thinking token output-এর অংশ।** usage-এ আলাদা লেখা না থাকলেও `output_tokens`-এর ভেতরে, তাই output-এর বড় অংশ অনেক সময় thinking থেকেই আসে।\n> - **Fast mode-এর পরিমাণ আলাদা করে দেখো।** `usage.speed` দিয়ে `fast` আর `standard` request ভাগ করে বিশ্লেষণ করলে দ্বিগুণ দামের অংশ আলাদা ধরা পড়ে।"
+      },
+      {
+        "type": "callout",
+        "tone": "info",
+        "title": "উপরের সংখ্যাগুলো উদাহরণ",
+        "markdown": "এই usage টেবিলের সংখ্যাগুলো Chai-Bot-এর কাল্পনিক উদাহরণ, যাতে অনুপাতটা বোঝা যায়। আসল bill মেলাতে নিজের usage export ব্যবহার করো। factor (1.25, 0.1, 2, 5 ইত্যাদি) docs থেকে নেওয়া।"
+      },
+      {
+        "type": "simulator",
+        "id": "sort-game",
+        "props": {
+          "title": "Usage report দেখে: কোন optimization আসল সমস্যা ঠিক করে?",
+          "hint": "কী করবে: প্রতিটা ঘটনা (Chai-Bot-এর usage বা অবস্থা) পড়ে সবচেয়ে সরাসরি সমস্যা ঠিক করে এমন optimization-এর বাকেটে ফেলো, তারপর Submit করো। কী দেখবে: কারণটা। বাকেটের মানে: Prompt caching = breakpoint-এর জায়গা বা TTL ঠিক করা (layered, rolling)। Batch API = real-time দরকার নেই এমন কাজ, দাম অর্ধেক। Token budget = max_tokens আর effort নিয়ন্ত্রণ। ছোট ছাঁটাই = prompt-এর ছোট অংশ বাদ, সঞ্চয়ও ছোট। Submit করো চাপলে ঠিক বাকেট আর কারণ দেখাবে।",
+          "buckets": [
+            {
+              "id": "caching",
+              "label": "Prompt caching (breakpoint বা TTL ঠিক করা)"
+            },
+            {
+              "id": "batch",
+              "label": "Batch API"
+            },
+            {
+              "id": "budget",
+              "label": "Token budget (max_tokens বা effort)"
+            },
+            {
+              "id": "trim",
+              "label": "Prompt-এর ছোট ছাঁটাই (ছোট সঞ্চয়)"
+            }
+          ],
+          "items": [
+            {
+              "text": "Policy নথি দিনে ৩ বার বদলায়। cache read প্রায় শূন্য, cache write বড়, একটা breakpoint প্রশ্নের পরে",
+              "bucket": "caching",
+              "why": "breakpoint এমন জায়গায়, যেখানে প্রতিটা prefix আলাদা। স্থির অংশ আর policy-র আলাদা breakpoint (layered) দিলে read বাড়বে।"
+            },
+            {
+              "text": "রাতে ২ লাখ product description লিখতে হবে; কেউ অপেক্ষা করছে না, ফল সকালে লাগবে",
+              "bucket": "batch",
+              "why": "real-time দরকার নেই, তাই Batch API-তে দাম অর্ধেক। cache-ও batch-এ কাজ করে, তবে best-effort।"
+            },
+            {
+              "text": "Output-এর বেশির ভাগ thinking; ১০টা উত্তরের ৩টা stop_reason: max_tokens-এ কাটে",
+              "bucket": "budget",
+              "why": "মূল সমস্যা output-এর পরিমাণ আর কাটা উত্তর। max_tokens বাড়ানো বা effort কমানো; কোনটা, তা নির্ভর করে কাটা উত্তরে যুক্তি লাগত কিনা।"
+            },
+            {
+              "text": "Cache read বেশির ভাগ input-এর প্রায় ৯০%, বিলে বড় অংশ নিচ্ছে না, আর একটা পুরনো section প্রায় ৫০০ token অপ্রয়োজনীয়",
+              "bucket": "trim",
+              "why": "এখানে cache ভালো কাজ করছে। ৫০০ token ছাঁটলে সঞ্চয় হবে, কিন্তু সেটা মূল খরচের ছোট অংশ। আগে বড় অংশ ঠিক করো।"
+            },
+            {
+              "text": "এক customer-এর ৪০ turn-এর চ্যাট; প্রতি turn-এ history বড় হচ্ছে, আর breakpoint চ্যাটের শুরুতেই আটকে আছে",
+              "bucket": "caching",
+              "why": "rolling breakpoint: প্রতি turn-এ breakpoint সর্বশেষ স্থির block-এ সরালে আগের turn-এর prefix পড়া যাবে, শুধু নতুন অংশ লেখা হবে।"
+            },
+            {
+              "text": "Customer রা ১৫–৪০ মিনিট পর পর আসে; cache ৫ মিনিট পর ভাঙে, তাই প্রতিবার write হচ্ছে",
+              "bucket": "caching",
+              "why": "1 ঘণ্টা TTL (write 2x) নিলে ব্যবধানের মধ্যে cache টিকবে। ৫ মিনিটের cache-এ প্রতিবার write-এর দাম দিতে হচ্ছে।"
+            }
+          ],
+          "takeaway": "আগে dominant driver চেনো (কোন ঘর বড়: write, read না input), তারপর সেই কারণে ঠিক optimization বাছো। ছোট সঞ্চয় বড় সমস্যার বিকল্প নয়।"
+        }
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৫. Prompt caching ১: prefix, invalidation ও breakpoint\n\n### কী এটা?\n\nprompt caching হলো একটা request-এর শুরু থেকে কিছু অংশ Claude-এর প্রক্রিয়াকরণ জমিয়ে রাখা, যাতে পরের request-এ সেই অংশ আবার সস্তায় পড়া যায়। একটা বড় system prompt, tool definition আর policy নথি বারবার পাঠালে এটা সবচেয়ে বড় সঞ্চয়ের জায়গা।\n\nউপমা: টিফিন বক্সের ভাত। প্রথমবার রান্না করে বক্সে তুলতে একটু বেশি সময় আর শ্রম লাগে (cache write)। পরের বার বক্স খুলে নিলেই হয় (cache read)। কিন্তু ভাতের বদলে যদি তরকারির রঙ বদলে যায়, তাহলে বক্স আর মেলে না।\n\n### কীভাবে কাজ করে: prefix ও ক্রম\n\n- **ক্রম: `tools` → `system` → `messages`।** cache prefix এই ক্রমে তৈরি হয়। প্রতিটা স্তর আগের স্তরের ওপর দাঁড়িয়ে থাকে।\n- **Exact prefix মিলতে হবে।** prefix-এর একটা অক্ষর বা একটা block বদলালে তার পরের সব অংশের cache মেলে না।\n- **Breakpoint চিহ্নিত অংশ পর্যন্ত cache হয়।** `cache_control` যে block-এ বসে, সেখানে পর্যন্ত prefix জমে।\n- **লেখা হয় শুধু breakpoint-এ।** একটা `cache_control` একটা entry লেখে: ঐ জায়গা পর্যন্ত prefix-এর একটা hash। আগের কোনো জায়গায় আলাদা entry লেখা হয় না।\n- **পড়া হয় পেছন দিকে।** একটা request-এ system প্রথমে breakpoint-এর hash মেলায়। না মিললে এক block করে পেছনে যায়, সর্বোচ্চ 20টা position পর্যন্ত, পূর্ববর্তী request-এর লেখা entry খুঁজতে।\n\n### কী cache ভাঙে? (invalidation)\n\nএই টেবিলটা docs-এর তথ্য থেকে বাংলায় সাজানো। ✘ মানে ওই স্তরের cache ভাঙে, ✓ মানে টিকে থাকে।\n\n| যে পরিবর্তন | tools | system | messages |\n|---|---|---|---|\n| tool definition (নাম, বর্ণনা, parameter) | ✘ | ✘ | ✘ |\n| web search চালু/বন্ধ | ✓ | ✘ | ✘ |\n| citations চালু/বন্ধ | ✓ | ✘ | ✘ |\n| speed (`fast` বনাম standard) | ✓ | ✘ | ✘ |\n| `tool_choice` | ✓ | ✓ | ✘ |\n| ছবি যোগ বা সরানো (prompt-এর যেকোনো জায়গায়) | ✓ | ✓ | ✘ |\n| thinking parameter | model-ভেদে | model-ভেদে | ✘ |\n| `output_config.effort` | model-ভেদে | model-ভেদে | ✘ |\n| thinking block বাদ পড়া | ✓ | ✓ | ✘ |\n\nপড়ার উপায়: যে পরিবর্তন `messages`-এর শেষে ঘটে (যেমন নতুন প্রশ্ন), তাতে `tools` আর `system`-এর cache টিকে থাকে। কিন্তু `system`-এ কিছু বদলালে তার সাথে `messages`-এর cache-ও ভাঙে, কারণ ক্রমে `messages` `system`-এর পরে আসে।\n\n### Breakpoint-এর সীমা ও ন্যূনতম দৈর্ঘ্য\n\n- **সর্বোচ্চ ৪টা explicit breakpoint।** automatic caching (request-এর top-level `cache_control`) একটা slot নেয়।\n- **ন্যূনতম cacheable দৈর্ঘ্য model ভেদে আলাদা।** এর চেয়ে ছোট prompt cache হয় না, কোনো error ছাড়াই। তাই cache কাজ না করলে আগে `cache_creation_input_tokens` ও `cache_read_input_tokens` দুটো শূন্য কিনা দেখো।\n\n| model (উদাহরণ) | ন্যূনতম token |\n|---|---|\n| Opus 5.5, Sonnet 5.5, Haiku 5.5 | 512 |\n| Sonnet 5, Opus 4.8, Sonnet 4.6 | 1,024 |\n| Opus 4.7 | 2,048 |\n| Opus 4.6, Opus 4.5, Haiku 4.5 | 4,096 |\n\n### Checkpoint কোথায় বসাবে: নিয়ম\n\nbreakpoint বসাবে এমন block-এ, যা **প্রতিটা request-এ হুবহু একই থাকে।** যদি সেই block-এর আগে কিছু বদলায় (যেমন system prompt-এ আজকের তারিখ বা request ID), hash বদলায়, আর cache মেলে না।\n\nChaiCart-এর জন্য উদাহরণ:\n\n- ✅ tool definition আর static system prompt-এর শেষে breakpoint। এটা সব customer-এর জন্য একই।\n- ✅ policy নথির শেষে breakpoint। এটা একটা customer-এর জন্য কয়েক ঘণ্টা একই থাকে।\n- ❌ system prompt-এর শুরুতে \"আজকের তারিখ: ...\" লিখে তার পরে breakpoint। প্রতিদিন cache ভাঙবে।\n- ❌ শেষ প্রশ্নের block-এ breakpoint। প্রতিটা প্রশ্ন আলাদা, তাই প্রতিটা request-এ নতুন write, কোনো read নয়।"
+      },
+      {
+        "type": "diagram",
+        "diagram": {
+          "kind": "steps",
+          "caption": "একটা request-এ cache কীভাবে মেলায়: লেখা শুধু breakpoint-এ হয়, আর পড়ার সময় পেছন দিকে খোঁজে।",
+          "steps": [
+            {
+              "title": "১. Breakpoint পর্যন্ত hash",
+              "body": "শেষ breakpoint-এর জায়গা পর্যন্ত prefix-এর একটা hash হিসাব হয়।"
+            },
+            {
+              "title": "২. Entry মিললে: read",
+              "body": "এই hash-এর entry থাকলে সেটা পড়া হয় (cache_read_input_tokens)। দাম সবচেয়ে কম।"
+            },
+            {
+              "title": "৩. না মিললে: পেছনে যাওয়া",
+              "body": "এক block করে পেছনে যায়, সর্বোচ্চ ২০ position পর্যন্ত, আগের কোনো request-এর লেখা breakpoint খোঁজে।"
+            },
+            {
+              "title": "৪. কিছু না মিললে: পূর্ণ দামে + লেখা",
+              "body": "পুরো prefix প্রক্রিয়া হয় (input), আর breakpoint-এ নতুন entry লেখা হয় (cache_creation_input_tokens)। ন্যূনতম দৈর্ঘ্যের নিচে হলে কিছুই লেখা হয় না।"
             }
           ]
         }
       },
       {
         "type": "markdown",
-        "markdown": "## সব জোড়া লাগানো: Chai-Bot-এর নতুন নকশা\n\nRafi তিন সপ্তাহ পর Nusrat Apu-কে নতুন নকশা দেখাল:\n\n| কাজ | Model tier | Thinking/effort | Caching | API পথ |\n|---|---|---|---|---|\n| Intent/category চেনা | Haiku-ধরনের | কম effort | system prompt cache | realtime |\n| সাধারণ চ্যাট উত্তর | Sonnet-ধরনের | ডিফল্ট বা medium | policy + tool prefix, ৫ মিনিট TTL | realtime |\n| জটিল refund বিরোধ | Opus-ধরনের | high | একই prefix | realtime |\n| রাতের review সারাংশ | Sonnet/Haiku-ধরনের | কম | ১ ঘণ্টা TTL ভাবা যায় | **Batch** |\n| Model আপগ্রেড | id config-এ, pinned | নতুন effort sweep | cache আবার গরম | eval পাশ হলে |\n\nফলাফল: বিল আগের স্তরে ফিরল, গ্রাহকের কাছে উত্তরের গতি ও মান ঠিক রইল। শিক্ষা: **খরচ কমানোর কোনো একটা জাদু নেই; এটা এই ছয়টা সিদ্ধান্তের যোগফল।**\n\n## পরীক্ষায় এটা কীভাবে আসে\n\nএই chapter Domain 5 (Model Selection and Optimization, ১৬.৮%)-এর তিনটা skill ধরে:\n\n| Skill | কী পরীক্ষা করে | সাধারণ প্রশ্নের ধরন |\n|---|---|---|\n| **Model Selection and Tradeoffs** | Opus/Sonnet/Haiku ব্যবহারক্ষেত্র; quality/latency/cost-এর টানাপোড়েন; সংস্করণ বদলের breaking change; pinning | \"উচ্চ-পরিমাণ classification-এ কোন tier?\"; \"আপগ্রেডের পর 400, কারণ কী?\"; \"কোন দুটো পরিবর্তন দরকার? (Select TWO)\" |\n| **Cost and Token Management** | `usage` পড়া; cost model; prompt caching, breakpoint, TTL, invalidation; batch বনাম realtime | \"cache hit হচ্ছে না কেন?\"; \"কোন ফিল্ডে cache read দেখা যায়?\"; \"রাতের কাজে কী বাছবে?\" |\n| **LLM Fundamentals** | fast mode, extended বনাম adaptive thinking, effort; thinking token-এর বিল | \"latency কমাতে কোনটা ও তার সীমা কী?\"; \"উত্তর কেটে গেল কেন (`max_tokens`)?\"; \"কম ভাবানোর প্রথম উপায়?\" |\n\nপ্রশ্ন সাধারণত একটা ছোট গল্প দেয় (খরচ বেড়েছে, উত্তর ধীর, আপগ্রেডের পর error) আর জিজ্ঞেস করে \"সবচেয়ে ভালো পদক্ষেপ কোনটা\"। নিয়ম: (১) কাজের প্রকৃতি দেখো (জরুরি না বিপুল?), (২) উল্লেখিত ফিল্ড বা সেটিং-এর আসল অর্থ মনে করো, (৩) \"সবচেয়ে বড় model\", \"temperature কমাও\", \"সবকিছু cache করো\" ধরনের এক-সূত্রের সমাধান সন্দেহ করো।"
+        "markdown": "> ### Corner case ও advanced\n>\n> - **Thinking block cache-এ কীভাবে থাকে।** thinking block-এ নিজে `cache_control` বসানো যায় না। তবে আগের assistant turn-এর thinking block-এর সাথে cache-এ থাকতে পারে, এবং cache থেকে পড়া হলে input token হিসাবে গোনা হয়। Opus 4.5+, Sonnet 4.6+, Haiku 5.5 ও Fable/Mythos-এ এগুলো ডিফল্টভাবে রাখা হয়, তাই শুধু tool result যোগ হলে cache টিকে থাকে।\n> - **Tool result যোগ হলে cache টেকে, কিন্তু অন্য user content যোগ হলে বাকি model-এ thinking block বাদ পড়ে।** এই পার্থক্যটা পরীক্ষায় আসে।\n> - **ছবি যোগ বা বাদ দিলে messages-এর cache ভাঙে, তবে tools আর system-এর cache টেকে।** `tool_choice` বদলালে শুধু messages-এর cache ভাঙে।\n> - **Lookback 20 position।** breakpoint থেকে পেছনে সর্বোচ্চ 20টা position খোঁজা হয়। একটানা `tool_use` block একটা position ধরা হয়, আর একটানা `tool_result`-ও একটা।\n> - **Bedrock-এর `bedrock-runtime`-এ automatic caching নেই।** সেখানে top-level `cache_control` দিলে 400 আসে।\n> - **Fast ও standard একে অপরের cache শেয়ার করে না।** speed বদলালে cache miss হয়।\n\n## ৬. Prompt caching ২: layered breakpoint, rolling breakpoint ও checkpoint placement\n\n### Layered breakpoint: পরিবর্তনের গতি অনুযায়ী স্তর\n\nএকটা breakpoint দিলে cache-এর পুরো prefix একটাই জায়গায় বাঁধা থাকে। যদি prefix-এর কিছু অংশ খুব ধীরে বদলায়, আর কিছু অংশ দ্রুত বদলায়, তাহলে একটা breakpoint দুটো অংশকেই একসাথে ভাঙে। তাই **layered breakpoint** মানে পরিবর্তনের গতি অনুযায়ী আলাদা breakpoint বসানো:\n\n- **স্তর ১ (স্থির):** tool definition আর system prompt। এগুলো কয়েক মাস বদলায় না, সব customer-এ এক। এর শেষে breakpoint।\n- **স্তর ২ (দিনে কয়েকবার বদলায়):** customer-এর policy নথি। এর শেষে আলাদা breakpoint।\n- **স্তর ৩ (প্রতি request-এ বদলায়):** customer-এর নতুন প্রশ্ন। এর শেষে breakpoint বসে না, কারণ এটা প্রতিবার আলাদা।\n\nফল: স্তর ১-এর cache সব customer একসাথে ব্যবহার করে। স্তর ২-এর cache প্রতিটা customer-এর নিজের প্রশ্নগুলোর মধ্যে ব্যবহার হয়।\n\n### Exam sample item 2: কেন layered উত্তর\n\nexam guide-এর একটা sample এভাবে: একটা document-review service-এ প্রতিটা request-এ একই system prompt আর tool definition (কয়েক হাজার token), তারপর customer-এর policy নথি যা দিনে কয়েকবার বদলায়, তারপর user-এর প্রশ্ন। দলটা একটা breakpoint রেখেছে প্রশ্নের পরে। দেখা যাচ্ছে cache read প্রায় নেই, আর input token-ই সবচেয়ে বড় খরচ। সবচেয়ে বড় খরচ কমানো, আর model-এর আচরণ না বদলানো, এমন পরিবর্তন কোনটা?\n\nসঠিক উত্তর: দুটো breakpoint। একটা system ও tool-এর পরে, আরেকটা policy নথির পরে। কেন?\n\n- প্রশ্নের পরে breakpoint মানে প্রতিটা request-এর prefix-এ প্রশ্নটা আছে, আর প্রশ্ন প্রতিবার আলাদা। তাই কোনো prefix দুবার মেলে না, cache read শূন্য। উপরন্তু প্রতিবার পুরো prefix লেখা হয়, যা write-এর দাম (1.25x) দেয়।\n- দুটো breakpoint দিলে static অংশ সব customer-এর জন্য এক হয়ে পড়া যায়, আর policy অংশ customer-ভেদে প্রতিটার নিজের prefix হয়। policy দিনে কয়েকবার বদলালেই কেবল ওই অংশ আবার লেখা হয়।\n- Extended cache lifetime (A) কাজ করে না, কারণ যে entry কখনো মেলে না তার আয়ু বাড়িয়ে লাভ নেই। সস্তা model-এ যাওয়া (C) আচরণ বদলায়, তাই শর্ত ভাঙে। system prompt ছোট করা (D) সঞ্চয় ছোট, আর আচরণ ঝুঁকিতে পড়ে।\n\nএখানে \"আচরণ বদলায় না\" শর্তটা পূরণ হয়, কারণ cache শুধু খরচ বদলায়, model যে input দেখে তা একই থাকে।"
+      },
+      {
+        "type": "callout",
+        "tone": "warning",
+        "title": "Exam trap: একটা breakpoint শেষে বসালেই হলো, এটা ভুল",
+        "markdown": "প্রশ্নের পরে breakpoint বসালে প্রতিটা request আলাদা prefix লেখে। ফলে cache read প্রায় শূন্য থাকে, আর write-এর দাম প্রতিবার পড়ে। breakpoint বসাও প্রশ্নের আগের স্থির অংশের শেষে, এবং পরিবর্তনের গতি অনুযায়ী আলাদা স্তর রাখো।"
+      },
+      {
+        "type": "diagram",
+        "diagram": {
+          "kind": "compare",
+          "caption": "একই input: প্রায় ৫,০০০ স্থির + ৮,০০০ policy + ২০০ প্রশ্ন। একটা breakpoint প্রশ্নের পরে, বনাম দুটো breakpoint (স্থির ও policy-র পরে)।",
+          "beforeTitle": "একটা breakpoint (প্রশ্নের পরে)",
+          "before": "প্রতিটা request-এর prefix-এ নতুন প্রশ্ন থাকে, তাই কোনো prefix দুবার মেলে না। প্রতিবার পুরো ~১৩,২০০ token লেখা হয় (১.২৫x), আর read প্রায় শূন্য।",
+          "afterTitle": "দুটো breakpoint (স্থির + policy)",
+          "after": "স্থির অংশ সব customer-এ এক, তাই একবার লেখা হয় আর বারবার পড়া হয় (০.১x)। policy customer-এর নিজের; দিনে কয়েকবার লেখা হয়, বাকি সময় পড়া হয়। প্রশ্ন প্রতিবার পূর্ণ দামে যায়।"
+        }
+      },
+      {
+        "type": "markdown",
+        "markdown": "### Rolling breakpoint: বাড়তে থাকা conversation\n\nএকটা লম্বা chat-এ প্রতিটা turn-এ history বড় হয়। এখানে একটা স্থির breakpoint যথেষ্ট নয়, কারণ পুরনো prefix-এর পরে নতুন turn যোগ হয়। **rolling breakpoint** মানে প্রতিটা turn-এ breakpoint-কে সর্বশেষ স্থির block-এ সরিয়ে নেওয়া। আগের turn পর্যন্ত prefix পড়া হয় (read), আর নতুন অংশ লেখা হয় (write)। docs-এর automatic caching এই কাজটা নিজে করে: request-এর top-level `cache_control` দিলে breakpoint নিজে এগিয়ে যায়। সেটা একটা slot নেয়, তাই হাতে বসানো breakpoint-এর সংখ্যা ৩টা থাকে।\n\nউদাহরণ: Chai-Bot-এর একটা ৪০ turn-এর চ্যাট। turn ১০-এ prefix-এর ৯টা turn পড়া হলো, আর নতুন turn ১০ লেখা হলো। turn ১১-এ ১০টা turn পড়া হবে। যদি breakpoint স্থির থাকে (যেমন turn ২-এর পরে), তাহলে turn ১০-এর পরের অংশ প্রতিবার পুরোটা নতুন input হিসাবে যায়।\n\n### Checkpoint placement: একটা সংক্ষিপ্ত নিয়মপুস্তিকা\n\n১. **প্রতিটা breakpoint-এর পেছনে কারণ লেখো।** \"এই অংশ কয় দিনে বদলায়।\"\n২. **যে block সবসময় একই, তার শেষে বসাও।** block-এর আগে কোনো বদলাতে পারে এমন তথ্য (তারিখ, request ID, user name) থাকলে সেটা পরে সরাও।\n৩. **সর্বোচ্চ ৪টা।** automatic caching নিলে এক slot কমে যায়।\n৪. **ন্যূনতম দৈর্ঘ্য পূরণ হচ্ছে কিনা দেখো।** ছোট অংশে breakpoint কোনো কাজ করে না।\n৫. **Cache সঠিক কিনা মাপো।** প্রথম আর দ্বিতীয় request-এর usage দেখো: দ্বিতীয়টায় `cache_read` থাকা উচিত।\n\n### কোডে layered breakpoint\n\nনিচের কোডটা দুই customer-এর জন্য layered breakpoint-এর কাঠামো দেখায়। এটা Anthropic SDK-র Python রূপ:\n\n```python\nSTATIC_SYSTEM = \"...tool আর নিয়মাবলির লম্বা লেখা...\"\n\ndef ask(policy_text: str, question: str):\n    return client.messages.create(\n        model=MODEL,\n        max_tokens=800,\n        system=[\n            {\n                \"type\": \"text\",\n                \"text\": STATIC_SYSTEM,\n                \"cache_control\": {\"type\": \"ephemeral\", \"ttl\": \"1h\"},\n            }\n        ],\n        messages=[\n            {\n                \"role\": \"user\",\n                \"content\": [\n                    {\n                        \"type\": \"text\",\n                        \"text\": policy_text,\n                        \"cache_control\": {\"type\": \"ephemeral\"},\n                    },\n                    {\"type\": \"text\", \"text\": question},\n                ],\n            }\n        ],\n    )\n```\n\n| লাইন | মানে |\n|---|---|\n| `system=[...]` | system prompt-কে block-এর তালিকায় দেওয়া, যাতে তার শেষ block-এ `cache_control` বসানো যায় |\n| `\"cache_control\": {\"type\": \"ephemeral\", \"ttl\": \"1h\"}` (system) | স্থির অংশের breakpoint, ১ ঘণ্টা TTL। স্থির অংশ অনেকক্ষণ টেকে, তাই বড় TTL লাভজনক |\n| `messages[0].content[0]` (policy) | customer-এর policy নথি; আলাদা block, তাই নিজের breakpoint পায়। ডিফল্ট 5 মিনিট TTL |\n| `messages[0].content[1]` (question) | প্রশ্ন; এখানে breakpoint নেই, কারণ প্রতিবার আলাদা |\n\n> ### Corner case ও advanced: TTL-এর ক্রম\n>\n> docs-এ mixed TTL নিয়ে একটা নিয়ম আছে: দীর্ঘ TTL-এর breakpoint আগে আর ছোট TTL পরে থাকতে হয়। আমি পুরো caching page পড়িনি। যতটা পড়েছি, তাতে এই ক্রম (1h আগে, 5m পরে) নিরাপদ দেখায়। তাই উপরের কোডে সেভাবেই সাজানো হয়েছে। production-এ বসানোর আগে docs-এর ওই অংশ যাচাই করো।"
+      },
+      {
+        "type": "simulator",
+        "id": "flow-stepper",
+        "props": {
+          "title": "Layered cache: দুই customer-এর প্রথম ও দ্বিতীয় প্রশ্ন",
+          "hint": "কী করবে: ধাপ ধরে এগোও। কী দেখবে: স্থির অংশ (BP1: tool আর system-এর শেষ) দুই customer-এর মধ্যে ভাগ হয়, আর policy অংশ (BP2) প্রতিটা customer-এর নিজের। actor-রা: Chai-Bot কোড (তুমি, request পাঠাও), Prompt cache (API-র ভেতরে prefix মেলায়), Claude model (উত্তর লেখে, পূর্ণ দামে কাজ করে যখন miss হয়)।",
+          "actors": [
+            {
+              "id": "app",
+              "label": "Chai-Bot কোড"
+            },
+            {
+              "id": "cache",
+              "label": "Prompt cache"
+            },
+            {
+              "id": "model",
+              "label": "Claude model"
+            }
+          ],
+          "steps": [
+            {
+              "from": "app",
+              "to": "cache",
+              "label": "A-র প্রশ্ন ১ (BP1 + BP2)",
+              "note": "প্রথমবার। কোনো cache নেই, তাই দুটো breakpoint-ই লেখা হবে।"
+            },
+            {
+              "from": "cache",
+              "to": "model",
+              "label": "কিছু মেলেনি: পুরো prefix",
+              "note": "cache miss। model পুরো input প্রক্রিয়া করে।"
+            },
+            {
+              "from": "model",
+              "to": "app",
+              "label": "উত্তর + usage (write)",
+              "note": "এটা প্রথমবারের write-এর দাম। এরপর এই অংশ পড়া যাবে।"
+            },
+            {
+              "from": "app",
+              "to": "cache",
+              "label": "A-র প্রশ্ন ২ (একই policy-A)",
+              "note": "প্রশ্ন নতুন, কিন্তু tools + system + policy-A হুবহু একই।"
+            },
+            {
+              "from": "cache",
+              "to": "model",
+              "label": "BP2 পর্যন্ত মিলল: read",
+              "note": "BP2 পর্যন্ত prefix পড়া হলো (০.১ গুণ)। শুধু নতুন প্রশ্নটা পূর্ণ দামে যায়।"
+            },
+            {
+              "from": "app",
+              "to": "cache",
+              "label": "B-র প্রশ্ন ১ (BP1 একই, policy-B আলাদা)",
+              "note": "tool আর system সব customer-এর জন্য একই, তাই BP1 মিলবে। policy-B নতুন।"
+            },
+            {
+              "from": "cache",
+              "to": "model",
+              "label": "BP1 পড়া, BP2 নতুন লেখা",
+              "note": "A-র cache-এর BP1 অংশ B-র কাজে লাগল। এটাই layered-এর আসল শক্তি।"
+            },
+            {
+              "from": "app",
+              "to": "cache",
+              "label": "B-র প্রশ্ন ২ (একই policy-B)",
+              "note": "BP1 আর BP2 দুটোই মিলবে।"
+            },
+            {
+              "from": "cache",
+              "to": "app",
+              "label": "পুরো HIT: দুটো read",
+              "note": "শুধু নতুন প্রশ্ন পূর্ণ দামে; বাকি সবটা ০.১ গুণ।"
+            },
+            {
+              "from": "app",
+              "to": "cache",
+              "label": "দিনের শেষে policy বদলালে",
+              "note": "শুধু BP2 নতুন করে লেখা হয়; BP1 সব customer-এর জন্য টিকে থাকে।"
+            }
+          ],
+          "takeaway": "স্থির অংশ আলাদা breakpoint-এ রাখলে সব customer-এর cache একসাথে কাজে লাগে, আর customer-ভেদের অংশ শুধু নিজেরটা লেখে।"
+        }
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৭. TTL: 5 মিনিট বনাম 1 ঘণ্টা, আর break-even\n\n### কী এটা?\n\nTTL (time to live) হলো cache কতক্ষণ বাঁচে। দুটো বিকল্প আছে:\n\n- **5 মিনিট (ডিফল্ট):** `{\"type\": \"ephemeral\"}`। লেখার দাম base input-এর 1.25 গুণ। প্রতিবার পড়ার সময় cache-এর আয়ু আবার 5 মিনিট হয়, এবং সেই refresh-এ কোনো বাড়তি খরচ নেই।\n- **1 ঘণ্টা:** `\"ttl\": \"1h\"`। লেখার দাম base input-এর 2 গুণ।\n\nপড়ার দাম দুটোতেই একই (সাধারণত 0.1x)। অর্থাৎ পার্থক্য শুধু লেখার সময়ে আর cache কতক্ষণ টিকবে।\n\n### Break-even হিসাব\n\nধরি base input = 1 একক। N বার request আসলে, প্রতিটা পূর্ণ দামে গেলে খরচ N। cache থাকলে:\n\n- **5 মিনিট:** একবার লেখা (1.25) + k বার পড়া (0.1 প্রতি) = 1.25 + 0.1k। k = ১ হলে 1.35, যেখানে cache ছাড়া 2। তাই একটা read-এর পরেই লাভ।\n- **১ ঘণ্টা:** একবার লেখা (2) + k বার পড়া = 2 + 0.1k। k = ১ হলে 2.1, যেখানে cache ছাড়া 2 (কারণ ২ request)। k = ২ হলে 2.2, যেখানে cache ছাড়া 3। তাই দুটো read-এর পরে লাভ। docs-ও একই বলে: 5 মিনিটে একটা read-এর পর, 1 ঘণ্টায় দুটো read-এর পর।\n\nসিদ্ধান্ত: প্রতিটা অংশের **request-এর ব্যবধান** মাপো। ব্যবধান 5 মিনিটের মধ্যে থাকলে 5 মিনিটই যথেষ্ট। ব্যবধান 5 মিনিটের বেশি কিন্তু 1 ঘণ্টার মধ্যে থাকলে 1 ঘণ্টার cache লাভজনক, কারণ 5 মিনিটের cache-এ প্রতিবার নতুন write হতো। ChaiCart-এর static অংশ সারা দিনে বারবার পড়া হয়, তাই 1h-এর জন্য সেটাই আদর্শ।\n\n### Batch-এর সাথে TTL\n\nBatch-এ request ধীরে প্রক্রিয়া হতে পারে। docs-এর পরামর্শ: batch-এ shared context থাকলে 1 ঘণ্টা TTL-এর cache hit rate ভালো হয়।\n\n> ### Corner case ও advanced\n>\n> - **TTL ও cache write-এর খরচ একসাথে বুঝতে হবে।** 1h write দুই গুণ, তাই একবার লেখার খরচ বেশি। কম পড়া হলে 5m-ই সস্তা।\n> - **Cache দ্রুত ভাঙে অনেক কারণে।** তাই TTL বাড়ালেই সব সমস্যার সমাধান নয়। prefix স্থির রাখা আগে।\n> - **Fast mode-এর cache আলাদা।** TTL লাভ মাপতে speed একই রাখো।"
+      },
+      {
+        "type": "simulator",
+        "id": "budget-meter",
+        "props": {
+          "title": "Chai-Bot-এর মাসিক input bill: কোন অংশ দাম বাড়ায়?",
+          "hint": "কী করবে: স্লাইডার টেনে প্রতিটা অংশের token বদলাও। কী দেখবে: bar মোট token দেখায় (বাজেটের তুলনায়), আর cost হয় প্রতিটা অংশের factor দিয়ে ওজন করে। factor docs থেকে: cache read 0.1x, cache write (5 মিনিট) 1.25x, uncached input 1x, batch 0.5x। ratePerMillion শুধু উদাহরণের জন্য, আসল দাম নয়। প্রশ্ন: কোন অংশ token-এ বেশি নয়, কিন্তু দামে সবচেয়ে ভারী?",
+          "capacity": 300000000,
+          "capacityLabel": "মাসের মোট input token (উদাহরণ বাজেট)",
+          "items": [
+            {
+              "id": "sys",
+              "label": "System + tool (cache read)",
+              "tokens": 120000000,
+              "min": 0,
+              "max": 200000000,
+              "step": 1000000,
+              "costFactor": 0.1
+            },
+            {
+              "id": "policy",
+              "label": "Policy নথি (cache read)",
+              "tokens": 60000000,
+              "min": 0,
+              "max": 150000000,
+              "step": 1000000,
+              "costFactor": 0.1
+            },
+            {
+              "id": "write",
+              "label": "নতুন policy লেখা (cache write 5m)",
+              "tokens": 8000000,
+              "min": 0,
+              "max": 40000000,
+              "step": 1000000,
+              "costFactor": 1.25
+            },
+            {
+              "id": "question",
+              "label": "Customer প্রশ্ন (uncached input)",
+              "tokens": 25000000,
+              "min": 0,
+              "max": 80000000,
+              "step": 1000000,
+              "costFactor": 1
+            },
+            {
+              "id": "batch",
+              "label": "রাতের batch report (batch input)",
+              "tokens": 20000000,
+              "min": 0,
+              "max": 60000000,
+              "step": 1000000,
+              "costFactor": 0.5
+            }
+          ],
+          "ratePerMillion": 4,
+          "takeaway": "token সংখ্যায় cache read সবচেয়ে বড় বাকেট, কিন্তু দামে সস্তা; cache write ছোট হলেও দামে ভারী। bill কমাতে আগে দেখো কোন অংশ দাম বাড়াচ্ছে, শুধু token নয়।"
+        }
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৮. Worked savings calculation: Chai-Bot-এর policy উদাহরণ\n\nএখন Rafi-র সমস্যাটা নিজে হিসাব করে দেখো। সংখ্যাগুলো উদাহরণমাত্র, ChaiCart-এর আসল নয়, কিন্তু অনুপাতগুলো docs থেকে নেওয়া।\n\nধরা যাক প্রতিটা request-এর input:\n\n- tool definition আর static system prompt: **৫,০০০ token** (স্থির)\n- customer-এর policy নথি: **৮,০০০ token** (দিনে ৩ বার বদলায়)\n- user-এর প্রশ্ন: **২০০ token** (প্রতিবার আলাদা)\n\nমোট input প্রতি request: ১৩,২০০ token।\n\nধরা যাক এক দিনে ১,০০০ request, আর policy দিনে ৩ বার বদলায় (সরল হিসাব)। প্রতি request-এর খরচ base input-এর একক দিয়ে মাপা।\n\n| ব্যবস্থা | হিসাব | প্রতি request (একক) | ১,০০০ request-এ মোট |\n|---|---|---|---|\n| ক. cache নেই | ১৩,২০০ × ১ | ১৩,২০০ | ১৩,২০০,০০০ |\n| খ. একটা breakpoint প্রশ্নের পরে (Rafi-র বর্তমান) | প্রতিবার পুরো ১৩,২০০ লেখা × ১.২৫ | ১৬,৫০০ | ১৬,৫০০,০০০ |\n| গ. layered (static 1h + policy 5m) | static ৫,০০০ × ০.১ = ৫০০; policy ৮,০০০ × ০.১ = ৮০০; প্রশ্ন ২০০ × ১ = ২০০; write (অল্প, নির্দিষ্ট বার) | প্রায় ১,৫৩৬ | প্রায় ১,৫৩৬,২৫০ |\n\nফলাফল:\n\n- layered (গ) বনাম বর্তমান (খ): প্রায় ৯১% কম খরচ, কারণ ১,৫৩৬ বনাম ১৬,৫০০। হিসাব: (১৬,৫০০ − ১,৫৩৬) ÷ ১৬,৫০০ ≈ ০.৯০৭।\n- layered (গ) বনাম cache নেই (ক): প্রায় ৮৮% কম খরচ। এখানে Rafi-র বর্তমান setup cache না রাখার চেয়েও খারাপ, কারণ প্রতিবার লেখার দাম দিচ্ছে।\n\n**গুরুত্বপূর্ণ:** এখানে প্রতি request-এর read আর write কীভাবে আসে, তার অনুপাত docs-এর factor থেকে, তবে সংখ্যাগুলো উদাহরণ। আসল সঞ্চয় নির্ভর করে আপনার traffic, cache TTL আর policy বদলের ফ্রিকোয়েন্সির ওপর। production-এ এই হিসাব usage report থেকে আবার করে যাচাই করতে হবে।\n\nBatch যোগ করলে কী হয়: Batch API দাম অর্ধেক করে (docs-এর price table-এ প্রতিটা model-এর batch দাম আলাদা লেখা, যেমন Opus 5.5-এ input $2)। docs বলে prompt caching ও batch-এর discount একসাথে চলে, অর্থাৎ multiplier stack করে। তাই রাতের batch job-এ layered cache থাকলে দুটো সঞ্চয়ই মেলে। exact stacking-এর সংখ্যা bill-এ যাচাই করা উচিত।\n\n## ৯. Batch API, token budget ও max_tokens\n\n### Batch API: অপেক্ষার বিনিময়ে অর্ধেক দাম\n\nBatch API অনেক request একসাথে জমা দেয়, এবং উত্তর পরে নেয়। নিয়মগুলো:\n\n- **দাম ৫০% কম**, input ও output দুটোতেই।\n- সর্বোচ্চ ১,০০,০০০ request বা ২৫৬ MB, যেটা আগে আসে।\n- ফল পাওয়া যায় সব request শেষ হলে, অথবা ২৪ ঘণ্টা পর, যেটা আগে আসে। ২৪ ঘণ্টায় শেষ না হলে batch expire হয়। docs বলে বেশির ভাগ batch ১ ঘণ্টার মধ্যে শেষ হয়।\n- **Real-time নয়।** customer যেখানে এখনই উত্তর চায়, সেখানে batch নয়।\n- prompt caching batch-এও কাজ করে। তবে cache hit best-effort, কারণ request অসমভাবে চলে। docs-এ উল্লেখ আছে hit rate ৩০% থেকে ৯৮% পর্যন্ত দেখা যায়। প্রতিটা request-এ একই `cache_control` block রাখো।\n- `max_tokens: 0` দিয়ে batch-এ cache pre-warm করা যায় না।\n- fast mode batch-এ নেই।\n\nChaiCart-এর জন্য: রাতের ticket summary, মাসিক কোয়ালিটি রিপোর্ট, বা বড় eval চালানো হলো batch-এর কাজ। customer chat নয়।\n\n### Token budget: max_tokens ও effort\n\nToken budget মানে আগে থেকে সীমা ঠিক করে রাখা। Claude-এ দুটো হাতিয়ার:\n\n- **`max_tokens` = কড়া সীমা।** Claude এর বেশি output তৈরি করে না। thinking আর উত্তর দুটো মিলে এই সীমার ভেতরে।\n- **`effort` = নরম নির্দেশনা।** কতটা output-এর কতটা thinking-এ যাবে, তা প্রভাবিত করে কিন্তু গ্যারান্টি দেয় না।\n- **`budget_tokens` = পুরনো পদ্ধতির উপায়, নতুন model-এ 400।** পুরনো blog post-এ এই পরামর্শ দেখলে সাবধান।\n\nএকটা tool-use loop-এ প্রতিটা request-এর নিজের `max_tokens` থাকে। অর্থাৎ `max_tokens` একটা request-এর সীমা, পুরো turn-এর নয়। পুরো turn-এর খরচ সীমা করতে হলে loop-এর ভেতরে হিসাব রাখতে হয়। (docs-এ agentic কাজে \"task budget\" নামের একটা advisory বৈশিষ্ট্যও আছে, যা model-কে নিজে নিজের খরচ নিয়ন্ত্রণে সাহায্য করে।)\n\n> ### Corner case ও advanced\n>\n> - **`max_tokens` বাড়ালে খরচ বাড়ে না, যদি Claude না ভাবে বা না লেখে।** সীমা বাড়ানো মানে সর্বোচ্চ সম্ভাবনা, নিশ্চিত খরচ নয়। কিন্তু \"সীমা বড় রাখো\" বললে ভুল থাকে: কড়া চিহ্ন হিসাবে সীমা ছোট রাখলে কাটা উত্তর হয়।\n> - **Effort কমালে max_tokens কমে না, আর max_tokens কমালে effort কমে না।** দুটো আলাদা নিয়ন্ত্রণ।\n> - **Opus 5 বা Fable-এ `xhigh`/`max` হলে `max_tokens` বড় রাখো।** docs 64k থেকে শুরু করতে বলে। যেখানে thinking অনেক বড় হতে পারে।\n> - **Batch-এর জন্য thinking খুব বড় (৩২k+) হলে**, docs batch ব্যবহারের পরামর্শ দেয়, কারণ সংযোগের timeout হতে পারে।"
+      },
+      {
+        "type": "callout",
+        "tone": "info",
+        "title": "সততা: যা আমি পুরো যাচাই করিনি",
+        "markdown": "caching-এর docs পেজটা অনেক লম্বা। আমি invalidation, breakpoint সীমা, ন্যূনতম দৈর্ঘ্য, TTL আর pricing অংশটা পড়েছি। mixed TTL-এর ক্রমের নিয়ম আর কিছু batch-এর খুঁটিনাটি পুরো পড়িনি। batch আর cache-এর stacking-এর সংখ্যা bill দিয়ে মিলিয়ে নাও। আর নতুন model বা সংস্করণে ডিফল্ট effort আর দাম বদলাতে পারে, তাই release-এর তারিখ দেখে ওই সংখ্যাগুলো আবার যাচাই করো।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## v1.1 skill checklist\n\n| v1.1 skill ও official text-এর শব্দগুচ্ছ | কোথায় শেখানো হয়েছে |\n|---|---|\n| **5.1** tokens | ch01 (এখানে শুধু মনে করিয়ে দেওয়া) |\n| **5.1** context windows | ch01 |\n| **5.1** sampling and non-determinism | ch01 ও section ১ (temperature/top_p/top_k সরানো) |\n| **5.1** adaptive thinking | section ১: thinking-এর চারটা রূপ, tool use, caching |\n| **5.1** effort levels | section ১: effort-এর স্তর, ডিফল্ট, `max_tokens`-এর সাথে |\n| **5.1** predict, explain, control observed behavior | section ১ সিমুলেটর (sort-game, আগাম পূর্বাভাস) |\n| **5.1** (আপনার তালিকা) max_tokens, tool use, caching, streaming | section ১: max_tokens; tool use; caching; streaming |\n| **5.1** (আপনার তালিকা) fast mode | section ১: fast mode, দাম, cache, usage.speed |\n| **5.2** tier vs quality, latency, cost | section ২: তুলনা টেবিল ও যাচাইয়ের ক্রম |\n| **5.2** binding constraints | section ২: binding constraint, data residency; সিমুলেটর (layer-toggle) |\n| **5.2** justify the selection | section ২: লিখিত যুক্তি, উদাহরণ |\n| **5.2** plan for behavior change across model releases | section ৩: behavior change টেবিল |\n| **5.2** regression evaluations | section ৩: regression eval পদ্ধতি |\n| **5.2** (আপনার তালিকা) model ID, alias ও snapshot | section ৩ |\n| **5.2** (আপনার তালিকা) deprecation ও retirement | section ৩: lifecycle, 404 `not_found_error`, উদাহরণ |\n| **5.3** read usage or cost data, dominant driver | section ৪: চার ধরনের token ও ওজন-করা হিসাব |\n| **5.3** prompt caching: single, layered, rolling breakpoints | section ৫-৬ |\n| **5.3** checkpoint placement | section ৫ ও ৬: checkpoint নিয়ম |\n| **5.3** batch processing | section ৯ |\n| **5.3** token budgets | section ৯ ও section ১ (max_tokens) |\n| **5.3** quantifying the expected impact | section ৮: worked savings calculation |\n| **5.3** (আপনার তালিকা) TTL ও write-cost trade-off | section ৭ |\n\n## পরীক্ষায় এটা কীভাবে আসে\n\nএই chapter-এর তিনটা v1.1 skill **Domain 5: Model Selection and Optimization** (ওজন 12%) এর আওতায়। exam guide অনুযায়ী ৭০-item exam-এর প্রায় ১২%, অর্থাৎ প্রতিটা exam-এ প্রায় ৮টা item এই domain থেকে আসে। ভাগ অনুযায়ী: **Generation Mechanics and Model Options** (27), **Model Tier Selection and Release Planning** (25), **Cost Diagnosis and Optimization** (28)।\n\nসাধারণ প্রশ্নের ধরন:\n\n- **Diagnose from usage data:** একটা usage report বা cost breakdown দেওয়া থাকবে, তুমি dominant driver খুঁজবে।\n- **Which change most directly fixes:** cache breakpoint, thinking config, `max_tokens`, model ID, batch।\n- **Select-N:** একটা scenario-তে কয়েকটা সঠিক পরিবর্তন বাছা (এই chapter-এ কয়েকটা multi-select আছে)।\n- **Constraint-based choice:** latency, budget, residency দিলে কোন tier বা কোন setting।\n\nপাঁচটা trap মনে রাখো:\n\n1. **`budget_tokens` এখন 4.7+ model-এ 400।** নতুন model-এর জন্য adaptive ও effort।\n2. **Effort ≠ `max_tokens`।** একটা soft, একটা hard।\n3. **Single breakpoint প্রশ্নের পরে = cache read প্রায় শূন্য।** layered দাও।\n4. **Cache read-এর দাম model-ভেদে আলাদা, token সংখ্যা ≠ খরচ।**\n5. **alias বা dateless ID মানে auto-upgrade নয়।** pinned snapshot, release-এ eval দরকার।"
+      },
+      {
+        "type": "callout",
+        "tone": "warning",
+        "title": "Exam trap: পাঁচটা ফাঁদ এক পাতায়",
+        "markdown": "(১) `budget_tokens` নতুন model-এ 400। (২) effort আর `max_tokens` এক জিনিস নয়। (৩) শেষে একটা breakpoint মানে cache read প্রায় শূন্য। (৪) token সংখ্যা আর খরচ এক নয়: cache read আর batch-এর factor আলাদা। (৫) dateless ID মানে pinned snapshot, auto-upgrade নয়।"
       }
     ],
     "recap": [
-      "Tier বাছো কাজের কঠিনতা, পরিমাণ ও ভুলের দামে: Haiku সহজ ও বিপুল কাজে, Sonnet বেশির ভাগ কাজে, Opus কঠিন বহু-ধাপের কাজে, আর নিজের eval দিয়ে যাচাই করো।",
-      "নতুন model-এ thinking adaptive: effort (output_config.effort) দিয়ে ঝোঁক ঠিক করো, max_tokens দিয়ে কঠিন সীমা বাঁধো; manual budget_tokens নতুন model-এ 400 দেয়।",
-      "Fast mode একই model-কে দ্রুততর (output গতি, TTFT নয়) ও বেশি দামে চালায়; সব model-এ নেই, Batch-এ চলে না, আর speed বদলালে cache মিস হয়।",
-      "Model ID একটা pinned snapshot; আপগ্রেডে sampling parameter, budget_tokens, prefill, tokenizer ও response আকারের পরিবর্তন মিলিয়ে নাও এবং eval চালাও।",
-      "usage-এর মোট input = cache_read + cache_creation + input_tokens; thinking token output হিসেবে বিল হয়; আসল ডেটা ও model দিয়ে count_tokens চালাও।",
-      "Caching: স্থির prefix আগে (tools→system→messages), breakpoint শেষ স্থির block-এ (সর্বোচ্চ ৪টা), TTL ৫ মিনিট বা ১ ঘণ্টা, read সস্তা ও write বেশি দামি, আর যেকোনো পরিবর্তন সেই স্তর ও পরের স্তরের cache ভাঙে।",
-      "জরুরি নয় ও বিপুল কাজ Message Batches API-তে ৫০% কম খরচে পাঠাও (দেরি ঘণ্টা-স্কেলে, custom_id দিয়ে ফল মেলাও); লাইভ কাজ realtime-এ।"
+      "Thinking এখন `adaptive`, গভীরতা `output_config.effort` দিয়ে (নরম যত্ন), আর উত্তরের কড়া সীমা `max_tokens`; `budget_tokens` 4.7+ model-এ 400 দেয়।",
+      "Model tier বাছো constraint দিয়ে শুরু করে (latency SLA, budget, data residency), তারপর নিজের eval-এ quality মেপে, সবশেষে সবচেয়ে সস্তা পাস করা tier বেছে সিদ্ধান্তটা লিখে রাখো।",
+      "4.6 প্রজন্মের dateless ID একটা pinned snapshot, alias নয়; নতুন সংস্করণে যেতে নতুন ID আর regression eval লাগে, আর retired model 404 দেয়।",
+      "Usage report-এ প্রতিটা ঘরের token-কে factor দিয়ে গুণ করে dominant cost driver খোঁজো; token সংখ্যা দিয়ে খরচ বোঝা যায় না।",
+      "Prompt cache মেলে exact prefix দিয়ে (tools → system → messages); স্থির অংশে আলাদা breakpoint, customer-ভেদের অংশে আলাদা, আর প্রশ্নের পরে একটা breakpoint ভুল।",
+      "Cache write 1.25x (5 মিনিট) বা 2x (1 ঘণ্টা), read সাধারণত 0.1x; ব্যবধান 5 মিনিটের বেশি হলে 1 ঘণ্টা TTL লাভজনক, দুটো read-এর পর।",
+      "Batch API দাম অর্ধেক করে অপেক্ষার বিনিময়ে, cache-এর সাথে discount stack করে; কিন্তু fast mode batch-এ নেই, আর fast ও standard cache শেয়ার করে না।"
     ]
   },
   "lab": {
-    "goal": "দুটো call দিয়ে নিজের চোখে usage পড়া, cache write বনাম cache hit দেখা, system বদলে cache miss ধরা, count_tokens দিয়ে আগেই মাপা আর একটা ছোট cost হিসাব বানানো।",
+    "goal": "Python SDK দিয়ে thinking আর effort-এর প্রভাব নিজে মাপা, max_tokens-এর কাটা উত্তর চেনা, layered cache-এর usage পড়া, আর cache-এর খরচের অনুপাত হিসাব করা। এই lab-এ প্রতিটা ধাপের কোড ছোট রাখা হয়েছে, যাতে প্রতিটা লাইনের মানে বোঝা যায়।",
     "requirements": [
-      "Python 3.10+ এবং `pip install --upgrade anthropic` (SDK নতুন রাখো, নইলে `output_config`/cache field না-ও থাকতে পারে)",
-      "API key: `export ANTHROPIC_API_KEY=...` (কখনও কোডে বা git-এ রাখবে না)",
-      "Official models overview পাতা থেকে একটা current model id কপি করে: `export CLAUDE_MODEL=<id>` (কোডে model id হার্ডকোড করবে না)",
-      "নতুন model-এ `temperature`/`top_p`/`top_k` আর manual `budget_tokens` পাঠাবে না; এই lab-এ কোথাও দরকার নেই",
-      "লম্বা prefix লাগবে, কারণ prompt ন্যূনতম দৈর্ঘ্যের চেয়ে ছোট হলে caching নীরবে বাদ যায় (docs-এ model-ভেদে ৫১২ থেকে ৪,০৯৬ token)"
+      "Python 3.10 বা নতুন। `python3 --version` দিয়ে দেখো। কোডে নতুন syntax ব্যবহার করা হয়নি, তবু পুরনো version-এ f-string বা type-এর পার্থক্য দেখা দিতে পারে।",
+      "anthropic SDK: `pip install anthropic`। এটা Claude-এর official Python লাইব্রেরি। HTTP request-এর খুঁটিনাটি এটা নিজে সামলায়।",
+      "`ANTHROPIC_API_KEY` environment variable: তোমার API key। এটা কোডে লিখবে না। shell-এ `export ANTHROPIC_API_KEY=...` দিয়ে বসাও।",
+      "`CLAUDE_MODEL` environment variable: model-এর ID, যেমন `claude-haiku-5-5` বা `claude-opus-5-5`। কোডে model-এর নাম বসানো নেই, তাই model বদলাতে কোড বদলাতে হয় না।",
+      "খরচের কথা: প্রতিটা ধাপ ছোট রাখা হয়েছে, তবু কিছু খরচ হবে। cache-এর ধাপের জন্য system অংশ ন্যূনতম ৫১২ token হতে হবে। ছোট বা ভুল max_tokens দিলে উত্তর কাটবে, সেটাও শেখার অংশ।"
     ],
     "steps": [
       {
-        "title": "ধাপ ১: লম্বা স্থির prefix বানানো ও আগে মাপা",
-        "body": "একটা ফাইল `lab02.py` বানাও। এখানে ইংরেজি পুনরাবৃত্তি ব্যবহার করছি যাতে token সংখ্যা আন্দাজযোগ্য হয়।\n\n```python\nimport os, time\nimport anthropic\n\nclient = anthropic.Anthropic()\nMODEL = os.environ[\"CLAUDE_MODEL\"]\n\nPOLICY = \"\\n\".join(\n    f\"Rule {i}: Chai-Bot must answer politely, never promise a refund without checking the order id, and always mention the ChaiCart helpline for urgent delivery problems.\"\n    for i in range(1, 301)\n)\n\ndef build_system(extra: str = \"\"):\n    return [\n        {\"type\": \"text\", \"text\": \"You are Chai-Bot, the ChaiCart support assistant.\" + extra},\n        {\"type\": \"text\", \"text\": POLICY, \"cache_control\": {\"type\": \"ephemeral\"}},\n    ]\n\ndef ask(question: str, system):\n    return client.messages.create(\n        model=MODEL,\n        max_tokens=1500,          # thinking + উত্তর দুটোর জন্য জায়গা\n        system=system,\n        messages=[{\"role\": \"user\", \"content\": question}],\n    )\n\ndef show(tag, r):\n    u = r.usage\n    cr = getattr(u, \"cache_read_input_tokens\", 0) or 0\n    cw = getattr(u, \"cache_creation_input_tokens\", 0) or 0\n    print(f\"{tag}: fresh_in={u.input_tokens} cache_write={cw} cache_read={cr} out={u.output_tokens} total_in={u.input_tokens+cr+cw}\")\n    for b in r.content:\n        if b.type == \"text\":      # type দিয়ে বাছো; thinking block আগে আসতে পারে\n            print(\"  ->\", b.text[:80].replace(\"\\n\", \" \"))\n            break\n\ncount = client.messages.count_tokens(\n    model=MODEL,\n    system=build_system(),\n    messages=[{\"role\": \"user\", \"content\": \"আমার অর্ডার কোথায়?\"}],\n)\nprint(\"count_tokens input:\", count.input_tokens)\n```\n\n**প্রত্যাশিত পর্যবেক্ষণ:** `count_tokens input` হাজার দশেক (আন্দাজ ১০–১৫ হাজার; model ও tokenizer ভেদে বদলায়)। লক্ষ করো, request পাঠানোর **আগেই** সংখ্যাটা জানা গেল।"
+        "title": "ধাপ ১: adaptive thinking ও effort দিয়ে প্রথম call",
+        "body": "`lab01.py` নামে একটা ফাইল বানাও:\n\n```python\nimport os\nimport anthropic\n\nclient = anthropic.Anthropic()\nMODEL = os.environ[\"CLAUDE_MODEL\"]\n\nresponse = client.messages.create(\n    model=MODEL,\n    max_tokens=2000,\n    thinking={\"type\": \"adaptive\"},\n    output_config={\"effort\": \"medium\"},\n    messages=[{\"role\": \"user\", \"content\": \"ChaiCart-এর refund policy-তে ৩টা ধাপ বলো, খুব সংক্ষেপে।\"}],\n)\n\nprint(\"stop_reason:\", response.stop_reason)\nprint(\"input_tokens:\", response.usage.input_tokens)\nprint(\"output_tokens:\", response.usage.output_tokens)\nfor block in response.content:\n    print(\"block type:\", block.type)\n```\n\n**লাইনগুলোর মানে:**\n\n- `client = anthropic.Anthropic()`: API key environment থেকে নিয়ে client বানায়।\n- `MODEL = os.environ[\"CLAUDE_MODEL\"]`: model-এর নাম environment থেকে পড়ে। না থাকলে কোড এখানেই error দেবে, যা ভালো।\n- `thinking={\"type\": \"adaptive\"}`: Claude নিজে ঠিক করবে কতটা ভাববে।\n- `output_config={\"effort\": \"medium\"}`: যত্নের মাত্রা। thinking-এর ভেতরে নয়, আলাদা ঘরে।\n- `response.stop_reason`: উত্তর কেন থামল।\n- `for block in response.content`: উত্তরে কী কী block এসেছে, তার type দেখায়।\n\n**কী দেখবে:** `stop_reason` সাধারণত `end_turn` হবে। `output_tokens` দেখো। কিছু block-এর type `thinking` হতে পারে, আবার নাও হতে পারে। সহজ প্রশ্নে Claude নাও ভাবতে পারে, এবং সেটা ঠিক আচরণ।"
       },
       {
-        "title": "ধাপ ২: প্রথম call (cache write)",
-        "body": "ফাইলের নিচে যোগ করো:\n\n```python\nr1 = ask(\"আমার অর্ডার কোথায়?\", build_system())\nshow(\"call1\", r1)\n```\n\n**প্রত্যাশিত পর্যবেক্ষণ:** `cache_write` প্রায় prefix-এর সমান (হাজার কয়েক), `cache_read=0`, `fresh_in` খুব ছোট (শুধু breakpoint-এর পরের অংশ: user message)। যদি `cache_write` আর `cache_read` দুটোই `0` হয়, তোমার model-এর ন্যূনতম দৈর্ঘ্য prefix-এর চেয়ে বেশি; `range(1, 301)`-কে `range(1, 900)` করো।"
+        "title": "ধাপ ২: effort বদলে একই প্রশ্নে তুলনা",
+        "body": "`lab02.py` বানাও। একই প্রশ্ন তিনটা effort-এ চালাবে:\n\n```python\nimport os\nimport anthropic\n\nclient = anthropic.Anthropic()\nMODEL = os.environ[\"CLAUDE_MODEL\"]\n\nQUESTION = (\n    \"ChaiCart-এর refund policy আর delivery policy-র মধ্যে কোন কোন বিষয়ে বিরোধ \"\n    \"হতে পারে? প্রতিটা বিরোধ আলাদা করে লেখো।\"\n)\n\nfor effort in [\"low\", \"medium\", \"high\"]:\n    response = client.messages.create(\n        model=MODEL,\n        max_tokens=4000,\n        thinking={\"type\": \"adaptive\"},\n        output_config={\"effort\": effort},\n        messages=[{\"role\": \"user\", \"content\": QUESTION}],\n    )\n    print(f\"{effort:>6} | stop={response.stop_reason} | output_tokens={response.usage.output_tokens}\")\n```\n\n**লাইনগুলোর মানে:**\n\n- `QUESTION = (...)`: একই প্রশ্ন তিনবার, যাতে তুলনা ন্যায্য হয়।\n- `for effort in [...]`: তিনটা মান একে একে চালায়।\n- `f\"{effort:>6}\"`: নামটা ডানে সাজিয়ে টেবিলের মতো দেখায়।\n\n**কী দেখবে:** সাধারণত `output_tokens` effort বাড়লে বাড়ে। কিন্তু এটা guarantee নয়, কারণ effort কড়া সীমা নয়। তিন লাইনের তুলনাই শিক্ষা: effort খরচ আর যত্নের মাঝখানে একটা নিয়ন্ত্রণ।"
       },
       {
-        "title": "ধাপ ৩: দ্বিতীয় call (cache hit)",
-        "body": "```python\nr2 = ask(\"রিফান্ড পেতে কত দিন লাগে?\", build_system())\nshow(\"call2\", r2)\n```\n\n(প্রথম call-এর response শুরু হয়ে গেছে, কারণ আমরা শেষ হওয়া পর্যন্ত অপেক্ষা করেছি; আর ৫ মিনিটের TTL-এর মধ্যেই আছি।)\n\n**প্রত্যাশিত পর্যবেক্ষণ:** `cache_write=0`, `cache_read` ≈ call1-এর `cache_write`। `total_in` প্রায় সমান থাকলেও এখন বড় অংশটা সস্তা হারে। প্রশ্ন বদলেছে, তবু hit: কারণ cached prefix হুবহু এক ছিল আর প্রশ্নটা breakpoint-এর **বাইরে**।"
+        "title": "ধাপ ৩: max_tokens ইচ্ছা করে ছোট করে কাটা উত্তর চেনা",
+        "body": "`lab03.py` বানাও:\n\n```python\nimport os\nimport anthropic\n\nclient = anthropic.Anthropic()\nMODEL = os.environ[\"CLAUDE_MODEL\"]\n\nresponse = client.messages.create(\n    model=MODEL,\n    max_tokens=60,                # ইচ্ছা করে খুব ছোট\n    thinking={\"type\": \"adaptive\"},\n    output_config={\"effort\": \"high\"},\n    messages=[{\"role\": \"user\", \"content\": \"ChaiCart-এর customer support-এর জন্য একটা বিস্তারিত playbook লেখো, ১০টা ধাপে।\"}],\n)\n\nprint(\"stop_reason:\", response.stop_reason)\nprint(\"output_tokens:\", response.usage.output_tokens)\n```\n\n**লাইনগুলোর মানে:**\n\n- `max_tokens=60`: output-এর কড়া সীমা। thinking আর লেখা দুটোই এর ভেতরে।\n- `effort: high` দিয়ে Claude বেশি ভাবতে চায়, কিন্তু 60 token-এ জায়গা কম।\n\n**কী দেখবে:** `stop_reason` খুব সম্ভবত `max_tokens` হবে, আর `output_tokens` প্রায় 60 হবে। তারপর ভাবো: এই কাটা উত্তর ঠিক করতে কোনটা বাড়াবে, `max_tokens` নাকি effort কমাবে? যুক্তির দরকার ছিল বলে এখানে সীমা বাড়ানোই ঠিক।"
       },
       {
-        "title": "ধাপ ৪: prefix-এ একটা শব্দ বদলে মিস ধরা",
-        "body": "```python\nr3 = ask(\"রিফান্ড পেতে কত দিন লাগে?\", build_system(extra=\" Always be brief.\"))\nshow(\"call3\", r3)\n```\n\nএখানে **breakpoint-এর আগের block** (প্রথম system block) বদলে গেছে, তাই তার পরের সবকিছু (policy block সহ) নতুন prefix।\n\n**প্রত্যাশিত পর্যবেক্ষণ:** `cache_read` ছোট বা `0`, আর `cache_write` আবার বড়। মিলিয়ে দেখো, এটা chapter-এর flow-stepper-এর তৃতীয় request-এর মতো। (ছোট ব্যতিক্রম সম্ভব, কারণ docs অনুযায়ী প্ল্যাটফর্ম-ভেদে আচরণ সামান্য আলাদা হতে পারে; মূল শিক্ষা হলো পরিবর্তন প্রথম দিকে হলে ক্ষতি বেশি।)"
+        "title": "ধাপ ৪: দুই customer-এর জন্য layered cache",
+        "body": "`lab04.py` বানাও। এখানে স্থির অংশ (system) সব customer-এর জন্য এক, আর policy প্রতি customer-এর নিজের:\n\n```python\nimport os\nimport anthropic\n\nclient = anthropic.Anthropic()\nMODEL = os.environ[\"CLAUDE_MODEL\"]\n\n# স্থির অংশ: সব customer-এর জন্য এক। ৫১২ token-এর বেশি হওয়া দরকার।\nSTATIC_SYSTEM = \"\\n\".join(\n    f\"নিয়ম {i}: Chai-Bot ChaiCart-এর support agent। উত্তর সংক্ষিপ্ত, বন্ধুত্বপূর্ণ, বাংলায়। অনুমান করবে না।\"\n    for i in range(1, 41)\n)\n\nPOLICY_A = \"Customer A-র policy: refund ৭ দিনের মধ্যে, delivery ২-৩ দিন, ঢাকার বাইরে ৫ দিন।\"\nPOLICY_B = \"Customer B-র policy: refund ১৪ দিনের মধ্যে, delivery ১ দিন, কোনো বাইরের এলাকা নেই।\"\n\n\ndef ask(policy_text: str, question: str) -> None:\n    response = client.messages.create(\n        model=MODEL,\n        max_tokens=300,\n        system=[\n            {\n                \"type\": \"text\",\n                \"text\": STATIC_SYSTEM,\n                \"cache_control\": {\"type\": \"ephemeral\", \"ttl\": \"1h\"},   # BP1: স্থির অংশ, ১ ঘণ্টা\n            }\n        ],\n        messages=[\n            {\n                \"role\": \"user\",\n                \"content\": [\n                    {\"type\": \"text\", \"text\": policy_text,\n                     \"cache_control\": {\"type\": \"ephemeral\"}},          # BP2: policy, ৫ মিনিট\n                    {\"type\": \"text\", \"text\": question},                # প্রশ্ন: breakpoint নেই\n                ],\n            }\n        ],\n    )\n    u = response.usage\n    print(f\"write={u.cache_creation_input_tokens:>5} read={u.cache_read_input_tokens:>5} uncached={u.input_tokens:>4}\")\n\n\nask(POLICY_A, \"আমার refund কত দিনে আসবে?\")   # A, প্রথমবার\nask(POLICY_A, \"delivery কতদিনে হবে?\")         # A, দ্বিতীয়বার\nask(POLICY_B, \"আমার refund কত দিনে আসবে?\")   # B, নতুন policy\nask(POLICY_B, \"delivery কতদিনে হবে?\")         # B, দ্বিতীয়বার\n```\n\n**লাইনগুলোর মানে:**\n\n- `\"\\n\".join(...)`: ৪০টা নিয়ম জোড়া লাগিয়ে একটা লম্বা system লেখা। এতে ন্যূনতম দৈর্ঘ্য পূর্ণ হয়।\n- `system=[{...}]`: system-কে block-এর তালিকা হিসেবে দেওয়া, যাতে শেষ block-এ `cache_control` বসে।\n- `\"ttl\": \"1h\"`: স্থির অংশের cache এক ঘণ্টা টিকবে। লেখার দাম 2x, কিন্তু অনেক request-এ পড়া হবে।\n- policy block-এর `cache_control`: এটা আলাদা breakpoint, তাই customer-ভেদে আলাদা cache হবে।\n- প্রশ্নের block-এ `cache_control` নেই: কারণ প্রশ্নটা প্রতিবার আলাদা।\n\n**কী দেখবে:**\n\n- প্রথম call: `write` বড়, `read` শূন্য (সব লেখা হচ্ছে)।\n- দ্বিতীয় call (A-র আরেকটা প্রশ্ন): `read` বড় (system আর policy A দুটোই), `write` ছোট (শুধু নতুন প্রশ্ন নয়, নতুন লেখার কিছু নেই)।\n- তৃতীয় call (B): `read` বড় (system), কিন্তু policy B নতুন, তাই `write` হবে policy অংশের।\n- চতুর্থ call (B-র দ্বিতীয়): আবার `read` বড়।\n\nএটাই layered cache: system অংশ দুই customer-এর মধ্যে ভাগ হলো।"
       },
       {
-        "title": "ধাপ ৫: effort বদলালে cache-এর কী হয় (ঐচ্ছিক পরীক্ষা)",
-        "body": "নতুন model-এ docs বলে effort বদলালে cache ভাঙতে পারে। সরাসরি দেখো (SDK-তে `output_config` না থাকলে `extra_body` ব্যবহার করো):\n\n```python\ndef ask_effort(question, effort):\n    return client.messages.create(\n        model=MODEL,\n        max_tokens=1500,\n        system=build_system(),\n        messages=[{\"role\": \"user\", \"content\": question}],\n        extra_body={\"output_config\": {\"effort\": effort}},\n    )\n\nshow(\"effort-low\", ask_effort(\"ধন্যবাদ!\", \"low\"))\nshow(\"effort-low-again\", ask_effort(\"আরেকটা প্রশ্ন\", \"low\"))\n```\n\n**প্রত্যাশিত পর্যবেক্ষণ:** যদি তোমার model effort-কে cache-এর অংশ ধরে, প্রথম `effort-low`-তে নতুন write দেখবে আর দ্বিতীয়টাতে read। না দেখলে সেটাও লিখে রাখো: docs বলে প্রভাব model ও স্তরভেদে আলাদা। model effort সমর্থন না করলে error আসবে: তখন এই ধাপ বাদ দাও।"
-      },
-      {
-        "title": "ধাপ ৬: ছোট cost হিসাব",
-        "body": "কাল্পনিক rate দিয়ে তিনটা call-এর আপেক্ষিক খরচ হিসাব করো। আসল দাম pricing পাতা থেকে config-এ বসাবে; এখানে শুধু অনুপাত দেখছি।\n\n```python\nP, Q = 1.0, 5.0                      # কাল্পনিক input/output rate\nW, R = 1.25, 0.1                     # ৫ মিনিট write গুণক, read গুণক (docs-এ কিছু model-এ read 0.05)\n\ndef cost(r):\n    u = r.usage\n    cw = getattr(u, \"cache_creation_input_tokens\", 0) or 0\n    cr = getattr(u, \"cache_read_input_tokens\", 0) or 0\n    return (u.input_tokens * P + cw * P * W + cr * P * R + u.output_tokens * Q) / 1000\n\nfor name, r in [(\"call1\", r1), (\"call2\", r2), (\"call3\", r3)]:\n    print(name, round(cost(r), 2))\n```\n\n**প্রত্যাশিত পর্যবেক্ষণ:** call1 আর call3 (write) তুলনামূলক বেশি, call2 (hit) অনেক কম। output-এর দৈর্ঘ্য আলাদা হলে সংখ্যা সামান্য নড়বে। এটাই cost model: **কোন token কোন গুণকে গোনা হলো**।"
+        "title": "ধাপ ৫: cache-এর খরচ হিসাব (API ছাড়া)",
+        "body": "`lab05.py` বানাও। এখানে কোনো API call নেই, শুধু docs-এর অনুপাত দিয়ে হিসাব:\n\n```python\n# docs-এর factor: 5 মিনিট write 1.25x, read 0.1x; Opus 5.5-এ output = input-এর 5 গুণ ($20 / $4)\nWRITE_5M = 1.25\nREAD = 0.1\nOUTPUT_RATIO = 5.0\n\n\ndef units(uncached: int, write: int, read: int, output: int) -> float:\n    return uncached * 1 + write * WRITE_5M + read * READ + output * OUTPUT_RATIO\n\n\n# ChaiCart-এর একটা request (উদাহরণ): স্থির ৫০০০ + policy ৮০০০ + প্রশ্ন ২০০ = ১৩২০০ input\nno_cache = units(uncached=13200, write=0, read=0, output=0)\nsingle_bp = units(uncached=0, write=13200, read=0, output=0)          # প্রশ্নের পরে একটা breakpoint\nlayered = units(uncached=200, write=0, read=5000 + 8000, output=0)    # স্থির + policy পড়া, শুধু প্রশ্ন বাকি\n\nprint(\"cache নেই:\", no_cache)\nprint(\"একটা breakpoint (প্রতিবার write):\", single_bp)\nprint(\"layered (read অংশ, write বাদে):\", layered)\nprint(\"layered বনাম একটা breakpoint, সঞ্চয়:\", round(1 - layered / single_bp, 3))\n```\n\n**কী দেখবে:** `cache নেই` 13200, `একটা breakpoint` 16500 (প্রতিবার write-এর দাম 1.25 গুণ), `layered` প্রায় 1500। সঞ্চয় প্রায় 0.909। এখানে write-এর খরচ বাদ দেওয়া হয়েছে, তাই এটা সর্বোচ্চ সঞ্চয়ের সীমা। বাস্তবে policy বদলের write যোগ হবে, তাই আসল সঞ্চয় কিছুটা কম।"
       }
     ],
     "checkpoints": [
-      "call1 আর call2-তে `usage`-এর কোন কোন field বদলাল, আর মোট input হিসাব করার সূত্রটা কী?",
-      "call2-তে প্রশ্ন বদলানো সত্ত্বেও কেন cache hit হলো? breakpoint কোন block-এ ছিল আর কেন সেখানে?",
-      "call3-তে prefix-এর একটা শব্দ বদলাতেই কেন cache মিস হলো, আর পরিবর্তনটা prefix-এর শেষে হলে কী ভিন্ন হতো?",
-      "যদি `cache_creation_input_tokens` আর `cache_read_input_tokens` দুটোই `0` আসে, প্রথম কোন দুটো কারণ খুঁজবে?",
-      "`count_tokens` আর response-এর `usage.input_tokens`-এর সংখ্যা caching চালু থাকলে কেন মিলবে না, আর কীভাবে মেলানো যায়?"
+      "Step ১-এ response-এ কোনো thinking block না এলে কি কোড ভুল? (ইঙ্গিত: না। adaptive সহজ প্রশ্নে ভাবতে বাধ্য নয়।)",
+      "Step ২-এ effort বাড়ালে output_tokens সবসময় বাড়ে? (ইঙ্গিত: সাধারণত বাড়ে, কিন্তু effort কড়া সীমা নয়, guarantee নেই।)",
+      "Step ৩-এ stop_reason max_tokens হলে কোন দুটো উপায়ে ঠিক করবে, আর কোনটা কখন? (ইঙ্গিত: max_tokens বাড়ানো, বা effort কমানো; যুক্তির দরকার থাকলে সীমা বাড়াও।)",
+      "Step ৪-এর চতুর্থ call-এর read আসছে কোন অংশ থেকে? (ইঙ্গিত: system-এর স্থির অংশ, কারণ BP1 সব customer-এ এক।)",
+      "Step ৪-এর system অংশ ছোট করে ৩০০ token করলে কী হবে? (ইঙ্গিত: Opus 5.5 ও Haiku 5.5-এ ন্যূনতম ৫১২ token; এর নিচে cache হয় না, কিন্তু error আসে না। usage শূন্য দেখাবে।)",
+      "Step ৫-এর হিসাবে সঞ্চয় 0.909 কেন সর্বোচ্চ সীমা? (ইঙ্গিত: policy বদলের write খরচ বাদ দেওয়া হয়েছে।)"
     ]
   },
-  "notes": "# Chapter 2 cheat-sheet: Model selection, thinking ও cost\n\n## Tier-এর সংক্ষেপ (docs overview অনুযায়ী)\n\n| Tier | কাজ | latency | কখন |\n|---|---|---|---|\n| Haiku | classification, extraction, routing, উচ্চ-পরিমাণ | সবচেয়ে দ্রুত | সরল, বিপুল, খরচ-সংবেদনশীল |\n| Sonnet | speed + intelligence-এর সেরা মিশেল | দ্রুত | বেশির ভাগ production কাজ |\n| Opus | দীর্ঘ-চলা agentic coding, knowledge work | মাঝারি | কঠিন, বহু-ধাপ, ভুলের দাম বেশি |\n\nনিয়ম: **tier বাছো কাজ দিয়ে, নাম দিয়ে নয়; নিজের eval দিয়ে যাচাই করো।**\n\n## Thinking, effort, fast mode\n\n| ধারণা | কী | কীভাবে |\n|---|---|---|\n| Manual extended thinking | `thinking: {\"type\":\"enabled\",\"budget_tokens\":N}` | নতুন model-এ 400 (Opus 4.7+) |\n| Adaptive thinking | model নিজে ঠিক করে ভাববে কি না | `thinking: {\"type\":\"adaptive\"}` বা field বাদ |\n| Effort | নরম নির্দেশনা: `low`/`medium`/`high`/`xhigh`/`max` | `output_config: {\"effort\": ...}` |\n| Fast mode | একই model, ২.৫x পর্যন্ত output গতি, premium দাম | `speed: \"fast\"`; `usage.speed` দেখো |\n\n- Effort **soft guidance**, কঠোর token budget নয়। কম ভাবাতে **আগে effort কমাও**, তারপর prompt।\n- Thinking token **output হিসেবে বিল**; `max_tokens` thinking + উত্তর মিলিয়ে কঠিন সীমা। `stop_reason: \"max_tokens\"` এলে `max_tokens` বাড়াও বা effort কমাও।\n- Fast mode: TTFT নয়, OTPS বাড়ায়; Batch-এ চলে না; সীমিত model-এ; আলাদা rate limit (429); speed বদলালে cache মিস।\n- Effort বদলালেও cache ভাঙতে পারে; mid-conversation-এর জন্য per-message effort (beta) আছে।\n\n## Pinning ও breaking changes\n\n- Model ID = pinned snapshot; 4.6+ dateless ID evergreen নয়। প্রতিটা ID-র নিজস্ব retirement তারিখ।\n- Serving infrastructure বদলালে weights স্থির থাকলেও সামান্য আচরণ-পার্থক্য সম্ভব।\n- আপগ্রেড চেকলিস্ট: sampling param (`temperature`/`top_p`/`top_k`) সরাও; `budget_tokens` সরাও; prefill সরাও; tool_choice নিয়ম দেখো; content block `type` দিয়ে বাছো; tokenizer-এর ফলে `count_tokens` আবার চালাও (docs: Opus 4.7 থেকে প্রায় ১x–১.৩৫x token); effort sweep; eval।\n\n## usage ও cost\n\n| Field | অর্থ |\n|---|---|\n| `input_tokens` | শেষ breakpoint-এর **পরের** input |\n| `cache_creation_input_tokens` | cache-এ লেখা |\n| `cache_read_input_tokens` | cache থেকে পড়া |\n| `output_tokens` | থিঙ্কিং সহ মোট output (বিলের সংখ্যা) |\n\n**মোট input = read + creation + input_tokens**। cache দুটো `0` হলে caching হয়নি।\n\n## Caching সংখ্যা (docs)\n\n| বিষয় | মান |\n|---|---|\n| ক্রম | tools → system → messages |\n| Breakpoint সীমা | explicit সর্বোচ্চ ৪টা; automatic একটা slot নেয় |\n| Lookback | breakpoint থেকে পেছনে ২০ block |\n| TTL | ৫ মিনিট (ডিফল্ট, ব্যবহারে নবায়ন) / ১ ঘণ্টা (`\"ttl\":\"1h\"`) |\n| Write | ৫ মিনিট: ১.২৫x; ১ ঘণ্টা: ২x |\n| Read | ০.১x (Opus/Sonnet 5.5: ০.০৫x; Fable 5.1: ০.০২৫x) |\n| ন্যূনতম দৈর্ঘ্য | model-ভেদে ৫১২ / ১,০২৪ / ২,০৪৮ / ৪,০৯৬ token; কম হলে নীরবে বাদ |\n\nকী ভাঙে: tool বদলালে সব; system বদলালে system+messages; `tool_choice`/ছবি/thinking/effort/speed বদলালে messages (কিছু ক্ষেত্রে আরও)। Cache পাওয়া যায় প্রথম response শুরু হওয়ার পর।\n\n## Batch বনাম realtime\n\n| | Realtime | Batch |\n|---|---|---|\n| ছাড় | নেই | ৫০% |\n| গতি | সেকেন্ড | বেশির ভাগ ১ ঘণ্টার মধ্যে; ২৪ ঘণ্টায় expire |\n| সীমা | — | ১,০০,০০০ request / ২৫৬ MB |\n| ফল | সরাসরি | ২৯ দিন; `custom_id` দিয়ে মেলাও, ক্রম নিশ্চিত নয় |\n| চলে না | — | streaming, fast mode, `max_tokens: 0` |\n| Cache | নিশ্চিত hit সম্ভব | best-effort; ১ ঘণ্টা TTL ভাবো |\n\n## সাধারণ ফাঁদ\n\n- \"সবচেয়ে বড় model সবসময় ভালো\" ভুল। \"ছোট model সবসময় সস্তা ও যথেষ্ট\"-ও ভুল।\n- `temperature=0` গ্যারান্টি নয়, আর নতুন model-এ পাঠানোই যায় না।\n- `input_tokens` ≠ মোট input (caching থাকলে)।\n- Breakpoint বসাও শেষ **স্থির** block-এ।\n- Fast mode = একই model; Batch-এ নেই।",
+  "notes": "## শব্দের তালিকা (একনজরে)\n\n| শব্দ | মানে |\n|---|---|\n| Thinking | উত্তরের আগের যুক্তি; পুরোটা output token হিসাবে বিল হয় |\n| Adaptive | Claude নিজে ঠিক করে কখন ও কতটা ভাববে |\n| Effort | যত্নের মাত্রা (low, medium, high, xhigh, max); নরম নির্দেশনা |\n| Fast mode | `speed: fast`; output গতি ~২.৫ গুণ, দাম প্রায় দ্বিগুণ |\n| max_tokens | output-এর কড়া সীমা, thinking সহ |\n| stop_reason | উত্তর থামার কারণ (end_turn, max_tokens...) |\n| Cache write / read | প্রথমবার লেখা (1.25x বা 2x) / পরে পড়া (0.1x) |\n| Breakpoint | `cache_control` চিহ্ন; এখানে পর্যন্ত prefix জমে |\n| Prefix | শুরু থেকে হুবহু একই অংশ; একটা অক্ষর বদলালে ভাঙে |\n| TTL | cache-এর আয়ু: 5 মিনিট (ডিফল্ট) বা 1 ঘণ্টা |\n| Batch API | অপেক্ষার বিনিময়ে ৫০% কম দাম |\n| Pinned snapshot | 4.6 প্রজন্মের dateless ID; ওজন বদলায় না |\n| Deprecated / Retired | এখনো চলে, কিন্তু migrate করো / আর চলে না (404) |\n| Regression eval | নতুন config-এ পুরনো golden set আবার চালানো |\n| Data residency | `inference_geo: us`; 4.6+ model-এ 1.1x |\n\n## কখন কী: when X vs Y\n\n| প্রশ্ন | কখন X | কখন Y |\n|---|---|---|\n| Thinking কোন ধরন? | `adaptive`: নতুন model-এর মূল পথ | `enabled` + `budget_tokens`: শুধু পুরনো (4.6-এর আগে বা deprecated) model |\n| গভীরতা নাকি সীমা? | effort: যত্ন বাড়াতে/কমাতে | max_tokens: কাটা উত্তর ঠেকাতে |\n| কত দ্রুত? | fast mode: real-time, দাম বেশি মেনে | standard: খরচ কম, অপেক্ষা ঠিক |\n| Cache TTL | 5m: ব্যবধান ৫ মিনিটের মধ্যে | 1h: ব্যবধান ৫-৬০ মিনিট, বারবার পড়া হয় |\n| Breakpoint কোথায় | স্থির অংশের শেষে; দিনে কয়েকবার বদলানো অংশের শেষে আলাদা | প্রশ্নের পরে (প্রায় সবসময় ভুল) |\n| Batch নাকি live | Batch: রাতের, real-time দরকার নেই | live: customer অপেক্ষা করছে |\n| Tier কোনটা | Haiku 5.5: বড় পরিমাণ, সহজ, দ্রুত | Opus/Fable: কঠিন যুক্তি, quality binding |\n| ID কোনটা | dateless pinned ID + নিজের eval দিয়ে বদল | alias ভেবে নিজে থেকে বদল আশা করা (ভুল) |\n\n## সংখ্যা ও সীমা (docs থেকে)\n\n| বিষয় | মান |\n|---|---|\n| cache write (5 মিনিট / 1 ঘণ্টা) | 1.25x / 2x base input |\n| cache read | 0.1x (Opus 5.5, Sonnet 5.5-এ 0.05x; Fable 5.x-এ 0.025x) |\n| সর্বোচ্চ breakpoint | ৪টা; automatic caching একটা নেয় |\n| lookback | breakpoint থেকে পেছনে ২০ position |\n| ন্যূনতম cache দৈর্ঘ্য | Opus 5.5, Sonnet 5.5, Haiku 5.5: ৫১২ token |\n| Batch | ৫০% কম; ১ লাখ request বা ২৫৬ MB; ২৪ ঘণ্টা |\n| Fast mode | ~২.৫ গুণ output গতি; Opus 5.5-এ দাম ২ গুণ; Batch-এ নেই |\n| Haiku 5.5 লম্বা prompt | ১০০,০০০ token-এর বেশি হলে দাম ৫ গুণ |\n| US inference | 4.6+ model-এ 1.1x; আগের model 400 দেয় |\n| Tokenizer (4.7+) | একই লেখায় প্রায় ৩০% বেশি token |\n| Retirement | retired model-এ 404 `not_found_error`; সাধারণত কমপক্ষে ৬০ দিনের নোটিশ |\n\n## Exam trap list\n\n1. `budget_tokens` 4.7+ model-এ 400। নতুনে `adaptive` + `effort`।\n2. Effort নরম, `max_tokens` কড়া। দুটো এক নয়।\n3. Thinking token `max_tokens`-এর ভেতরে গোনা হয়।\n4. প্রশ্নের পরে একটা breakpoint = cache read প্রায় শূন্য, write প্রতিবার।\n5. Cache read-এর দাম model-ভেদে আলাদা (0.1x, 0.05x, 0.025x)।\n6. token সংখ্যা আর খরচ এক নয়; output-এর দাম input-এর ৫ গুণ (Opus 5.5)।\n7. Opus 5 আর Opus 5.5-এর ডিফল্ট effort আলাদা (high বনাম medium)।\n8. dateless ID = pinned snapshot, auto-upgrade নয়।\n9. `temperature`/`top_p`/`top_k` নতুন API version-এ 400; temperature 0 দিয়েও গ্যারান্টি নেই।\n10. Fast mode Batch-এ নেই; fast আর standard cache শেয়ার করে না।\n11. Haiku 5.5-এর লম্বা prompt-এ দাম বাড়ে।\n12. Batch-এ `max_tokens: 0` দিয়ে cache গরম করা যায় না।\n\n## শেষ মুহূর্তের revision\n\n1. নতুন model = `thinking: adaptive` + `output_config.effort`। `budget_tokens` পুরনো।\n2. `max_tokens` কড়া সীমা; thinking-ও তার ভেতরে; `stop_reason: max_tokens` = কাটা।\n3. Effort = যত্নের নরম মাত্রা; ডিফল্ট Opus 5.5 ও Haiku 5.5-এ medium।\n4. Fast mode = দ্রুত, দাম প্রায় দ্বিগুণ, Batch-এ নেই।\n5. Cache-এর ক্রম: tools → system → messages। একটা অক্ষর বদলালে পরের অংশ ভাঙে।\n6. Layered: স্থির অংশ আলাদা breakpoint, customer-ভেদের অংশ আলাদা; প্রশ্নে breakpoint নয়।\n7. Write 1.25x (5m) বা 2x (1h); read 0.1x; দুটো read-এর পর 1h লাভজনক।\n8. খরচ খুঁজতে factor দিয়ে ওজন করো, শুধু token সংখ্যা দেখে নয়।\n9. Batch = ৫০% কম, অপেক্ষা; cache তার সাথে stack, তবে best-effort।\n10. Pinned ID বদলাতে regression eval; retired model = 404; release-এর আগে effort স্পষ্ট করো।\n",
   "flashcards": [
     {
-      "front": "Haiku tier কোন কাজে?",
-      "back": "উচ্চ-পরিমাণ, latency-সংবেদনশীল সরল কাজে: classification, extraction, routing। সবচেয়ে দ্রুত ও সস্তা tier।"
+      "front": "Thinking কী?",
+      "back": "উত্তর লেখার আগে model-এর ভেতরের যুক্তির ধাপ। রাফ খাতার মতো। পুরো thinking token output হিসাবে বিল হয়, দেখানো লেখা যতটুকু হোক।"
     },
     {
-      "front": "Sonnet tier-এর পরিচয়?",
-      "back": "speed আর intelligence-এর সেরা মিশেল; বেশির ভাগ production কাজের default পছন্দ।"
+      "front": "adaptive thinking কী?",
+      "back": "Claude নিজে ঠিক করে কখন ও কতটা ভাববে। `thinking: {type: 'adaptive'}`। নতুন model-এর মূল পথ।"
     },
     {
-      "front": "Opus tier কখন?",
-      "back": "কঠিন, বহু-ধাপ, দীর্ঘ-চলা agentic coding ও knowledge work, যেখানে ভুলের দাম বেশি।"
+      "front": "budget_tokens কোথায় বাদ পড়েছে?",
+      "back": "4.7 ও তার পরের model-এ `enabled` + `budget_tokens` 400 দেয়। Opus 4.6 ও Sonnet 4.6-এ deprecated। নতুন কাজে adaptive + output_config.effort।"
     },
     {
-      "front": "Model tier বাছার তিন অক্ষ?",
-      "back": "quality, latency, cost। তিনটা একসাথে সর্বোচ্চ হয় না, আর সিদ্ধান্ত যাচাই করো নিজের eval দিয়ে।"
+      "front": "Effort কী এবং কয়টা স্তর?",
+      "back": "output-এর যত্নের মাত্রা: low, medium, high, xhigh, max। এটা thinking, লেখা আর tool call সবকিছুতে কাজ করে, কিন্তু নরম নির্দেশনা, কড়া সীমা নয়।"
     },
     {
-      "front": "Adaptive thinking কী?",
-      "back": "model নিজে প্রতিটা request-এ ঠিক করে ভাববে কি না ও কতটা। সরল প্রশ্নে thinking block নাও থাকতে পারে।"
+      "front": "Effort আর max_tokens এক কি?",
+      "back": "না। Effort নরম (যত্ন), max_tokens কড়া সীমা (সর্বোচ্চ output, thinking সহ)। কাটা উত্তরে সীমা বাড়াও; অতিরিক্ত ভাবনায় effort কমাও।"
     },
     {
-      "front": "Effort কোথায় বসে, আর এর স্তর?",
-      "back": "`output_config.effort`, `thinking`-এর ভেতরে নয়। স্তর: low, medium, high, xhigh, max।"
+      "front": "Opus 5.5 আর Opus 5-এর ডিফল্ট effort?",
+      "back": "Opus 5.5 = medium, Opus 5 = high। Opus 5 থেকে 5.5-এ গেলে effort স্পষ্ট লেখো, নইলে আচরণ বদলে যায়।"
     },
     {
-      "front": "Effort কি কঠোর token budget?",
-      "back": "না। এটা নরম নির্দেশনা (behavioral signal)। কম ভাবাতে আগে effort কমাও, তারপর prompt।"
+      "front": "Fast mode কী দেয় আর কী নেয়?",
+      "back": "output-এর গতি প্রায় ২.৫ গুণ (প্রথম token-এর গতি নয়)। দাম প্রায় দ্বিগুণ (Opus 5.5)। Batch-এ নেই; fast ও standard cache শেয়ার করে না।"
     },
     {
-      "front": "নতুন model-এ `budget_tokens` দিলে?",
-      "back": "400 error (docs: Opus 4.7 ও পরবর্তী)। adaptive thinking + effort ব্যবহার করো।"
+      "front": "temperature/top_p/top_k কবে থেকে 400?",
+      "back": "API version 2026-10-21 থেকে এই parameter সরানো হয়েছে, পাঠালে 400। আচরণ নিয়ন্ত্রণ prompt, effort আর code validation দিয়ে।"
     },
     {
-      "front": "Thinking token কীভাবে বিল হয়?",
-      "back": "output token হিসেবে। দেখা সারাংশ আসল thinking-এর চেয়ে ছোট হতে পারে, বিল আসল অনুযায়ী। `output_tokens_details.thinking_tokens` দেখো।"
+      "front": "Cache write আর read-এর দাম?",
+      "back": "5 মিনিট write 1.25x, 1 ঘণ্টা write 2x; read সাধারণত 0.1x (Opus 5.5 ও Sonnet 5.5-এ 0.05x)। base input price-এর তুলনায়।"
     },
     {
-      "front": "উত্তর `max_tokens`-এ কেটে গেলে দুটো প্রতিকার?",
-      "back": "`max_tokens` বাড়াও (যদি ভাবনা দরকার) অথবা effort কমাও (যদি অতিরিক্ত ভাবছিল)।"
+      "front": "Cache কোন ক্রমে prefix তৈরি করে?",
+      "back": "tools → system → messages। breakpoint পর্যন্ত prefix হুবহু মিললে read হয়।"
     },
     {
-      "front": "Fast mode কী বদলায়?",
-      "back": "একই model, দ্রুততর inference: ২.৫x পর্যন্ত output token/সেকেন্ড, premium দামে। TTFT-এর উন্নতি এর মূল লক্ষ্য নয়; intelligence বদলায় না।"
+      "front": "একটা request-এ কয়টা explicit breakpoint?",
+      "back": "সর্বোচ্চ ৪টা। automatic caching একটা slot নেয়।"
     },
     {
-      "front": "Fast mode কোথায় চলে না?",
-      "back": "Batch API-তে; সব model-এও নেই। সমর্থনহীন model বা সীমা পেরোলে error (429/529)।"
+      "front": "Opus 5.5 বা Haiku 5.5-এ cache-এর ন্যূনতম দৈর্ঘ্য?",
+      "back": "৫১২ token। এর চেয়ে ছোট prompt-এ cache হয় না, কিন্তু error আসে না। cache_creation আর cache_read দুটোই শূন্য দেখাবে।"
     },
     {
-      "front": "Dateless model ID (4.6+) কি evergreen?",
-      "back": "না। এটা নির্দিষ্ট pinned snapshot; আপডেট নতুন ID-তে আসে। প্রতিটা ID-র নিজস্ব retirement তারিখ।"
+      "front": "Layered breakpoint কী?",
+      "back": "পরিবর্তনের গতি অনুযায়ী আলাদা breakpoint: স্থির অংশ (tool+system), দিনে কয়েকবার বদলানো অংশ (policy)। প্রতি request-এর প্রশ্নে breakpoint বসে না।"
     },
     {
-      "front": "নতুন model-এ sampling parameter?",
-      "back": "`temperature`/`top_p`/`top_k` পাঠালে (non-default) error; prompt দিয়ে আচরণ ঠিক করো। `temperature=0` আগেও হুবহু একই output-এর গ্যারান্টি ছিল না।"
+      "front": "Rolling breakpoint কখন?",
+      "back": "লম্বা conversation-এ। প্রতি turn-এ breakpoint সর্বশেষ স্থির block-এ সরানো হয়, যাতে আগের turn-এর prefix পড়া যায়।"
     },
     {
-      "front": "Prefill (assistant-এ শেষ হওয়া messages) নতুন Opus-এ?",
-      "back": "Opus 4.6 ও পরবর্তীতে 400 error; বদলে structured outputs বা system prompt।"
+      "front": "Checkpoint কোথায় বসাবে?",
+      "back": "যে block প্রতি request-এ হুবহু একই থাকে তার শেষে। আগে বদলাতে পারে এমন তথ্য (তারিখ, request ID) থাকলে cache প্রতিবার ভাঙে।"
     },
     {
-      "front": "Tokenizer বদলালে কী করবে?",
-      "back": "`count_tokens` আবার চালাও, `max_tokens`-এ বাড়তি জায়গা রাখো, client-side token আন্দাজ কোড পুনর্পরীক্ষা করো (docs: ১x–১.৩৫x পর্যন্ত বেশি token)।"
+      "front": "কখন 1 ঘণ্টা TTL নেবে?",
+      "back": "request-এর ব্যবধান ৫ মিনিটের বেশি কিন্তু ১ ঘণ্টার মধ্যে হলে। break-even: 1h write-এর পর দুটো read-এ লাভ।"
     },
     {
-      "front": "মোট input token কীভাবে বের করবে (caching চালু)?",
-      "back": "`cache_read_input_tokens + cache_creation_input_tokens + input_tokens`। `input_tokens` শুধু শেষ breakpoint-এর পরের অংশ।"
+      "front": "Batch API-এর মূল সুবিধা ও সীমা?",
+      "back": "দাম ৫০% কম; অপেক্ষার বিনিময়ে। সর্বোচ্চ ১ লাখ request বা ২৫৬ MB; ২৪ ঘণ্টার মধ্যে শেষ না হলে expire।"
     },
     {
-      "front": "Cache-এর দুটো field `0` হলে?",
-      "back": "caching হয়নি: প্রায়ই prompt ন্যূনতম দৈর্ঘ্যের চেয়ে ছোট (কোনো error আসে না) বা breakpoint ভুল জায়গায়।"
+      "front": "Batch আর cache একসাথে চলে?",
+      "back": "হ্যাঁ, discount stack করে। তবে cache hit best-effort, তাই প্রতিটা request-এ একই cache_control block রাখো।"
     },
     {
-      "front": "Cache-এর prefix ক্রম ও breakpoint-এর জায়গা?",
-      "back": "tools → system → messages। breakpoint বসাও শেষ **স্থির** block-এ, প্রতিবার-বদলানো block-এ নয়।"
+      "front": "Retired model-এ request গেলে কী আসে?",
+      "back": "404 not_found_error। Deprecated মানে এখনো চলে কিন্তু এখনই migrate করার সময়।"
     },
     {
-      "front": "Cache TTL ও দাম?",
-      "back": "৫ মিনিট (ডিফল্ট, ব্যবহারে নবায়ন; write ১.২৫x) বা ১ ঘণ্টা (`ttl:\"1h\"`; write ২x); read ০.১x (কিছু model-এ ০.০৫x)।"
+      "front": "dateless ID (claude-opus-5-5) কী?",
+      "back": "4.6 প্রজন্মের পর থেকে pinned snapshot। নিজে থেকে নতুন সংস্করণে যায় না; নতুন সংস্করণ নতুন ID-তে আসে।"
     },
     {
-      "front": "কোন পরিবর্তনে cache ভাঙে?",
-      "back": "tool definition বদলালে সব; system বদলালে system+messages; tool_choice, ছবি, thinking, effort বা speed বদলালে messages cache। পরিবর্তন যত আগে, ক্ষতি তত বেশি।"
+      "front": "Haiku 5.5-এ লম্বা prompt-এর দাম?",
+      "back": "১০০,০০০ token-এর বেশি prompt-এ দাম ৫ গুণ (input $0.50, output $2.50 প্রতি million)। cache read আর write-ও prompt দৈর্ঘ্যে গোনা হয়।"
     },
     {
-      "front": "Parallel request-এ cache hit কীভাবে পাবে?",
-      "back": "প্রথম request পাঠিয়ে তার response শুরু হওয়া পর্যন্ত অপেক্ষা করো; তারপর বাকিগুলো। নইলে সবাই write করে।"
+      "front": "Usage-এর চারটা ঘর কী কী?",
+      "back": "input (cache-এর বাইরে), cache write, cache read, output। খরচ = token × factor; token সংখ্যা আর খরচ এক নয়।"
     },
     {
-      "front": "Batch API-র ছাড় ও সীমা?",
-      "back": "৫০% ছাড়; ১,০০,০০০ request বা ২৫৬ MB; ২৪ ঘণ্টায় expire; ফল ২৯ দিন। streaming ও fast mode চলে না; ফল `custom_id` দিয়ে মেলাও।"
+      "front": "Dominant cost driver খোঁজার পদ্ধতি?",
+      "back": "প্রতিটা ঘরের token সংখ্যাকে factor দিয়ে গুণ করো, মোটের শতাংশ বের করো; সবচেয়ে বড় অংশটাই driver। তারপর কেন বড় তা জিজ্ঞেস করো।"
     }
   ],
   "mcqs": [
     {
-      "question": "ChaiCart প্রতিদিন কয়েক লক্ষ incoming message-কে পাঁচটা category-তে ভাগ করে। প্রতিটা কাজ সরল, উত্তর এক শব্দ, আর latency ও খরচ গুরুত্বপূর্ণ। কোন পদ্ধতি সবচেয়ে ভালো?",
+      "question": "Chai-Bot-এর পুরনো কোড Claude Opus 5.5-এ migrate করা হয়েছে। request-এ `thinking: {type: 'enabled', budget_tokens: 8000}` রয়ে গেছে, আর API 400 দিচ্ছে যে এই thinking ধরন এই model-এ সমর্থিত নয়। সবচেয়ে সরাসরি সমস্যা ঠিক করে কোন পরিবর্তন?",
       "options": [
-        "সবচেয়ে ছোট ও দ্রুত tier (Haiku-ধরনের) দিয়ে শুরু করে নিজের eval-এ মান যাচাই করা",
-        "সবচেয়ে শক্তিশালী tier ব্যবহার করা, কারণ এতে ভুল কম হবে",
-        "সবচেয়ে শক্তিশালী tier-এ সর্বোচ্চ effort দেওয়া",
-        "প্রতিটা message দুইবার দুই আলাদা model-এ চালানো"
-      ],
-      "answerIndexes": [0],
-      "explanation": "সরল, বিপুল-পরিমাণ classification হলো ছোট ও দ্রুত tier-এর আদর্শ ক্ষেত্র। eval দিয়ে মান যাচাই করাই সঠিক পদ্ধতি। সবচেয়ে বড় model বা সর্বোচ্চ effort খরচ ও latency অকারণে বাড়ায়; দুইবার চালানো খরচ দ্বিগুণ করে অথচ সমস্যার সমাধান নয়।",
-      "domain": 5,
-      "skill": "Model Selection and Tradeoffs"
-    },
-    {
-      "question": "Rafi নতুন Opus model-এ আপগ্রেড করে আগের request-এ শুধু model id বদলাল। request-এ `temperature=0.2` আর `thinking: {\"type\":\"enabled\",\"budget_tokens\":8000}` ছিল। কী ঘটবে ও সঠিক সমাধান কী?",
-      "options": [
-        "সফল হবে, শুধু temperature উপেক্ষিত হবে; কিছু করার দরকার নেই",
-        "শুধু 429 rate limit আসবে; কিছুক্ষণ পর আবার চেষ্টা করলেই হবে",
-        "সফল হবে, কিন্তু উত্তর ধীর হবে; fast mode চালু করলে ঠিক হবে",
-        "400 error আসবে, কারণ নতুন model non-default sampling parameter ও manual budget_tokens প্রত্যাখ্যান করে; এগুলো সরিয়ে adaptive thinking ও effort ব্যবহার করতে হবে"
-      ],
-      "answerIndexes": [3],
-      "explanation": "docs অনুযায়ী Opus 4.7 ও পরবর্তী model-এ manual `budget_tokens` আর non-default `temperature`/`top_p`/`top_k` 400 error দেয়। সঠিক পথ adaptive thinking + `output_config.effort` এবং prompt দিয়ে আচরণ নিয়ন্ত্রণ। 429 হলো rate limit, এখানে প্রাসঙ্গিক নয়; fast mode গতির বিষয়, validation error ঠিক করে না।",
-      "domain": 5,
-      "skill": "Model Selection and Tradeoffs"
-    },
-    {
-      "question": "Chai-Bot লাইভ চ্যাটে লম্বা উত্তর দেয়। গ্রাহকরা উত্তরের স্ট্রিমিং ধীর মনে করছে, কিন্তু উত্তরের মানে সন্তুষ্ট। দল এমন একটা সমাধান চায় যাতে model-এর বুদ্ধি না বদলে output দ্রুত আসে এবং বাড়তি দাম মেনে নিতে রাজি। কোনটা মানানসই?",
-      "options": [
-        "Haiku-ধরনের tier-এ নেমে যাওয়া",
-        "Batch API-তে পাঠানো",
-        "একই model-এ `speed: \"fast\"` ব্যবহার করা (যদি সেই model সমর্থন করে)",
-        "effort `max`-এ তোলা"
-      ],
-      "answerIndexes": [2],
-      "explanation": "Fast mode একই model-কে দ্রুততর inference কনফিগারেশনে চালায়: বুদ্ধি বদলায় না, output token/সেকেন্ড বাড়ে, আর premium দাম লাগে। ছোট tier-এ নামলে মান বদলাতে পারে; Batch ধীর ও streaming-সাপোর্টহীন; `max` effort বেশি ভাবে, ফলে সাধারণত ধীর ও ব্যয়বহুল।",
-      "domain": 5,
-      "skill": "LLM Fundamentals"
-    },
-    {
-      "question": "Rafi দেখল একটা টাস্কে model প্রায়ই উত্তরের মাঝপথে `stop_reason: \"max_tokens\"` দিয়ে থামছে, আর thinking-এ বেশি token যাচ্ছে। কোন দুটো পদক্ষেপ যুক্তিসঙ্গত? Select TWO.",
-      "options": [
-        "`temperature` কমানো",
-        "উত্তরের জন্য জায়গা বাড়াতে `max_tokens` বাড়ানো (যদি ভাবনা প্রয়োজন হয়)",
-        "`cache_control` যোগ করা",
-        "`output_config.effort` কমানো (যদি অতিরিক্ত ভাবছিল)"
-      ],
-      "answerIndexes": [1, 3],
-      "explanation": "Thinking ও উত্তর দুটোই `max_tokens`-এর মধ্যে গোনা হয়। ভাবনা দরকার হলে `max_tokens` বাড়াও; অতিরিক্ত ভাবলে effort কমাও। `temperature` thinking-এর দৈর্ঘ্যের নিয়ন্ত্রক নয় (আর নতুন model-এ পাঠানোই যায় না); caching খরচ কমায় কিন্তু output কাটা ঠেকায় না।",
-      "domain": 5,
-      "skill": "LLM Fundamentals"
-    },
-    {
-      "question": "একটা টিম একটা পুরোনো alias দিয়ে model ব্যবহার করছিল (`claude-sonnet-4-5` ধরনের), আর এখন dateless ID `claude-sonnet-4-6`-এ যাচ্ছে। docs-এর model ID নীতি অনুযায়ী কোন বিবৃতি সঠিক?",
-      "options": [
-        "4.6-generation-এর dateless ID একটা নির্দিষ্ট pinned snapshot; নতুন সংস্করণ নতুন ID-তে আসে",
-        "dateless ID সবসময় সর্বশেষ সংস্করণে স্বয়ংক্রিয়ভাবে সরে যায়",
-        "pinned ID-র weights বা serving অংশ কখনোই বদলায় না, তাই eval দরকার নেই",
-        "প্রতিটা model ID-র retirement তারিখ একই"
-      ],
-      "answerIndexes": [0],
-      "explanation": "docs স্পষ্ট বলে 4.6-generation থেকে dateless ID হলো সেই নির্দিষ্ট snapshot, evergreen পয়েন্টার নয়। weights স্থির থাকলেও router, safety classifier বা sampling logic-এর মতো serving অংশ বদলাতে পারে, তাই eval জরুরি। প্রতিটা ID-র নিজস্ব deprecation/retirement সময়সূচি আছে।",
-      "domain": 5,
-      "skill": "Model Selection and Tradeoffs"
-    },
-    {
-      "question": "Chai-Bot প্রতি request-এ ৮,০০০ token-এর স্থির policy ও tool definition পাঠায়। দল caching চালু করতে চায়। কোন বিন্যাস সঠিক?",
-      "options": [
-        "`cache_control` বসাবে সর্বশেষ user message-এ, কারণ ওটাই সবচেয়ে নতুন",
-        "`cache_control` বসাবে প্রতিটা block-এ, যত বেশি তত ভালো (সীমা নেই)",
-        "`cache_control` বসাবে স্থির policy block-এর শেষে, আর প্রতিবার-বদলানো user message তার পরে",
-        "caching-এর জন্য `messages`-এর আগে `system`-এর বদলে tools পরে রাখবে"
-      ],
-      "answerIndexes": [2],
-      "explanation": "Breakpoint বসাতে হয় শেষ **স্থির** block-এ, প্রতিবার-বদলানো block-এ নয় (নইলে কখনো hit হবে না)। explicit breakpoint সর্বোচ্চ ৪টা। prefix-এর ক্রম tools → system → messages, তাই স্থির জিনিস আগে থাকা উচিত।",
-      "domain": 5,
-      "skill": "Cost and Token Management"
-    },
-    {
-      "question": "একটা request-এর `usage`-এ আছে: `input_tokens: 400`, `cache_read_input_tokens: 5000`, `cache_creation_input_tokens: 600`। এই request-এর মোট input token কত, আর কোনটা সঠিক ব্যাখ্যা? Select TWO.",
-      "options": [
-        "মোট input হলো ৬,০০০",
-        "মোট input হলো ৪০০, কারণ `input_tokens` সবসময় পুরো input",
-        "৫,০০০ token cache থেকে সস্তা হারে পড়া হয়েছে",
-        "৬০০ token cache থেকে পড়া হয়েছে এবং ৫,০০০ নতুন লেখা হয়েছে"
-      ],
-      "answerIndexes": [0, 2],
-      "explanation": "মোট input = read + creation + `input_tokens` = ৫,০০০ + ৬০০ + ৪০০ = ৬,০০০। `input_tokens` caching চালু থাকলে শুধু শেষ breakpoint-এর পরের অংশ। `cache_read_input_tokens` = cache থেকে পড়া (সস্তা), `cache_creation_input_tokens` = নতুন লেখা। যে অপশন বলে ৬০০ পড়া ও ৫,০০০ লেখা হয়েছে, সেটা read আর creation উল্টো করেছে।",
-      "domain": 5,
-      "skill": "Cost and Token Management"
-    },
-    {
-      "question": "Chai-Bot-এর cache hit আগে ভালো ছিল। Rafi policy block-এর একদম শুরুতে একটা `Generated at: <timestamp>` লাইন যোগ করার পর `cache_read_input_tokens` প্রায় সবসময় `0`। সবচেয়ে সম্ভাব্য কারণ কী?",
-      "options": [
-        "cache TTL ৫ সেকেন্ডে নেমে গেছে",
-        "batch API স্বয়ংক্রিয়ভাবে চালু হয়েছে",
-        "caching শুধু ইংরেজি টেক্সটে কাজ করে",
-        "প্রতিবার-বদলানো timestamp স্থির prefix-এর ভেতরে ঢুকে exact-match ভেঙে দিচ্ছে"
-      ],
-      "answerIndexes": [3],
-      "explanation": "Cache hit-এর জন্য breakpoint পর্যন্ত prefix হুবহু এক হতে হয়। স্থির অংশে প্রতিবার-বদলানো timestamp বসালে প্রতিবার ভিন্ন prefix হয়, তাই কখনো hit হয় না। বদলানো তথ্য breakpoint-এর পরে রাখতে হবে। TTL ডিফল্ট ৫ মিনিট; caching ভাষা-নির্ভর নয়।",
-      "domain": 5,
-      "skill": "Cost and Token Management"
-    },
-    {
-      "question": "ChaiCart প্রতি রাতে ৫০,০০০ পুরোনো review-এর সারাংশ বানায়। ফল পরদিন সকাল পর্যন্ত লাগবে না। সবচেয়ে সাশ্রয়ী উপায় কোনটা?",
-      "options": [
-        "Realtime Messages API-তে সবগুলো একসাথে parallel পাঠানো",
-        "Message Batches API ব্যবহার করা",
-        "প্রতিটা request-এ fast mode চালু করা",
-        "Streaming চালু করে realtime-এ পাঠানো"
+        "budget_tokens-এর বদলে max_tokens কমিয়ে 4000 করা, যাতে thinking ছোট হয়",
+        "thinking-কে {type: 'adaptive'} করা, আর গভীরতা output_config.effort দিয়ে নিয়ন্ত্রণ করা",
+        "request-এ temperature: 0 যোগ করা, যাতে ভাবনা স্থির হয়",
+        "পুরনো SDK version-এ ফিরে যাওয়া, যাতে পুরনো request format ঠিক থাকে"
       ],
       "answerIndexes": [1],
-      "explanation": "অ-জরুরি, বিপুল কাজের জন্য Batch API-তে ৫০% ছাড়, আর ঘণ্টা-স্কেলের দেরি এখানে সমস্যা নয়। fast mode ও streaming খরচ বাড়ায়/কমায় না (আর Batch-এ চলেই না); realtime-এ পুরো দাম লাগে।",
+      "explanation": "4.7 ও তার পরের model-এ manual enabled + budget_tokens সমর্থিত নয়, তাই 400। সঠিক migration হলো adaptive thinking, আর গভীরতার জন্য effort। A ভুল, কারণ max_tokens কমালে 400 বদলায় না, শুধু উত্তর কাটতে পারে। C ভুল, কারণ temperature নতুন API version-এ সরানো হয়েছে, তাই এটা সমাধান নয়, বরং আরেকটা 400-এর কারণ হতে পারে। D ভুল, কারণ পুরনো SDK model-এর নিয়ম বদলায় না; সমস্যাটা request-এর ভেতরে।",
       "domain": 5,
-      "skill": "Cost and Token Management"
+      "skill": "Generation Mechanics and Model Options"
     },
     {
-      "question": "একটা batch জমা দেওয়ার পর `processing_status` `ended`, কিন্তু ফল ইনপুটের ক্রমে নেই। ডেভেলপার কী বুঝবে ও কী করবে?",
+      "question": "Chai-Bot-এর লম্বা উত্তরগুলো মাঝপথে শেষ হচ্ছে, কোনো error ছাড়া। response-এর stop_reason হলো max_tokens। model Claude Opus 5.5, effort high, max_tokens 1500, thinking adaptive। উত্তরে যুক্তির ধাপগুলোও দরকার। সবচেয়ে সরাসরি fix কোনটা?",
       "options": [
-        "এটা বাগ; Batch API ক্রম বজায় রাখার প্রতিশ্রুতি দেয়",
-        "ফল একবার পড়লে মুছে যায়, তাই তখনই কপি করবে",
-        "ক্রম নিশ্চিত নয়; প্রতিটা ফল `custom_id` দিয়ে মেলাতে হবে",
-        "সব ফল `succeeded` ধরে নেওয়া নিরাপদ"
+        "Customer-কে বলা যে প্রশ্নটা আবার করতে, যাতে নতুন উত্তর আসে",
+        "একই request হুবহু আবার পাঠানো, কারণ কাটা উত্তর কখনো কখনো ঠিক হয়",
+        "stream: true বন্ধ করা, যাতে পুরো উত্তর একবারে আসে",
+        "max_tokens বাড়িয়ে thinking ও উত্তর দুটোর জায়গা রাখা, আর stop_reason max_tokens হলে তার হিসাব রাখা"
       ],
-      "answerIndexes": [2],
-      "explanation": "docs অনুযায়ী batch-এর request স্বাধীনভাবে ও যেকোনো ক্রমে প্রক্রিয়া হয়, তাই ফল `custom_id` দিয়ে মেলাও। ফল ২৯ দিন পাওয়া যায়, আর প্রতিটা result `succeeded`, `errored`, `canceled` বা `expired` হতে পারে, তাই সব সফল ধরে নেওয়া ভুল।",
+      "answerIndexes": [3],
+      "explanation": "thinking token max_tokens-এর ভেতরে গোনা হয়। যুক্তির দরকার থাকায় সীমা বাড়ানোই সরাসরি ঠিক করে। A ভুল, কারণ এটা কারণ ঠিক করে না। B ভুল, কারণ একই সীমায় একই কাটা হওয়ার সম্ভাবনা বেশি। C ভুল, কারণ stream বন্ধ করলে উত্তর কাটা থামে না; stream শুধু আসার ধরন বদলায়।",
       "domain": 5,
-      "skill": "Cost and Token Management"
+      "skill": "Generation Mechanics and Model Options"
     },
     {
-      "question": "কোন দুটো বিবৃতি Message Batches API সম্পর্কে সঠিক? Select TWO.",
+      "question": "Chai-Bot-এর দল দুটো কাজে Opus 5.5 ব্যবহার করে: live chat আর রাতের batch report। কেউ `speed: 'fast'` চালু করতে চায়। Select TWO. কোন দুটো বিবৃতি docs অনুযায়ী সঠিক?",
       "options": [
-        "সব ব্যবহারে ৫০% ছাড় পাওয়া যায়",
-        "`stream: true` ও fast mode (`speed`) batch request-এ ব্যবহার করা যায়",
-        "বেশির ভাগ batch ১ ঘণ্টার মধ্যে শেষ হয়; ২৪ ঘণ্টায় শেষ না হলে মেয়াদোত্তীর্ণ হয়",
-        "একটা batch-এ অনির্দিষ্ট সংখ্যক request দেওয়া যায়"
+        "Fast mode output token প্রতি সেকেন্ডে বাড়ায়, আর Opus 5.5-এ দাম standard-এর প্রায় দ্বিগুণ",
+        "Fast mode batch-এর সাথে নিলে batch-এর 50% discount আর speed দুটোই পাওয়া যায়",
+        "Fast mode চালু করলে model-এর reasoning ক্ষমতা বাড়ে, তাই ভুল কমে",
+        "Fast ও standard request-এর cache prefix একে অপরের সাথে শেয়ার হয় না"
       ],
-      "answerIndexes": [0, 2],
-      "explanation": "docs: ৫০% ছাড়; বেশির ভাগ ১ ঘণ্টার মধ্যে, ২৪ ঘণ্টায় expire। `stream` ও `speed` batch-এ সমর্থিত নয়; সীমা ১,০০,০০০ request বা ২৫৬ MB।",
+      "answerIndexes": [0, 3],
+      "explanation": "A সঠিক: fast mode output-এর গতি বাড়ায়, আর docs-এর price table-এ Opus 5.5-এর fast দাম $8/$40, standard $4/$20। D সঠিক: fast ও standard আলাদা cache রাখে, তাই মাঝপথে speed বদলালে cache miss। B ভুল, কারণ fast mode Batch API-তে নেই। C ভুল, কারণ fast mode একই model, শুধু দ্রুত inference; capability বদলায় না।",
       "domain": 5,
-      "skill": "Cost and Token Management"
+      "skill": "Generation Mechanics and Model Options"
     },
     {
-      "question": "একটা tool-use agent প্রতিটা turn-এ একই কথোপকথনে চলে, কিন্তু মাঝপথে কোড `output_config.effort` `medium` থেকে `low`-তে বদলায় (top-level)। আগের turn-এ messages cache ছিল। কী আশা করা সঠিক?",
+      "question": "একটা conversation-এ ৪০,০০০ token-এর document cached। তৃতীয় request-এ top-level effort medium থেকে low করা হলো। Usage দেখাচ্ছে cache_read_input_tokens = 0 আর cache_creation_input_tokens = 40,000। পরের turn-এ effort আর বদলাবে না। সবচেয়ে সম্ভাব্য কারণ ও প্রতিকার কোনটা?",
       "options": [
-        "কিছুই বদলাবে না, effort cache-কে প্রভাবিত করে না",
-        "cache স্বয়ংক্রিয়ভাবে ১ ঘণ্টার TTL-এ উন্নীত হবে",
-        "docs অনুযায়ী effort বদলালে cache breakpoint অবৈধ হতে পারে; তাই একটা আলাপে একই effort রাখা বা per-message effort (beta) ব্যবহার করা ভালো",
-        "শুধু tool definition-এর cache ভাঙবে, messages-এর নয়"
-      ],
-      "answerIndexes": [2],
-      "explanation": "docs-এর উদাহরণ দেখায় effort বদলালে (যেমন `medium` → `low`) messages cache মিস হয়: `cache_read=0` আর আবার পুরো `cache_creation`। প্রস্তাবনা: প্রতিটা আলাপে একটা thinking কনফিগারেশন ও effort রাখো, বা cache সংরক্ষণকারী per-message effort ব্যবহার করো (beta)।",
-      "domain": 5,
-      "skill": "Cost and Token Management"
-    },
-    {
-      "question": "একজন ডেভেলপার বলছে 'determinism-এর জন্য নতুন Claude model-এ `temperature=0` দিলেই হুবহু একই উত্তর পাব'। কোনটা সবচেয়ে সঠিক প্রতিক্রিয়া?",
-      "options": [
-        "ভুল; নতুন model-এ non-default sampling parameter 400 দেয়, আর `temperature=0` আগেও হুবহু একই output-এর গ্যারান্টি ছিল না; prompt স্পষ্ট করো ও output validate করো",
-        "সঠিক; `temperature=0` সবসময় একই উত্তরের নিশ্চয়তা দেয়",
-        "সঠিক, তবে শুধু `top_k`-ও দিতে হবে",
-        "ভুল, কারণ `temperature` কেবল batch-এ কাজ করে"
+        "Top-level effort prompt রেন্ডারের অংশ; বদলালে cache breakpoint মেলে না। প্রতিকার: conversation-এর effort স্থির রাখা, বা model সাপোর্ট করলে per-message effort ব্যবহার করা",
+        "Rate limit শেষ হয়ে গেছে; প্রতিকার অপেক্ষা করা",
+        "Tokenizer বদলেছে, তাই একই document বেশি token; প্রতিকার নতুন tokenizer ব্যবহার বন্ধ করা",
+        "Opus 5.5-এ caching বন্ধ হয়েছে; প্রতিকার cache_control সরিয়ে দেওয়া"
       ],
       "answerIndexes": [0],
-      "explanation": "docs-এর মাইগ্রেশন নির্দেশিকা: নতুন Opus model-এ `temperature`, `top_p`, `top_k` omit করতে হয় (non-default মান error), আর `temperature=0` আগেও identical output-এর নিশ্চয়তা দেয়নি। বাস্তব সমাধান: স্পষ্ট prompt, structured output/validation। অন্য অপশনগুলো কোনোটাই docs-সমর্থিত নয়।",
+      "explanation": "top-level effort prompt রেন্ডারে ঢোকে, তাই বদলালে আগের breakpoint মেলে না, আর cache_creation পূর্ণ হয়। B ভুল, কারণ rate limit cache-এর read শূন্য করে না। C ভুল, কারণ tokenizer token সংখ্যা বাড়ায়, cache read শূন্য করে না। D ভুল, কারণ cache_creation দেখাচ্ছে cache লেখা হচ্ছে; caching বন্ধ নয়।",
       "domain": 5,
-      "skill": "LLM Fundamentals"
+      "skill": "Generation Mechanics and Model Options"
     },
     {
-      "question": "একটা কোডবেস আপগ্রেডের পর `r.content[0].text` ধরে উত্তর পড়ত, আর এখন কখনো কখনো `AttributeError` পাচ্ছে। নতুন model সবসময় (বা প্রায়ই) response-এর শুরুতে `thinking` block দেয়। কোন পদ্ধতি ঠিক?",
+      "question": "দল চায় একই input-এ সব সময় একই উত্তর। কেউ Sonnet 5.5-এ `temperature: 0.0` পাঠিয়েছে, API version 2026-10-21। Select TWO. কোন দুটো বিবৃতি সঠিক?",
       "options": [
-        "thinking বন্ধ করার চেষ্টা করা, কারণ নতুন model-এ সবসময় সম্ভব",
-        "content block-গুলো `type` দিয়ে বাছা (`block.type == \"text\"`) এবং tool-use হলে thinking block অপরিবর্তিত ফেরত পাঠানো",
-        "`content[1]` ধরা",
-        "`max_tokens` বাড়ানো"
+        "temperature 0 দিলে উত্তর হুবহু একই হবে, তাই এটা সঠিক পথ",
+        "এই API version-এ temperature পাঠালে request 400 দেয়; parameter সরিয়ে আচরণ prompt ও code-এর validation দিয়ে নিয়ন্ত্রণ করতে হবে",
+        "Output format কড়াভাবে বেঁধে দিয়ে উত্তর code দিয়ে যাচাই করো; শুধু sampling parameter-এর ওপর নির্ভর করো না",
+        "thinking: disabled দিলে উত্তর হুবহু একই হয়, তাই এটাই যথেষ্ট"
+      ],
+      "answerIndexes": [1, 2],
+      "explanation": "B সঠিক: নতুন version-এ parameter সরানো হয়েছে, তাই 400। C সঠিক: format আর validation দিয়ে নিয়ন্ত্রণ, কারণ temperature 0-তেও উত্তর হুবহু মেলার গ্যারান্টি নেই (ch01)। A ভুল, কারণ temperature 0 দিলেও non-determinism থাকতে পারে। D ভুল, কারণ thinking বন্ধ করলে উত্তরের নির্দিষ্টতা গ্যারান্টি হয় না।",
+      "domain": 5,
+      "skill": "Generation Mechanics and Model Options"
+    },
+    {
+      "question": "ChaiCart-এর live chat-এ উত্তর আসতে হবে 2 সেকেন্ডের ভেতরে (latency SLA, binding constraint)। গুণমান eval-এ মাঝারি স্তরের হলেও চলবে। কোন tier দিয়ে শুরু করা যুক্তিসংগত, এবং কেন?",
+      "options": [
+        "Fable 5.2, কারণ সবচেয়ে সক্ষম; ছোট উত্তরে latency প্রভাব ফেলে না",
+        "Sonnet 5.5 বা Haiku 5.5, কম effort দিয়ে; তারপর eval-এ quality পাস করলে সেটা বেছে নেওয়া",
+        "Opus 5.5, effort xhigh, কারণ quality সর্বোচ্চ রাখতে হবে",
+        "Opus 5.5, effort max, কারণ max effort সবচেয়ে কম সময় নেয়"
       ],
       "answerIndexes": [1],
-      "explanation": "নতুন model-এ response `thinking` block দিয়ে শুরু হতে পারে (আর কোনো turn-এ নাও থাকতে পারে), তাই index ধরে নেওয়া ভঙ্গুর। সঠিক কাজ `type` দিয়ে block বাছা। docs অনুযায়ী Opus 5.5-এ thinking বন্ধ করা যায় না (400), আর `content[1]` ধরলেও একই ভঙ্গুরতা থাকে।",
+      "explanation": "Latency SLA binding constraint, তাই প্রথমে দ্রুত tier (Sonnet 5.5 বা Haiku 5.5, যথাক্রমে Fast ও Fastest) আর কম effort। quality threshold eval দিয়ে যাচাই। A ভুল, কারণ Fable-এর latency Moderate আর দাম বেশি। C ভুল, কারণ xhigh দীর্ঘ সময় নেয় আর SLA ভাঙতে পারে। D ভুল, কারণ max effort সবচেয়ে বেশি ভাবে, তাই সবচেয়ে ধীর।",
       "domain": 5,
-      "skill": "Model Selection and Tradeoffs"
+      "skill": "Model Tier Selection and Release Planning"
     },
     {
-      "question": "একটা model-এ আপগ্রেড করার পর একই বাংলা টেক্সটের জন্য বিল আনুমানিক ২০% বেড়েছে, যদিও traffic আর prompt একই। docs-এর কোন তথ্য এটা ব্যাখ্যা করতে পারে ও কী করা উচিত?",
+      "question": "ChaiCart-এর একটা চুক্তিতে inference অবশ্যই US-এর ভেতরে হতে হবে (data residency, binding constraint)। টিম একটা পুরনো (4.6-এর আগের) model ব্যবহার করছে, কারণ সস্তা। Request-এ `inference_geo: 'us'` পাঠানো হয়েছে। সবচেয়ে সঠিক পদক্ষেপ কোনটা?",
       "options": [
-        "সব model-এর tokenizer একই, তাই এটা অসম্ভব",
-        "prompt caching স্বয়ংক্রিয়ভাবে বন্ধ হয়ে গেছে",
-        "নতুন tokenizer (docs: Opus 4.7 থেকে) একই টেক্সটে প্রায় ১x–১.৩৫x token ব্যবহার করতে পারে; `count_tokens` আবার চালিয়ে cost model ও `max_tokens` হালনাগাদ করো",
-        "fast mode চুপিসারে চালু হয়েছে"
+        "4.6 বা তার পরের model-এ যাওয়া, কারণ পুরনো model inference_geo-তে 400 দেয়; দাম হিসাবে US multiplier 1.1x ধরা",
+        "পুরনো model রেখে inference_geo বাদ দেওয়া, কারণ খরচ কম থাকা বেশি জরুরি",
+        "Temperature কমিয়ে US-এর ভেতরে অপ্রত্যাশিত উত্তর ঠেকানো",
+        "System prompt-এ লিখে দেওয়া যে 'সব প্রক্রিয়া US-এ করো', কারণ model সেটা মানবে"
+      ],
+      "answerIndexes": [0],
+      "explanation": "residency binding constraint, তাই দামের আগে এটা মানতে হবে। 4.6 বা তার পরের model নিতে হবে, আর US inference-এ docs অনুযায়ী 1.1x multiplier লাগে। B ভুল, কারণ constraint ভাঙলে খরচ কম থাকলেও চুক্তি ভাঙে। C ভুল, কারণ temperature residency-র সাথে সম্পর্কহীন। D ভুল, কারণ prompt-এর নির্দেশ inference-এর ঠিকানা বদলায় না।",
+      "domain": 5,
+      "skill": "Model Tier Selection and Release Planning"
+    },
+    {
+      "question": "টিম production-এ `claude-opus-5-5` লিখে রেখেছে। একজন developer বলল, 'নতুন Opus বের হলে এই ID নিজে থেকে নতুনটায় উঠে যাবে, তাই কোড বদলাতে হবে না।' Chai-Bot-এর release planning-এ কোন বিবৃতি সঠিক?",
+      "options": [
+        "4.6 প্রজন্মের dateless ID হলো alias, তাই এটা সবসময় সর্বশেষ সংস্করণে পয়েন্ট করে",
+        "নতুন সংস্করণ এলেই আগের ID নিজে থেকে আপডেট হয়, এবং আচরণ বদলালে কোনো সমস্যা হয় না",
+        "ID বদলালে কোড বদলাতে হয়, কিন্তু eval দরকার হয় না, কারণ model একই থাকে",
+        "4.6 প্রজন্মের dateless ID একটা pinned snapshot; নতুন সংস্করণ নতুন ID-তে আসে, তাই upgrade করতে ID বদল ও regression eval দুটোই লাগবে"
+      ],
+      "answerIndexes": [3],
+      "explanation": "docs স্পষ্ট বলে 4.6-এর পর থেকে dateless ID alias নয়, pinned snapshot। Anthropic একটা ID-র ওজন বদলায় না। তাই D সঠিক। A আর B ভুল, কারণ auto-upgrade ধারণা ভুল। C ভুল, কারণ ID বদলালে আচরণও বদলাতে পারে, তাই eval লাগে।",
+      "domain": 5,
+      "skill": "Model Tier Selection and Release Planning"
+    },
+    {
+      "question": "Chai-Bot Opus 5-এর পরিবর্তে Opus 5.5-এ যেতে চায়। কোডে effort বসানো নেই। Select TWO. কোন দুটো পদক্ষেপ যুক্তিসংগত?",
+      "options": [
+        "Golden set-এ পুরনো ও নতুন config দুটোতে চালিয়ে quality, format, stop_reason, token আর latency তুলনা করা",
+        "নাম একই রয়েছে বলে eval বাদ দেওয়া, কারণ একই পরিবারের model একই আচরণ করে",
+        "Effort স্পষ্ট লেখা, কারণ Opus 5-এর ডিফল্ট high আর Opus 5.5-এর ডিফল্ট medium; ফাঁকা রাখলে আচরণ বদলে যায়",
+        "নতুন model সবসময় সেরা ধরে সরাসরি ১০০% traffic-এ পাঠানো"
+      ],
+      "answerIndexes": [0, 2],
+      "explanation": "A সঠিক: এটাই regression eval-এর পদ্ধতি। C সঠিক: ডিফল্ট effort দুই model-এ আলাদা (Opus 5 high, Opus 5.5 medium), তাই effort স্পষ্ট করে তারপর eval-এ মাপা উচিত। B ভুল, কারণ docs বলে নতুন model-এর আচরণ বদলাতে পারে। D ভুল, কারণ eval ছাড়া canary বা rollback ছাড়া ঝুঁকি বেশি।",
+      "domain": 5,
+      "skill": "Model Tier Selection and Release Planning"
+    },
+    {
+      "question": "একটা পুরনো Claude model-এর retirement তারিখ পেরিয়ে গেছে। Anthropic-চালিত platform-এ এখন একটা request পাঠানো হলো সেই ID দিয়ে। API কী ফেরত দেবে?",
+      "options": [
+        "200 OK, সাথে একটা বার্তা যে নতুন model ব্যবহার করা হয়েছে",
+        "404 not_found_error",
+        "429 rate limit error, retry-after header সহ",
+        "stop_reason: max_tokens সহ আংশিক উত্তর"
+      ],
+      "answerIndexes": [1],
+      "explanation": "retired model-এর request docs অনুযায়ী 404 not_found_error দেয়। A ভুল, কারণ API নিজে থেকে model বদলায় না। C ভুল, কারণ 429 মানে বেশি request, এখানে model-ই নেই। D ভুল, কারণ stop_reason শুধু চলমান উত্তর থামার কারণ বলে; retired model চলে না।",
+      "domain": 5,
+      "skill": "Model Tier Selection and Release Planning"
+    },
+    {
+      "question": "FAQ bot-এ প্রতিটা request-এ একই system prompt আর tool definition (৬,০০০ token), তারপর customer-এর order-এর নথি (দিনে ২-৩ বার বদলায়), তারপর প্রশ্ন। দল একটা breakpoint রেখেছে প্রশ্নের পরে। Usage-এ cache read প্রায় নেই, আর input খরচই সবচেয়ে বড়। আচরণ না বদলিয়ে সবচেয়ে বড় খরচ কমানো কোন পরিবর্তন?",
+      "options": [
+        "শুধু cache-এর আয়ু বাড়ানো, যাতে একই customer-এর পরের request-এও cache টেকে",
+        "Opus-এর বদলে Haiku, যাতে একই input-এর দাম কম হয়",
+        "System prompt ও tool description ছোট করা, যাতে প্রতিটা request-এ কম token যায়",
+        "দুটো breakpoint: একটা system ও tool-এর পরে, আরেকটা order নথির পরে"
+      ],
+      "answerIndexes": [3],
+      "explanation": "প্রশ্নের পরের breakpoint প্রতিটা request-এর prefix আলাদা করে, তাই read শূন্য। D স্থির আর customer-ভেদের অংশ আলাদা স্তরে রেখে cache মেলায়। A ভুল, কারণ যে entry কখনো মেলে না তার আয়ু বাড়িয়ে লাভ নেই। B ভুল, কারণ model বদলালে আচরণ বদলায়। C ভুল, কারণ সঞ্চয় ছোট আর আচরণ ঝুঁকিতে পড়ে।",
+      "domain": 5,
+      "skill": "Cost Diagnosis and Optimization"
+    },
+    {
+      "question": "Customer-রা ১৫-৪০ মিনিট পর পর Chai-Bot-এ ফেরে। Cache write হচ্ছে প্রতিবার, কারণ default cache ৫ মিনিট পর ভাঙে। স্থির অংশের (tool আর system) দাম কম রাখতে সবচেয়ে যুক্তিসংগত পরিবর্তন কোনটা?",
+      "options": [
+        "স্থির অংশের breakpoint-এ 1 ঘণ্টা TTL ব্যবহার করা; লেখার দাম দুই গুণ, কিন্তু ব্যবধানের মধ্যে read টিকে থাকে",
+        "Cache বন্ধ করে দেওয়া, কারণ ব্যবধান বড় হলে cache লাভ দেয় না",
+        "প্রতি মিনিটে নকল request পাঠানো, যাতে cache কখনো ভাঙে না; ব্যবধানের খরচ শূন্য হয়",
+        "max_tokens বাড়ানো, যাতে cache বেশি জায়গা নেয়"
+      ],
+      "answerIndexes": [0],
+      "explanation": "1h TTL-এর লেখার দাম 2x (5m-এর 1.25x), কিন্তু পড়া 0.1x। ব্যবধান 5 মিনিটের বেশি হলেও 1 ঘণ্টার মধ্যে থাকলে বারবার নতুন লেখার দরকার হয় না। B ভুল, কারণ cache বন্ধ করলে প্রতিবার পূর্ণ দাম। C ভুল, কারণ নকল request-এও token খরচ হয়। D ভুল, কারণ max_tokens cache-এর আকার বা দাম বদলায় না।",
+      "domain": 5,
+      "skill": "Cost Diagnosis and Optimization"
+    },
+    {
+      "question": "ChaiCart রাতে ২ লাখ ticket-এর সারাংশ বানায়। ফলাফল সকালে দরকার, কেউ অপেক্ষায় নেই। Select TWO. কোন দুটো বিবৃতি সঠিক?",
+      "options": [
+        "Batch API-তে এই কাজ দিলে ফল সাথে সাথে streaming হয়ে আসবে",
+        "Batch API দাম অর্ধেক করে, আর প্রতিটা request-এ একই cache_control block রাখলে cache hit-এর সুযোগ বাড়ে (best-effort)",
+        "Batch-এ সব request শেষ হলে ফল পাওয়া যায়; ২৪ ঘণ্টার মধ্যে শেষ না হলে batch expire হতে পারে",
+        "max_tokens: 0 দিয়ে batch-এ cache আগে গরম করা যায়, তাই সবচেয়ে ভালো"
+      ],
+      "answerIndexes": [1, 2],
+      "explanation": "B সঠিক: docs অনুযায়ী 50% discount, আর একই cache_control block cache-এর সুযোগ বাড়ায়, hit best-effort। C সঠিক: ফল সব শেষ হলে বা ২৪ ঘণ্টা পরে পাওয়া যায়; ২৪ ঘণ্টায় শেষ না হলে expire হয়। A ভুল, কারণ batch asynchronous, streaming নেই। D ভুল, কারণ batch-এ max_tokens: 0 সমর্থিত নয়।",
+      "domain": 5,
+      "skill": "Cost Diagnosis and Optimization"
+    },
+    {
+      "question": "মাসের usage report (Opus 5.5): uncached input ২ মিলিয়ন token, cache write ৯ মিলিয়ন, cache read ০.৩ মিলিয়ন, output ১ মিলিয়ন। Opus 5.5-এর factor: input 1x, cache write (5m) 1.25x, cache read 0.1x, output 5x। দামের দিক থেকে সবচেয়ে বড় driver কোনটা, এবং সবচেয়ে সরাসরি fix কোনটা?",
+      "options": [
+        "Cache write (ওজন প্রায় ১১.২৫ মিলিয়ন-একক), তাই breakpoint-এর জায়গা ঠিক করা, যাতে একই prefix বারবার লেখা না হয়",
+        "Uncached input, তাই সব request Batch API-তে নেওয়া",
+        "Output, তাই সব কাজ Haiku 5.5-এ সরিয়ে নেওয়া",
+        "Cache read, তাই cache-এর TTL কমিয়ে ১ মিনিট করা"
+      ],
+      "answerIndexes": [0],
+      "explanation": "ওজন: uncached ২×১ = ২; write ৯×১.২৫ = ১১.২৫; read ০.৩×০.১ = ০.০৩; output ১×৫ = ৫। মোট প্রায় ১৮.২৮; write প্রায় ৬১%। read প্রায় শূন্য, তাই breakpoint ভুল জায়গায়। A সঠিক। C ভুল, কারণ output মাত্র প্রায় ২৭%। B ভুল, কারণ live request batch-এ দিলে real-time ভাঙে। D ভুল, কারণ read ছোট, আর TTL কমালে write আরও বাড়বে।",
+      "domain": 5,
+      "skill": "Cost Diagnosis and Optimization"
+    },
+    {
+      "question": "ChaiCart একটা Haiku 5.5 দিয়ে বড় document (প্রতিটা request ১৫০,০০০ token) নিয়ে কাজ করছে। টিম ভেবেছিল Haiku সবচেয়ে সস্তা, তাই এই কাজে ব্যবহার করছে। মাসের bill অপ্রত্যাশিত বেশি। সবচেয়ে সম্ভাব্য কারণ কোনটা?",
+      "options": [
+        "Haiku-তে temperature বা effort সঠিকভাবে বসানো হয়নি, তাই বেশি token লাগছে",
+        "Batch API ব্যবহার না করায় দাম দ্বিগুণ হয়েছে",
+        "Haiku 5.5-এ prompt ১০০,০০০ token-এর বেশি হলে দাম বেশি স্তরে যায় (input ও output প্রায় পাঁচগুণ), আর cache read-ও prompt দৈর্ঘ্যে গোনা হয়",
+        "Fast mode সক্রিয় হয়ে গেছে, তাই প্রতিটা request-এ দাম ২.৫ গুণ"
       ],
       "answerIndexes": [2],
-      "explanation": "docs-এ বলা আছে Opus 4.7-এ নতুন tokenizer এসেছে, যা সংস্করণ-পূর্ববর্তীর চেয়ে প্রায় ১x থেকে ১.৩৫x token ব্যবহার করতে পারে (বিষয়বস্তুভেদে)। তাই আপগ্রেডের পর token counting endpoint দিয়ে আবার মাপা ও `max_tokens` বাড়ানো সঠিক। বাকি অপশনগুলো প্রমাণহীন অনুমান; fast mode নিজে opt-in।",
+      "explanation": "docs অনুযায়ী Haiku 5.5-এ ১০০,০০০ token-এর বেশি prompt-এর দাম বেশি স্তরে (input $0.50, output $2.50 প্রতি million, অর্থাৎ ৫ গুণ)। prompt দৈর্ঘ্য cache read ও write সহ গোনা হয়। A ভুল, কারণ effort বা temperature দামের স্তর বদলায় না। B ভুল, কারণ batch না নেওয়া দাম দ্বিগুণ করে না, শুধু স্বাভাবিক দাম। D ভুল, কারণ fast mode অনুরোধে সক্রিয় হয়, নিজে থেকে নয়, আর Haiku 5.5 fast mode-এর তালিকায় নেই।",
       "domain": 5,
-      "skill": "Cost and Token Management"
+      "skill": "Cost Diagnosis and Optimization"
     }
   ]
 }

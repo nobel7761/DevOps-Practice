@@ -1,807 +1,925 @@
 {
   "lesson": {
-    "oneLiner": "এই chapter শেষে তুমি workflow বনাম agent-এর সিদ্ধান্ত নিতে, পাঁচ workflow pattern, supervisor/subagent, tool-use loop, memory ও context management চিনতে, Strands/LangGraph/PydanticAI বনাম plain SDK বাছতে এবং Chai-Bot-এর জন্য সঠিক ও সরল agent architecture দাঁড় করাতে পারবে।",
+    "oneLiner": "এই chapter শেষে তুমি ব্যবসার নিয়ম, error tolerance আর audit-এর চাহিদা দেখে workflow নাকি agent, একটা agent নাকি orchestrator + subagent, আর self-hosted harness নাকি Claude Managed Agents বাছতে পারবে, এবং একটা misbehaving agent-এর trace পড়ে বলতে পারবে কোন pattern (loop termination, subagent isolation, memory, context management) নেই আর কোনটা সেটা সারাবে।",
     "blocks": [
       {
         "type": "markdown",
-        "markdown": "## গল্প: Chai-Bot \"নিজে নিজে সব করতে\" গিয়ে যা হলো\n\nChaiCart-এর Chai-Bot এখন FAQ-র উত্তর দেয়, order status বলে, refund-এর অনুরোধ নেয়। Rafi-র মাথায় একটা বড় আইডিয়া এল: \"চলো পুরো support-কে একটা **autonomous agent** বানিয়ে দিই। সে নিজেই ঠিক করবে কী করবে, কোন tool ডাকবে, কখন থামবে।\" দুই সপ্তাহ পরে মাসের শেষে billing dashboard দেখে Nusrat Apu ভুরু কুঁচকালেন।\n\n> **Nusrat Apu:** \"Rafi, গত সপ্তাহের ৮০% ticket তো একই তিন ধরনের: order status, refund policy, delivery area। এগুলোর ধাপ আগে থেকেই জানা। এর জন্য প্রতিটা ticket-এ agent loop চালাচ্ছ কেন? আর যে দু'একটা ticket সত্যিই জটিল, সেগুলোতে তোমার agent একই tool বারবার ডেকে ১৪ বার ঘুরেছে।\"\n\nRafi বুঝল, \"agent বানানো\" আর \"ভালো সমাধান বানানো\" এক জিনিস নয়। আজকের chapter-এর মূল প্রশ্নটা সেটাই: **কখন একটা সাধারণ call যথেষ্ট, কখন workflow, কখন সত্যিকারের agent, আর কখন একাধিক agent?** আর সেটা বানাতে কখন নিজে কোড লিখবে, কখন framework নেবে?\n\nএই chapter Anthropic-এর engineering লেখা **\"Building effective agents\"** আর Claude platform docs-এর (tool use, context editing) ওপর দাঁড়িয়ে আছে। পরীক্ষায় Domain 1 (Agents and Workflows) মোট প্রশ্নের প্রায় ১৪.৭%: ৫৩টার মধ্যে প্রায় ৮টা। তিনটা skill: **Agent Architecture**, **Agent Patterns and Frameworks**, **Agent Construction with Claude**। আজ আমরা প্রথম দুটো পুরোপুরি আর তৃতীয়টার \"plain loop\" অংশ ধরব। Agent SDK, managed agent আর hook আসবে পরের chapter-এ।\n\n## Agentic system: workflow আর agent আলাদা\n\nAnthropic-এর লেখায় \"agentic system\" একটা ছাতা-শব্দ। তার নিচে দুটো স্পষ্ট ভাগ:\n\n| | **Workflow** | **Agent** |\n|---|---|---|\n| সংজ্ঞা | LLM আর tool সাজানো থাকে **আগে থেকে লেখা code path** দিয়ে | LLM **নিজেই** তার process ও tool ব্যবহার ঠিক করে, কাজ কীভাবে হবে তার নিয়ন্ত্রণ তার হাতে |\n| নিয়ন্ত্রণ কার হাতে | তোমার code (if/else, loop, ধাপের ক্রম) | model (প্রতি ধাপে সে ঠিক করে পরে কী) |\n| ধাপ কয়টা | সাধারণত আগে থেকে জানা | আগে থেকে বলা যায় না |\n| predictable? | বেশি | কম |\n| খরচ/latency | কম, হিসাব করা যায় | বেশি, বদলায় |\n| ভুলের ধরন | নির্দিষ্ট ধাপে ধরা সহজ | ভুল জমতে জমতে বড় হয় (compounding errors) |\n\nএকটা সহজ উপমা: **workflow হলো রেলগাড়ি**: লাইন পাতা, স্টেশন ঠিক করা। **agent হলো রিকশাওয়ালা**: গন্তব্য বললে সে নিজে রাস্তা বাছে, জ্যাম দেখে ঘুরে যায়। লাইন পাতা থাকলে রেলগাড়ি সস্তা ও নির্ভরযোগ্য। কিন্তু গলির ভেতরে যেতে হলে রিকশাই লাগে।\n\n### সিদ্ধান্তের নিয়ম: সবচেয়ে সরল জিনিস দিয়ে শুরু করো\n\nAnthropic-এর মূল পরামর্শ (এটাই পরীক্ষার কেন্দ্র): **সবচেয়ে সরল সমাধান দিয়ে শুরু করো, আর জটিলতা তখনই বাড়াও যখন সেটা মাপা ফলাফলে প্রমাণ করে।** প্রায়ই \"agentic system\"-ই লাগে না। লেখাটা বলে, অনেক application-এ retrieval আর in-context উদাহরণসহ **একটা optimized LLM call-ই যথেষ্ট।** কারণ agentic system কাজের মান বাড়ানোর বিনিময়ে **latency ও cost** দেয়, আর সেই লেনদেন যুক্তিসংগত হতে হবে।\n\nসিদ্ধান্তের সিঁড়ি (নিচ থেকে ওপরে ওঠো, ওপরে ওঠার আগে নিচেরটা মাপো):\n\n1. **একটা LLM call** + ভালো prompt + উদাহরণ + (দরকারে) retrieved context\n2. **Workflow**: ধাপ বা category আগে থেকে জানা, predictability দরকার\n3. **Agent**: ধাপ আগে বলা যায় না, model-কে নিজে পথ বাছতে হবে\n4. **Multi-agent**: কাজ এত বড় বা সমান্তরাল যে একটা agent-এর context-এ ধরে না, আর খরচ ন্যায্য\n\n| প্রশ্ন | উত্তর \"হ্যাঁ\" হলে ঝোঁক |\n|---|---|\n| ধাপগুলো আগে থেকে লিখে ফেলা যায়? | **Workflow** |\n| ধাপের সংখ্যা/ক্রম input-এর ওপর নির্ভর করে, আগে বলা যায় না? | **Agent** |\n| প্রতি ধাপে environment থেকে সত্যিকারের ফিডব্যাক (tool result, test) পাওয়া যায়? | agent সম্ভব |\n| ভুলের মূল্য বেশি, audit দরকার, নির্ধারিত আচরণ চাই? | **Workflow** (বা agent + কড়া guardrail/human approval) |\n| বাড়তি খরচ ও latency সইবে? | না হলে workflow বা single call |\n\nAnthropic লেখায় customer support-কে agent-এর ভালো ক্ষেত্র বলেছে: কথোপকথনধর্মী, কিন্তু বাইরের তথ্য ও action (refund, ticket update) লাগে, আর সাফল্য মাপা যায়। তবে এর মানে এই নয় যে Chai-Bot-এর প্রতিটা ticket-এ agent চালাতে হবে। Nusrat Apu-র ৮০% ticket workflow বা single call-এই চলে; বাকি জটিল ২০%-এ agent।"
+        "markdown": "## শুরুর আগে: যে শব্দগুলো এই chapter-এ বারবার আসবে\n\nএই chapter দুটো প্রশ্নের উত্তর শেখায়। **এক:** একটা কাজের জন্য কোন \"আকৃতির\" ব্যবস্থা বানাবে: নির্দিষ্ট ধাপের **workflow**, নাকি নিজে পথ খোঁজা **agent**; একটা agent নাকি কয়েকটা (**orchestrator + subagent**); আর সেটা চলবে কোথায় (**নিজের harness** নাকি **Claude Managed Agents**)। **দুই:** একটা agent ভুল আচরণ করছে; তার **trace** পড়ে বলতে হবে কোন **pattern** নেই বা ভুল বসানো, আর কোন pattern সেটা সারাবে।\n\nch07-এ তুমি context window, compaction আর context editing শিখেছ; ch12-এ Agent SDK আর hook-এর কোড লিখবে। এখানে আমরা **নকশার সিদ্ধান্ত** আর **রোগ নির্ণয়** নিয়ে কাজ করব, কোডের খুঁটিনাটি নয়; দরকার হলে ওই chapter-এ link করব।\n\n| শব্দ | সহজ মানে |\n|---|---|\n| **LLM** (large language model) | Claude-এর মতো ভাষা-model: লেখা পড়ে, লেখা বানায় |\n| **Workflow** | ধাপগুলো **তোমার কোড** আগে থেকে ঠিক করে রাখে; LLM প্রতিটা ধাপে শুধু নিজের ভাগের কাজটা করে। রেসিপি বই ধরে রান্নার মতো |\n| **Agent** | LLM নিজেই ঠিক করে পরের ধাপ কী, কোন tool লাগবে, কখন থামবে। অভিজ্ঞ রাঁধুনি, যে বাজার দেখে মেনু ঠিক করে |\n| **Augmented LLM** | Retrieval (তথ্য খুঁজে আনা), tool আর memory জুড়ে \"বাড়ানো\" LLM; সব pattern-এর মূল ইট |\n| **Tool** | Claude যে কাজ চাইতে পারে কিন্তু তোমার কোড চালায়, যেমন `get_order(order_id)` |\n| **Tool-use loop** | Claude tool চায় → কোড চালায় → ফল ফেরত → Claude আবার ভাবে… যতক্ষণ না কাজ শেষ |\n| **`stop_reason`** | Claude কেন থামল তার লেবেল: `end_turn`, `tool_use`, `max_tokens`, `pause_turn`, `refusal` ইত্যাদি |\n| **Orchestrator** | যে LLM বড় কাজ ভেঙে ছোট কাজ ভাগ করে দেয় আর শেষে ফল জোড়া লাগায়; দলের ক্যাপ্টেন |\n| **Subagent / worker** | Orchestrator-এর পাঠানো সহকারী LLM, **নিজের আলাদা context window**-এ কাজ করে, শুধু সারাংশ ফেরত দেয় |\n| **Context window** | Claude এক সাথে যতটুকু লেখা \"মাথায়\" রাখতে পারে, তার সীমা; টিফিন বক্সের মতো, ভরে গেলে আর ঢোকে না |\n| **Memory** | Session শেষ হলেও টিকে থাকা নোট, পরের session পড়ে নেয়; স্কুলের খাতা, যেটা পরের দিন আবার খোলো |\n| **Harness** | Model-এর চারপাশের program: loop চালায়, tool execute করে, permission দেখে, context সামলায় |\n| **Self-hosted harness** | Harness তুমি নিজের server-এ চালাও (যেমন Claude Agent SDK বা নিজের লেখা loop) |\n| **Claude Managed Agents** | Anthropic-এর চালানো তৈরি agent harness + sandbox; তুমি API দিয়ে agent, environment, session বানাও (বর্তমানে **beta**) |\n| **Sandbox** | বিচ্ছিন্ন কাজের জায়গা (যেমন container), যেখানে agent কমান্ড চালায়, ফাইল বদলায়, বাইরের কিছু ভাঙতে পারে না |\n| **Trace** | Agent-এর প্রতিটা ধাপের লিখিত রেকর্ড: কোন tool, কী input, কী ফল, কত token; গোয়েন্দার পায়ের ছাপ |\n| **Latency** | উত্তর আসতে কত সময় লাগে |\n| **Auditability** | পরে কেউ (auditor, নিয়ন্ত্রক সংস্থা) দেখে বুঝতে পারবে কোন ধাপে কী হয়েছিল, কেন |\n| **Regulated domain** | আইন-কানুনে বাঁধা ক্ষেত্র: টাকা-পয়সা, স্বাস্থ্য, বিমা; ভুলের শাস্তি আছে |\n| **Error tolerance** | কতটা ভুল সহ্য করা যায়; চায়ের রেসিপি সাজেশনে বেশি, টাকা ফেরতে প্রায় শূন্য |\n| **Deterministic** | প্রতিবার একই input-এ একই ফল; কোডের if/else এমন, LLM পুরোপুরি নয় |"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ChaiCart-এর সমস্যা: \"সব কিছু একটা বিশাল agent করুক\"\n\nChaiCart ঢাকার অনলাইন চায়ের দোকান। তাদের support agent **Chai-Bot** Claude দিয়ে বানানো। জুনিয়র developer **Rafi** খুব উৎসাহী: সে একটা বড় agent বানিয়েছে যার হাতে ১৮টা tool, আর system prompt-এ লেখা \"যা দরকার করো\"। Refund, order খোঁজা, নতুন চায়ের বর্ণনা লেখা, মাসিক হিসাবের রিপোর্ট, সব একই agent।\n\nসোমবার সকালে tech lead **Nusrat Apu** তিনটা জিনিস টেবিলে রাখলেন:\n\n1. **Finance-এর অভিযোগ:** \"গত সপ্তাহে ৭টা refund-এ কোন নিয়মে টাকা ফেরত গেছে, কেউ বলতে পারছে না। Auditor প্রতিটা ধাপের প্রমাণ চায়।\"\n2. **Bill:** \"Order-এর অবস্থা জানতে চাওয়া সাধারণ প্রশ্নেও গড়ে ৯টা tool call হচ্ছে। খরচ আর latency (উত্তর আসতে সময়) দুটোই বেশি।\"\n3. **একটা trace-এর টুকরো:**\n\n```text\nturn 31  tool_use  get_order {\"order_id\":\"CC-1042\"}\nturn 32  tool_use  get_order {\"order_id\":\"CC-1042\"}\nturn 33  tool_use  get_order {\"order_id\":\"CC-1042\"}\n...\nturn 60  (request cancelled by gateway timeout)\n```\n\nApu জিজ্ঞাসা করলেন: \"Rafi, এর মধ্যে কোনটা **architecture**-এর ভুল (ভুল আকৃতি বাছাই), আর কোনটা **pattern**-এর ভুল (ঠিক আকৃতি, কিন্তু একটা জরুরি অংশ নেই)? আর আমরা কি agent-টা নিজের server-এ চালাব, নাকি Anthropic-এর managed runtime-এ?\"\n\nRafi চুপ। এই chapter শেষে তুমি এই তিনটা প্রশ্নের উত্তর দিতে পারবে, আর exam-এ ঠিক এই ধরনের scenario আসবে।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ১. Workflow বনাম agent: পথটা কে ঠিক করে?\n\n### কী\nAnthropic-এর engineering লেখা **\"Building effective agents\"** দুই ধরনের **agentic system** আলাদা করে:\n- **Workflow:** LLM আর tool **আগে থেকে লেখা কোডের পথে** চলে। কোন ধাপের পরে কোন ধাপ, সেটা তোমার কোড ঠিক করে।\n- **Agent:** LLM **নিজেই** নিজের প্রক্রিয়া আর tool ব্যবহার চালায়; কাজটা কীভাবে হবে তার নিয়ন্ত্রণ model-এর হাতে।\n\nউপমা: **রিকশা রুট** বনাম **CNG ভাড়া**। রুটের রিকশা নির্দিষ্ট রাস্তায় যায়, সময় আর ভাড়া আগে থেকে জানা (workflow)। ভাড়া করা CNG-র চালক জ্যাম দেখে রাস্তা বদলায়, অচেনা ঠিকানাতেও পৌঁছায়, কিন্তু ভাড়া আর সময় আগে বলা কঠিন (agent)।\n\n### কীভাবে সিদ্ধান্ত নেবে\nলেখাটার প্রথম পরামর্শ: **সবচেয়ে সহজ সমাধান দিয়ে শুরু করো, জটিলতা বাড়াও শুধু যখন সত্যিই দরকার।** অনেক সময় একটা ভালো LLM call (retrieval আর কয়েকটা উদাহরণসহ) যথেষ্ট; কোনো agentic system-ই লাগে না। Agentic system সাধারণত **latency আর cost দিয়ে** ভালো ফল \"কেনে\"।\n\nনিচের ছয়টা প্রশ্ন একটা একটা করে জিজ্ঞাসা করো:\n\n| প্রশ্ন | Workflow-এর দিকে ঠেলে যদি… | Agent-এর দিকে ঠেলে যদি… |\n|---|---|---|\n| ধাপগুলো কি আগে থেকে জানা? | হ্যাঁ, প্রতিবার একই ধাপ | না, input দেখে ধাপের সংখ্যা ও ধরন বদলায় |\n| **Predictability** (আগে থেকে বলা যায় কী হবে) কতটা জরুরি? | খুব জরুরি; একই input-এ একই পথ চাই | কম; ফল ভালো হলেই চলে |\n| **Error tolerance** | কম: একটা ভুলে টাকা/আইনি ক্ষতি | বেশি: ভুল ধরা পড়লে আবার চেষ্টা সস্তা |\n| **Audit** দরকার? | হ্যাঁ: প্রতিটা সিদ্ধান্ত কোন নিয়মে, তা দেখাতে হবে | হালকা: trace রাখলেই যথেষ্ট |\n| **Cost / latency budget** | কড়া: প্রতি request-এ সীমিত call | ঢিলা: মিনিট বা ঘণ্টা চলতে পারে |\n| কাজটা কতটা খোলা (open-ended)? | সংকীর্ণ, ভালোভাবে সংজ্ঞায়িত | খোলা: \"কেন বিক্রি কমল খুঁজে বের করো\" |\n\n**Regulated domain** (টাকা, স্বাস্থ্য, বিমা) হলে সাধারণ নিয়ম: যে অংশে টাকা নড়ে বা আইনি সিদ্ধান্ত হয়, সেই অংশ **deterministic কোড বা workflow**-এ রাখো; LLM-কে দাও শ্রেণিবিভাগ, সারাংশ, খসড়া; আর চূড়ান্ত পদক্ষেপের আগে **কোডের নিয়ম-পরীক্ষা বা মানুষের অনুমোদন**। পুরো সিস্টেম agent না হয়েও তার ভেতরে একটা ছোট agent অংশ থাকতে পারে (hybrid)।\n\n### ChaiCart-এ প্রয়োগ\n- **Refund:** টাকা নড়ে, auditor প্রমাণ চায়, ভুল সহ্য নয় → **workflow**: Claude দিয়ে অভিযোগ শ্রেণিবিভাগ (routing) → কোডে নিয়ম যাচাই (৭ দিনের মধ্যে? order delivered?) → ৳২০০০-এর বেশি হলে মানুষের অনুমোদন → refund API। প্রতিটা ধাপ log হয়, তাই audit সহজ।\n- **Order-এর অবস্থা:** ধাপ জানা (order খোঁজো → উত্তর লেখো) → একটা tool সহ একটা LLM call বা ছোট chain। ৯টা tool call অপচয়।\n- **\"গত মাসে সিলেটের অর্ডার কেন কমল\"**: কোন ডেটা লাগবে আগে জানা নেই, অনুসন্ধান খোলা, কয়েক মিনিট চললেও সমস্যা নেই, ভুল হলে মানুষ রিপোর্ট পড়ে ধরবে → **agent**।\n\n### কেন দরকার\nভুল আকৃতি বাছলে দুই দিকেই ক্ষতি। সংকীর্ণ কাজে agent: খরচ বেশি, latency বেশি, প্রতিবার আলাদা পথ, audit কঠিন, আর লেখাটা যেমন বলে, agent-এর ভুল **জমে জমে বড় হয় (compounding errors)**। খোলা কাজে কঠিন workflow: প্রতিটা নতুন অবস্থার জন্য কোড লিখতে হয়, অচেনা কেসে আটকে যায়।\n\n### Corner case ও ফাঁদ\n- **\"Agent মানে আধুনিক, তাই ভালো\"** ভুল। Exam-এ \"সবচেয়ে উপযুক্ত architecture\" প্রশ্নে কড়া audit/কম error tolerance থাকলে workflow প্রায় সবসময় সঠিক।\n- **Workflow মানে LLM নেই, তা নয়।** Workflow-এর প্রতিটা ধাপে LLM থাকতে পারে; পার্থক্য হলো **কে পরের ধাপ ঠিক করে**।\n- **Tool থাকলেই agent নয়।** একটা LLM call যে একবার `get_order` চায় আর কোড ফল দিয়ে আরেকবার call করে, সেটা এখনও নির্দিষ্ট পথ। Agent হয় যখন model loop-এ বারবার নিজে ঠিক করে পরের কাজ।\n- **Hybrid স্বাভাবিক:** বাইরে workflow (routing), ভেতরে একটা শাখায় agent (জটিল তদন্ত)। Exam-এর সঠিক উত্তর প্রায়ই এমন।\n- **Audit-এর জন্য agent বাদ দিতেই হবে, এমন নয়।** খোলা অনুসন্ধান agent করতে পারে, কিন্তু যে ধাপ অপরিবর্তনীয় (টাকা পাঠানো, ডেটা মোছা) সেটা agent-এর বাইরে, deterministic gate-এর পেছনে রাখো (gate/hook ch12)।\n- **Framework নিয়ে:** লেখাটা বলে framework শুরু সহজ করে, কিন্তু abstraction-এর আড়ালে prompt আর response লুকিয়ে debugging কঠিন করে। পরামর্শ: সরাসরি API দিয়ে শুরু, framework নিলে তার ভেতরের কোড বোঝো। v1.1 নির্দিষ্ট কোনো third-party framework-এর নাম পরীক্ষা করে না।\n\n### পরীক্ষায় কীভাবে আসে\nSkill **Architecture and Runtime Selection**: একটা ব্যবসার বিবরণ (নিয়ম, audit, latency, budget) দিয়ে জিজ্ঞাসা \"কোন architecture সবচেয়ে উপযুক্ত\"; distractor হবে \"পুরোটা autonomous agent\" বা \"আরও বড় model\"।"
       },
       {
         "type": "callout",
         "tone": "warning",
-        "title": "Exam trap: \"agent মানেই বেশি ভালো\" এবং \"agent মানে framework লাগবেই\"",
-        "markdown": "পরীক্ষার ফাঁদ প্রায়ই এভাবে সাজানো থাকে: একটা সুনির্দিষ্ট, ধাপ-জানা কাজ (যেমন প্রতিবার extract → validate → summarize), আর অপশনে \\\"autonomous agent বানাও কারণ সেটা বেশি নমনীয়\\\"। এটা ভুল। ধাপ আগে থেকে জানা থাকলে **workflow** সঠিক, আর **সরল দিয়ে শুরু** নীতি এখানে জেতে। উল্টো দিকের ফাঁদ: ধাপ সত্যিই অনির্দিষ্ট (যেমন অজানা codebase-এ bug খোঁজা) হলে hard-coded chain ভুল। আরেকটা বদ্ধমূল ভুল: \\\"agent বানাতে framework বাধ্যতামূলক\\\"। Anthropic-এর পরামর্শ উল্টো: আগে LLM API দিয়ে সরাসরি শুরু করো; অনেক pattern কয়েক লাইন code-এ হয়।"
-      },
-      {
-        "type": "simulator",
-        "id": "sort-game",
-        "props": {
-          "title": "কোন কাজে কী লাগে: single call, workflow নাকি agent?",
-          "hint": "প্রতিটা Chai-Bot পরিস্থিতি সঠিক বাকেটে ফেলো। মনে রাখো: ধাপ আগে জানা থাকলে workflow, অনির্দিষ্ট হলে agent, আর সরল হলে single call।",
-          "buckets": [
-            {
-              "id": "single",
-              "label": "Single call (+ retrieval/উদাহরণ)"
-            },
-            {
-              "id": "workflow",
-              "label": "Workflow (code path ঠিক করা)"
-            },
-            {
-              "id": "agent",
-              "label": "Agent (model পথ বাছে)"
-            }
-          ],
-          "items": [
-            {
-              "text": "\"আপনাদের ডেলিভারি কোন কোন এলাকায়?\" FAQ থেকে উত্তর দেওয়া",
-              "bucket": "single",
-              "why": "এক ধাপের প্রশ্ন; FAQ context দিয়ে একটা call-ই যথেষ্ট। এখানে agent বা chain বাড়তি খরচ।"
-            },
-            {
-              "text": "প্রতিটা review: sentiment বের করো → ঠিক ফরম্যাটে summary লেখো → ইংরেজিতে অনুবাদ করো (সব সময় এই তিন ধাপ)",
-              "bucket": "workflow",
-              "why": "ধাপ নির্দিষ্ট ও ক্রমিক: prompt chaining workflow।"
-            },
-            {
-              "text": "ইনকামিং message আগে classify হয় (order status / refund / অভিযোগ), তারপর প্রতি category-র আলাদা prompt-এ যায়",
-              "bucket": "workflow",
-              "why": "Routing: আগে থেকে জানা category, আলাদা specialized path। পথ ঠিক করে তোমার code।"
-            },
-            {
-              "text": "গ্রাহক বলছে \"আমার তিনটা order-এর দুটো আসেনি, একটা ভুল জিনিস এসেছে, কী করা যায়?\" কোন tool কয়টা ডাকতে হবে আগে বলা যায় না",
-              "bucket": "agent",
-              "why": "ধাপ অনির্দিষ্ট, প্রতি tool result দেখে পরের পদক্ষেপ ঠিক হবে: agent-এর ক্ষেত্র (ধরে নিচ্ছি trusted tool ও guardrail আছে)।"
-            },
-            {
-              "text": "একই code-diff-কে ৩টা আলাদা prompt দিয়ে security-র দিক থেকে পরীক্ষা করে ভোট নেওয়া",
-              "bucket": "workflow",
-              "why": "Parallelization (voting): নির্দিষ্ট কাঠামো, একাধিক সমান্তরাল call; model-কে পথ বাছতে হয় না।"
-            },
-            {
-              "text": "অজানা একটা repo-তে failing test সারানো: ফাইল পড়ো, বদলাও, test চালাও, আবার দেখো",
-              "bucket": "agent",
-              "why": "ধাপ আগে জানা নেই; test result থেকে ground truth ফিডব্যাক মেলে। Anthropic-এর coding agent উদাহরণ।"
-            },
-            {
-              "text": "Rafi-র আইডিয়া: ৮০% ticket যেগুলো \"order status\" ধরনের, তাদের জন্যও পুরো agent loop চালানো",
-              "bucket": "workflow",
-              "why": "ধাপ জানা ও পুনরাবৃত্ত কাজ। সরলতম উপযুক্ত সমাধান (route + একটা call) নাও; agent বাড়তি খরচ ও ঝুঁকি।"
-            },
-            {
-              "text": "ইংরেজি থেকে বাংলায় একটা বাক্য অনুবাদ করা, কোনো tool লাগে না",
-              "bucket": "single",
-              "why": "model training থেকেই পারে; tool round trip বা workflow অপ্রয়োজনীয়।"
-            }
-          ],
-          "takeaway": "নিয়ম: single call → workflow → agent, ওপরে ওঠো শুধু যখন নিচেরটা মাপা ফলাফলে যথেষ্ট নয়। Agent লাগে অনির্দিষ্ট ধাপ + environment থেকে ফিডব্যাক থাকলে।"
-        }
+        "title": "Exam trap: 'agent মানেই বেশি ক্ষমতা, তাই সবসময় ভালো'",
+        "markdown": "প্রশ্নে যদি থাকে **\"auditor প্রতিটা সিদ্ধান্তের কারণ দেখতে চায়\"**, **\"একই input-এ একই ফল চাই\"**, **\"প্রতি request-এ কড়া latency সীমা\"**, বা **\"টাকা/স্বাস্থ্য সংক্রান্ত\"**, তাহলে \"পুরোটা autonomous agent বানাও\" উত্তরটা প্রায় নিশ্চিত ভুল। সঠিক উত্তর সাধারণত: নির্দিষ্ট ধাপের workflow, ঝুঁকির ধাপে deterministic যাচাই/মানুষের অনুমোদন, আর LLM শুধু যেখানে ভাষা বোঝা লাগে। উল্টো ফাঁদ: খোলা, অনিশ্চিত-ধাপের কাজে (কেন বিক্রি কমল খোঁজা) কঠিন workflow বেছে নেওয়া।"
       },
       {
         "type": "markdown",
-        "markdown": "## Building block: augmented LLM\n\nসব pattern-এর ভিত্তি একটাই জিনিস: **augmented LLM**। এটা এমন LLM যাকে তিনটা ক্ষমতা দেওয়া হয়েছে: **retrieval** (নিজে search query বানিয়ে তথ্য আনা), **tools** (action নেওয়া), আর **memory** (কী মনে রাখবে ঠিক করা)। আজকের সব workflow ও agent এই block-এর ওপর সাজানো। Anthropic বলে, এই ক্ষমতাগুলো তোমার use case-এর মাপে বানাও আর model-কে একটা পরিষ্কার, ভালো-documented interface দাও। Model Context Protocol (MCP) তৃতীয় পক্ষের tool জোড়ার একটা উপায়; সেটা Domain 8-এ আসবে।\n\nএখন পাঁচটা workflow pattern একে একে দেখি। প্রতিটার জন্য তিনটা প্রশ্ন মনে রেখো: **কখন লাগে? কীসের বিনিময়ে? Chai-Bot-এ কী উদাহরণ?**\n\n## Pattern ১: Prompt chaining\n\nকাজকে ক্রমিক ধাপে ভাঙো; প্রতিটা LLM call আগের ধাপের output নেয়। মাঝখানে code দিয়ে একটা **gate** (যাচাই) বসানো যায়: ধাপ পার না হলে থামো বা আবার চেষ্টা করো।\n\n- **কখন:** কাজ পরিষ্কারভাবে নির্দিষ্ট subtask-এ ভাগ করা যায়।\n- **বিনিময়:** latency দিয়ে accuracy কেনা: প্রতিটা call সহজ, তাই ভুল কম, কিন্তু মোট সময় বেশি।\n- **Chai-Bot উদাহরণ:** ১) গ্রাহকের লম্বা অভিযোগ থেকে order id, সমস্যা, দাবি **বের করো** → ২) gate: order id-র ফরম্যাট ঠিক আছে কি? (code) → ৩) database থেকে order এনে policy-র সাথে মিলিয়ে **খসড়া উত্তর** লেখো → ৪) tone ও ভাষা যাচাই করে **বাংলায় চূড়ান্ত** করো।\n\n```python\ndef handle_complaint(text: str) -> str:\n    facts = ask(\"Extract order_id, issue, demand as JSON only.\", text)          # ধাপ ১\n    data = parse_json(facts)\n    if not valid_order_id(data.get(\"order_id\")):                                # gate (code)\n        return \"অনুগ্রহ করে আপনার order নম্বরটা জানাবেন?\"\n    order = db_lookup(data[\"order_id\"])\n    draft = ask(\"Write a reply using ONLY this order data and policy.\",         # ধাপ ২\n                f\"order={order}\\nissue={data['issue']}\")\n    return ask(\"Rewrite in friendly Bangla, max 5 lines. Keep all facts.\", draft)  # ধাপ ৩\n```\n\nলক্ষ করো: control flow পুরোটা তোমার Python-এ। Model শুধু প্রতিটা ধাপের ভেতরের কাজ করে। এটাই workflow।\n\n## Pattern ২: Routing\n\nআগে input **classify** করো, তারপর তাকে সেই category-র জন্য বানানো **specialized path**-এ পাঠাও। এতে \"separation of concerns\" হয়: refund-এর prompt আর delivery-র prompt আলাদা, একটা বদলালে অন্যটা ভাঙে না।\n\n- **কখন:** স্পষ্ট আলাদা category আছে, আর classification নির্ভুলভাবে করা যায় (LLM দিয়ে অথবা সাধারণ classifier দিয়ে)।\n- **দুই বিখ্যাত ব্যবহার (Anthropic-এর লেখায়):** (১) customer service query-কে general / refund / technical support path-এ পাঠানো; (২) **সহজ প্রশ্ন ছোট ও সস্তা model-এ (যেমন Haiku-class), কঠিন প্রশ্ন বড় model-এ** পাঠানো। এটা cost optimization-এর সরাসরি উপায়।\n- **ফাঁদ:** router ভুল করলে পুরো উত্তর ভুল path-এ যায়। তাই একটা \"OTHER/অনিশ্চিত\" fallback আর router-এর নিজস্ব eval রাখো।"
+        "markdown": "## ২. Augmented LLM আর প্রথম তিন workflow pattern\n\n### Building block: augmented LLM\nসব pattern-এর ইট একটাই: **augmented LLM**, মানে retrieval, tool আর memory জোড়া LLM, যে নিজেই ঠিক করে কখন খুঁজবে, কোন tool চাইবে, কী মনে রাখবে। লেখাটার পরামর্শ: এই ক্ষমতাগুলো তোমার কাজের মাপে বানাও, আর model-কে একটা **পরিষ্কার, ভালোভাবে লেখা interface** দাও (tool description, ch08)। MCP (ch09) এই interface দেওয়ার একটা উপায়।\n\n### Pattern ১: Prompt chaining (ধাপে ধাপে, মাঝে \"gate\")\n**কী:** কাজটা কয়েকটা ক্রমিক ধাপে ভাগ; প্রতিটা LLM call আগের ধাপের output নিয়ে কাজ করে। মাঝে **gate** = কোডের একটা পরীক্ষা, যেটা ঠিক না হলে পরের ধাপে যেতে দেয় না। উপমা: কারখানার assembly line, প্রতিটা টেবিলের পরে QC চেকার।\n\n**কখন:** কাজ পরিষ্কারভাবে **নির্দিষ্ট** ছোট কাজে ভাঙা যায়। প্রতিটা call সহজ হয় বলে নির্ভুলতা বাড়ে, বদলে latency একটু বাড়ে।\n\n**ChaiCart উদাহরণ:** নতুন চায়ের বিজ্ঞাপন: (১) ইংরেজিতে বর্ণনা লেখো → **gate:** কোড দেখে ১২০ শব্দের নিচে কি না, দাম লেখা আছে কি না → (২) বাংলায় অনুবাদ → (৩) SMS-এর মাপে ছোট করো।\n\n### Pattern ২: Routing (শ্রেণি দেখে আলাদা পথে পাঠানো)\n**কী:** প্রথমে input-কে **শ্রেণিবিভাগ** (classify) করো, তারপর সেই শ্রেণির জন্য বিশেষ prompt/tool/model-এ পাঠাও। উপমা: হাসপাতালের reception, রোগী দেখে কোন ডাক্তারের কাছে যাবে ঠিক করে।\n\n**কখন:** আলাদা শ্রেণিগুলো আলাদাভাবে ভালো চলে, আর শ্রেণিবিভাগ নির্ভুলভাবে করা যায় (LLM বা সাধারণ classifier দিয়ে)। আরেকটা ক্লাসিক ব্যবহার: **সহজ প্রশ্ন ছোট, সস্তা model-এ, কঠিন প্রশ্ন বড় model-এ** (ch13-এর model selection-এর সাথে যুক্ত)।\n\n```python\nimport os, anthropic\nclient = anthropic.Anthropic()\nROUTES = {\n    \"ORDER_STATUS\": \"তুমি order-এর অবস্থা জানাও। শুধু get_order tool ব্যবহার করবে।\",\n    \"REFUND\":       \"তুমি refund অনুরোধ সংক্ষেপ করো; সিদ্ধান্ত নেবে না।\",\n    \"TEA_ADVICE\":   \"তুমি চায়ের পরামর্শ দাও, ছোট আর বন্ধুসুলভ।\",\n}\ndef classify(text: str) -> str:\n    r = client.messages.create(\n        model=os.environ[\"CLAUDE_MODEL\"], max_tokens=10,\n        system=\"শুধু একটা লেবেল লেখো: ORDER_STATUS, REFUND, TEA_ADVICE বা OTHER\",\n        messages=[{\"role\": \"user\", \"content\": text}])\n    label = r.content[0].text.strip()\n    return label if label in ROUTES else \"OTHER\"\n```\n\n| লাইন | মানে |\n|---|---|\n| `ROUTES = {...}` | প্রতিটা শ্রেণির জন্য আলাদা, ছোট, বিশেষ system prompt; একটা বিশাল prompt-এর বদলে |\n| `max_tokens=10` | শ্রেণির লেবেল ছোট, তাই বেশি token দরকার নেই; সস্তা আর দ্রুত |\n| `system=\"শুধু একটা লেবেল...\"` | Classifier-কে কড়া output format দেওয়া |\n| `return label if label in ROUTES else \"OTHER\"` | **কোডের যাচাই**: অচেনা লেবেল এলে নিরাপদ \"OTHER\" পথে (মানুষের কাছে); routing-এর ভুল এখানে ধরা পড়ে |\n\n**Corner case:** routing-এর পুরো মান শ্রেণিবিভাগের নির্ভুলতার ওপর। Classifier ভুল করলে ভুল বিশেষজ্ঞের কাছে যায়; তাই \"OTHER\"/fallback পথ আর classifier-এর eval (ch14) দরকার।\n\n### Pattern ৩: Parallelization (একসাথে কয়েকটা call)\n**কী:** কয়েকটা LLM call **একই সময়ে** চলে, তারপর কোড ফলগুলো জোড়া লাগায়। দুই রূপ:\n- **Sectioning:** কাজটা **আলাদা স্বাধীন অংশে** ভাগ, প্রতিটা অংশ আলাদা call। উদাহরণ: একটা call গ্রাহকের প্রশ্নের উত্তর দেয়, আরেকটা একই সময়ে দেখে প্রশ্নে অনুচিত কিছু আছে কি না (guardrail, ch15)। বা eval-এ প্রতিটা call আলাদা দিক মাপে।\n- **Voting:** **একই কাজ** কয়েকবার চালাও, ফলগুলোর ভোট নাও। উদাহরণ: তিনটা আলাদা prompt একই কোড দেখে নিরাপত্তা-দুর্বলতা খোঁজে; দুটো \"হ্যাঁ\" বললে flag।\n\nউপমা: sectioning = পরীক্ষার খাতা তিন শিক্ষক তিনটা আলাদা অংশ দেখেন; voting = একই রচনা তিন শিক্ষক আলাদাভাবে নম্বর দেন, গড় নেওয়া হয়।\n\n**কখন:** স্বাধীন অংশে **গতি** বাড়াতে, বা একাধিক দৃষ্টিভঙ্গিতে **আস্থা** বাড়াতে। জটিল কাজে প্রতিটা বিবেচনা আলাদা call-এ দিলে প্রায়ই ভালো হয়, কারণ প্রতিটা call একটা জিনিসে মন দেয়।\n\n**Corner case:** sectioning-এর অংশগুলো **পরস্পর-নির্ভর হলে** চলে না (দ্বিতীয় অংশ প্রথমটার ফল চাইলে সেটা chaining)। Voting cost গুণে বাড়ায় (৩ ভোট ≈ ৩ গুণ call); শুধু যেখানে ভুল ধরা খুব জরুরি।\n\n### পরীক্ষায় কীভাবে আসে\n\"Chai-Bot-এর প্রতিটা উত্তরের সাথে নিরাপত্তা-পরীক্ষাও চাই কিন্তু latency বাড়ানো যাবে না\" → sectioning (একসাথে)। \"ধাপ নির্দিষ্ট, মাঝে মান-পরীক্ষা চাই\" → chaining + gate।"
       },
       {
         "type": "diagram",
         "diagram": {
           "kind": "architecture",
-          "caption": "Routing workflow: ইনকামিং message আগে router-এ classify হয়, তারপর category অনুযায়ী আলাদা handler-এ যায়। Control flow তোমার code-এর হাতে।",
+          "caption": "Routing workflow: classifier প্রতিটা বার্তার শ্রেণি ঠিক করে, কোডের router সেই শ্রেণির বিশেষ handler-এ পাঠায়। Refund শাখায় LLM শুধু সারাংশ লেখে; টাকা ফেরতের সিদ্ধান্ত কোডের নিয়ম আর মানুষের অনুমোদনে।",
           "nodes": [
             {
-              "id": "user",
+              "id": "u",
               "kind": "user",
-              "label": "গ্রাহকের message",
+              "label": "গ্রাহকের বার্তা",
               "x": 0,
               "y": 110
             },
             {
-              "id": "router",
-              "kind": "gateway",
-              "label": "Router (classify)",
+              "id": "cls",
+              "kind": "server",
+              "label": "Classifier (ছোট model)",
               "x": 220,
               "y": 110
             },
             {
-              "id": "status",
+              "id": "st",
               "kind": "server",
-              "label": "Status handler (ছোট model)",
+              "label": "Order status handler",
               "x": 440,
               "y": 0
             },
             {
-              "id": "refund",
+              "id": "rf",
               "kind": "server",
-              "label": "Refund handler (policy)",
+              "label": "Refund: নিয়ম-যাচাই কোড",
               "x": 440,
               "y": 110
             },
             {
-              "id": "other",
-              "kind": "external",
-              "label": "OTHER: মানুষ/fallback",
+              "id": "tea",
+              "kind": "server",
+              "label": "চায়ের পরামর্শ handler",
               "x": 440,
               "y": 220
+            },
+            {
+              "id": "hum",
+              "kind": "user",
+              "label": "মানুষ (অনুমোদন/OTHER)",
+              "x": 660,
+              "y": 110
+            },
+            {
+              "id": "db",
+              "kind": "database",
+              "label": "Order DB",
+              "x": 660,
+              "y": 0
             }
           ],
           "edges": [
             {
-              "from": "user",
-              "to": "router",
-              "label": "message"
+              "from": "u",
+              "to": "cls",
+              "label": "বার্তা"
             },
             {
-              "from": "router",
-              "to": "status",
+              "from": "cls",
+              "to": "st",
               "label": "ORDER_STATUS"
             },
             {
-              "from": "router",
-              "to": "refund",
+              "from": "cls",
+              "to": "rf",
               "label": "REFUND"
             },
             {
-              "from": "router",
-              "to": "other",
-              "label": "অনিশ্চিত"
+              "from": "cls",
+              "to": "tea",
+              "label": "TEA_ADVICE"
+            },
+            {
+              "from": "st",
+              "to": "db",
+              "label": "get_order"
+            },
+            {
+              "from": "rf",
+              "to": "hum",
+              "label": "৳২০০০+ হলে"
             }
           ]
         }
       },
       {
         "type": "markdown",
-        "markdown": "```python\nHANDLERS = {\n    \"ORDER_STATUS\": (SMALL_MODEL, \"You answer order-status questions. Use the order data given.\"),\n    \"REFUND\":       (BIG_MODEL,   \"You apply the refund policy strictly. Cite the clause.\"),\n}\n\ndef route(message: str) -> str:\n    label = ask(\"Classify into exactly one of: ORDER_STATUS, REFUND, OTHER. Reply with the label only.\", message).strip().upper()\n    return label if label in HANDLERS else \"OTHER\"        # অজানা label এলে নিরাপদ fallback\n```\n\n## Pattern ৩: Parallelization\n\nএকই সময়ে একাধিক LLM call চালিয়ে ফলাফল code দিয়ে জোড়ো। দুটো রূপ:\n\n| রূপ | কী করে | Chai-Bot উদাহরণ |\n|---|---|---|\n| **Sectioning** | কাজকে **স্বাধীন** subtask-এ ভাগ করে একসাথে চালায় | একটা call উত্তর লেখে, আরেকটা call আলাদাভাবে যাচাই করে উত্তরে গালিগালাজ বা সংবেদনশীল তথ্য আছে কি (guardrail) |\n| **Voting** | **একই** কাজ কয়েকবার চালিয়ে আলাদা ফল নেয়, ভোটে সিদ্ধান্ত | বড় refund-এর ক্ষেত্রে \"জালিয়াতির লক্ষণ আছে?\" প্রশ্ন ৩ বার করে; ২টায় হ্যাঁ হলে মানুষের কাছে পাঠাও |\n\n- **কখন:** গতি বাড়াতে subtask সমান্তরালে চলতে পারে, অথবা একাধিক দৃষ্টিকোণে আস্থা বাড়ে। Anthropic বলে, একাধিক বিবেচনার জন্য প্রতিটাকে আলাদা call দিলে প্রায়ই একটা call-এ সব সামলানোর চেয়ে ভালো ফল আসে।\n- **বিনিময়:** call সংখ্যা বাড়ে, মানে token খরচ বাড়ে (latency অবশ্য কমতে পারে)।\n- **চেনার সহজ নিয়ম:** subtask-গুলো **তুমি আগে থেকে ঠিক করে রেখেছ** (পাঁচটা fixed prompt)। এটাই পরের pattern থেকে পার্থক্য।"
+        "markdown": "## ৩. Orchestrator-workers, evaluator-optimizer আর autonomous agent\n\n### Pattern ৪: Orchestrator-workers\n**কী:** একটা কেন্দ্রীয় LLM (**orchestrator**) input দেখে **নিজেই** কাজটা ছোট ভাগে ভাঙে, প্রতিটা ভাগ একজন **worker** LLM-কে দেয়, শেষে ফলগুলো জুড়ে (synthesize) উত্তর বানায়। উপমা: বিয়েবাড়ির বাবুর্চি-প্রধান অতিথির সংখ্যা দেখে ঠিক করেন কয়জন সহকারী লাগবে, কে কী রাঁধবে।\n\n**Parallelization থেকে পার্থক্য (exam-এর প্রিয়):** parallelization-এ ভাগগুলো **তুমি কোডে আগে থেকে** ঠিক করো (সবসময় \"উত্তর + নিরাপত্তা-পরীক্ষা\")। Orchestrator-workers-এ ভাগগুলো **আগে থেকে জানা নেই**; orchestrator প্রতিটা input দেখে ঠিক করে কয়টা আর কী।\n\n**কখন:** জটিল কাজ যেখানে কী কী উপ-কাজ লাগবে আগে বলা যায় না। উদাহরণ: কোড বদল যা অজানা সংখ্যক ফাইল ছোঁবে; বহু উৎস থেকে তথ্য জোগাড়।\n\n**ChaiCart:** \"সিলেট, চট্টগ্রাম আর রাজশাহীর গত মাসের অভিযোগ বিশ্লেষণ করে রিপোর্ট দাও\" → orchestrator ঠিক করে তিনটা worker (প্রতি শহর একটা) আর একটা worker courier-এর delay ডেটার জন্য। আরেকদিন প্রশ্ন \"শুধু সিলেট\" হলে একটাই worker।\n\n### Pattern ৫: Evaluator-optimizer\n**কী:** একটা LLM উত্তর **বানায়** (generator), আরেকটা (বা আলাদা prompt-এ একই model) **মূল্যায়ন** করে আর মতামত দেয়; generator মতামত নিয়ে আবার লেখে; loop চলে যতক্ষণ না মান পাস করে বা সীমায় পৌঁছায়। উপমা: লেখক আর সম্পাদক।\n\n**কখন:** (১) **পরিষ্কার মূল্যায়নের মাপকাঠি** আছে, (২) বারবার ঠিক করলে **মাপা যায় এমন** উন্নতি হয়, (৩) LLM মতামত দিতে ও নিতে পারে। উদাহরণ: সাহিত্যিক অনুবাদ; বহু-ধাপের অনুসন্ধান যেখানে evaluator ঠিক করে আরও খুঁজতে হবে কি না।\n\n**ChaiCart:** refund অস্বীকারের চিঠি: generator লেখে, evaluator মাপকাঠি দেখে (ভদ্র? নীতির ধারা উল্লেখ? ভুল প্রতিশ্রুতি নেই?)। **Corner case:** loop-এর **সর্বোচ্চ round** (যেমন ৩) না রাখলে evaluator কখনো খুশি না হলে অসীম loop; আর মাপকাঠি অস্পষ্ট হলে (\"আরও ভালো করো\") উন্নতি হয় না, শুধু খরচ বাড়ে।\n\n### Autonomous agent: loop-এর চাবি model-এর হাতে\n**কী:** মানুষের একটা নির্দেশ বা আলোচনা থেকে শুরু; তারপর agent নিজে পরিকল্পনা করে, কাজ করে, দরকার হলে মানুষকে জিজ্ঞাসা করে। মূলত **environment-এর feedback দেখে loop-এ tool ব্যবহার করা LLM**।\n\n**কীভাবে কাজ করে:**\n1. প্রতিটা ধাপে environment থেকে **\"ground truth\"** (সত্যিকারের ফল) নেয়: tool-এর ফল, কোড চালানোর output। অনুমানের ওপর নয়, প্রমাণের ওপর এগোয়।\n2. **Checkpoint** বা বাধায় থেমে মানুষের মতামত নিতে পারে।\n3. সাধারণত কাজ শেষ হলে থামে, কিন্তু নিয়ন্ত্রণ রাখতে **থামার শর্ত** (যেমন **সর্বোচ্চ iteration সংখ্যা**) রাখা হয়।\n\n**কখন:** খোলা সমস্যা, যেখানে কয়টা ধাপ লাগবে আগে বলা বা hardcode করা যায় না, আর model-কে বিশ্বাস করা যায় এমন পরিবেশ। **দাম:** খরচ বেশি, ভুল জমে বড় হতে পারে; তাই **sandbox-এ ব্যাপক পরীক্ষা** আর **guardrail** জরুরি।\n\n**তিন মূলনীতি (লেখাটা থেকে):** (১) নকশা **সরল** রাখো, (২) **স্বচ্ছতা**: agent-এর পরিকল্পনার ধাপ স্পষ্ট দেখাও, (৩) **agent-computer interface (ACI)** যত্ন করে বানাও: tool-এর ভালো documentation আর পরীক্ষা। Tool-design-এর একটা বিখ্যাত উদাহরণ: relative path-এর বদলে **absolute path বাধ্যতামূলক** করায় agent directory বদলানোর পরের ভুল বন্ধ হয়েছিল (**poka-yoke**: ভুল করা কঠিন করে বানানো)।\n\n### পাঁচ pattern + agent এক নজরে\n\n| Pattern | পথ কে ঠিক করে | চেনার চিহ্ন | ChaiCart উদাহরণ |\n|---|---|---|---|\n| Prompt chaining | কোড, নির্দিষ্ট ক্রম | ধাপ A → gate → ধাপ B | বিজ্ঞাপন লেখা → যাচাই → অনুবাদ |\n| Routing | কোড, শ্রেণি দেখে | \"ধরন বুঝে আলাদা handler/model\" | order/refund/চা পরামর্শ ভাগ |\n| Parallelization: sectioning | কোড, আগে-জানা ভাগ | স্বাধীন অংশ একসাথে | উত্তর + নিরাপত্তা-পরীক্ষা |\n| Parallelization: voting | কোড | একই কাজ বহুবার, ভোট | তিন prompt-এ fraud সন্দেহ |\n| Orchestrator-workers | LLM ভাগ ঠিক করে, কোড চালায় | ভাগের সংখ্যা input-ভেদে বদলায় | শহরভিত্তিক অভিযোগ বিশ্লেষণ |\n| Evaluator-optimizer | কোড loop, LLM বিচার | লেখো → মাপো → আবার লেখো | refund-অস্বীকারের চিঠি |\n| Autonomous agent | LLM, প্রতিটা ধাপে | খোলা কাজ, tool loop, থামার শর্ত | \"বিক্রি কেন কমল\" অনুসন্ধান |\n\n### Corner case ও ফাঁদ\n- **Pattern মেশানো যায়:** routing-এর একটা শাখায় orchestrator-workers, তার worker-এর ভেতরে evaluator-optimizer। লেখাটা বলে এগুলো বাধ্যতামূলক ছাঁচ নয়, মাপ মতো জোড়া লাগাও; আর জটিলতা বাড়াও শুধু যখন মাপা যায় যে ফল ভালো হচ্ছে।\n- **Voting আর evaluator-optimizer গুলিয়ো না:** voting = একই সময়ে স্বাধীন কয়েকটা ফল, তারপর ভোট; evaluator-optimizer = **ক্রমিক** loop, মতামত নিয়ে উন্নতি।\n- **Orchestrator-workers মানেই autonomous agent নয়:** orchestrator একবার ভাগ করে, worker-রা চালায়, orchestrator জোড়া লাগায়; পুরো কাঠামো কোডে বাঁধা থাকতে পারে।\n\n### পরীক্ষায় কীভাবে আসে\n\"Subtask-এর সংখ্যা input-ভেদে বদলায়\" → orchestrator-workers; \"পরিষ্কার মাপকাঠি, বারবার উন্নতি\" → evaluator-optimizer; \"আগে-জানা স্বাধীন অংশ, গতি দরকার\" → sectioning।"
       },
       {
-        "type": "callout",
-        "tone": "tip",
-        "title": "Sectioning বনাম voting মনে রাখার কৌশল",
-        "markdown": "**Sectioning = ভাগ করো (আলাদা কাজ, একসাথে)।** **Voting = একই কাজ বারবার (ঐকমত্যের জন্য)।** পরীক্ষায় \\\"একাধিক prompt দিয়ে code-এ vulnerability আছে কি না দেখা এবং ভোটের থ্রেশহোল্ড ঠিক করে false positive/negative-এর ভারসাম্য\\\" দেখলে সেটা **voting**। \\\"একটা model user query সামলায়, আরেকটা আলাদাভাবে content screen করে\\\" দেখলে সেটা **sectioning**।"
-      },
-      {
-        "type": "markdown",
-        "markdown": "## Pattern ৪: Orchestrator-workers\n\nএখানে একটা কেন্দ্রীয় LLM (**orchestrator**) input দেখে **নিজেই** ঠিক করে কাজকে কী কী subtask-এ ভাগ করবে, সেগুলো **worker** LLM-দের দেয়, তারপর ফলাফল **synthesize** করে। Parallelization-এর সাথে মূল পার্থক্য: subtask-গুলো **আগে থেকে ঠিক করা নেই**; orchestrator নির্দিষ্ট input দেখে সেগুলো ঠিক করে।\n\n- **কখন:** জটিল কাজ যেখানে কতগুলো subtask লাগবে আর কী কী, আগে বলা যায় না। যেমন বহু-ফাইল বদলানো coding কাজ, বা একাধিক উৎস থেকে তথ্য জোগাড়ের search।\n- **Chai-Bot উদাহরণ:** একজন গ্রাহক লিখেছে \"গত তিন মাসের সব অর্ডারের মধ্যে কোনগুলোতে দেরি হয়েছে আর প্রতিটার কারণ বলো।\" Orchestrator order সংখ্যা দেখে ঠিক করে ৫টা নাকি ১২টা worker লাগবে, প্রতিটা order-এর জন্য একজন worker দেয়, শেষে এক রিপোর্টে জোড়ে।\n- **বিনিময়:** orchestrator-এর পরিকল্পনা ভুল হলে সব ভুল; call বেশি, খরচ বেশি; কিন্তু নমনীয়তা পাও।\n\n```python\ndef orchestrate(task: str) -> str:\n    plan = parse_json(ask(\"Split the task into independent subtasks. JSON list of strings only.\", task))\n    results = [ask(\"Do this one subtask. Be concise.\", sub) for sub in plan]       # চাইলে সমান্তরালে\n    return ask(\"Combine these partial results into one final answer.\", \"\\n---\\n\".join(results))\n```\n\nলক্ষ করো `plan`-এর দৈর্ঘ্য model-এর সিদ্ধান্ত। এটাই orchestrator-workers-কে parallelization থেকে আলাদা করে।"
-      },
-      {
-        "type": "diagram",
-        "diagram": {
-          "kind": "sequence",
-          "caption": "Orchestrator-workers: orchestrator আগে পরিকল্পনা বানায়, worker-রা আলাদা আলাদা subtask করে, শেষে orchestrator সব জোড়ে।",
-          "participants": [
+        "type": "simulator",
+        "id": "sort-game",
+        "props": {
+          "title": "ChaiCart-এর কোন কাজে কোন আকৃতি: workflow pattern নাকি agent?",
+          "hint": "কী করবে: প্রতিটা ChaiCart কাজ পড়ে একটা bucket বাছো, সব শেষে Submit করো। কী দেখবে: সঠিক bucket, কেন, আর score। Bucket-এর মানে: Chaining/routing = ধাপ বা শ্রেণি আগে থেকে জানা, কোড পথ ঠিক করে; Parallelization/evaluator = আগে-জানা অংশ একসাথে চালানো বা লেখো-মাপো-আবার-লেখো loop; Orchestrator-workers = LLM প্রতি input-এ ঠিক করে কয়টা আর কী উপ-কাজ; Autonomous agent = খোলা কাজ, ধাপের সংখ্যা অজানা, model loop-এ নিজে চালায়। মনে রাখো: সবচেয়ে সহজ যেটা কাজ করে, সেটাই সঠিক।",
+          "buckets": [
             {
-              "id": "app",
-              "kind": "client",
-              "label": "Chai-Bot কোড"
+              "id": "chain",
+              "label": "Chaining / routing (নির্দিষ্ট পথ)"
+            },
+            {
+              "id": "par",
+              "label": "Parallelization বা evaluator-optimizer"
             },
             {
               "id": "orch",
-              "kind": "server",
-              "label": "Orchestrator LLM"
+              "label": "Orchestrator-workers"
             },
             {
-              "id": "w1",
-              "kind": "external",
-              "label": "Worker ১"
-            },
-            {
-              "id": "w2",
-              "kind": "external",
-              "label": "Worker ২"
+              "id": "agent",
+              "label": "Autonomous agent"
             }
           ],
-          "messages": [
+          "items": [
             {
-              "from": "app",
-              "to": "orch",
-              "label": "কাজ: ৩ মাসের দেরির রিপোর্ট"
+              "text": "প্রতিটা refund অনুরোধ: শ্রেণিবিভাগ → কোডে নীতি যাচাই → ৳২০০০+ হলে মানুষের অনুমোদন; auditor প্রতিটা ধাপের log চায়",
+              "bucket": "chain",
+              "why": "ধাপ নির্দিষ্ট, টাকা নড়ে, audit লাগে: কোড-নিয়ন্ত্রিত পথ সবচেয়ে predictable আর প্রমাণযোগ্য। Agent এখানে বেশি খরচ আর কম audit দেয়।"
             },
             {
-              "from": "orch",
-              "to": "app",
-              "label": "পরিকল্পনা: [order A, order B]",
-              "dashed": true
+              "text": "দিনে ৫০০০ বার্তা: order প্রশ্ন ছোট model-এ, জটিল অভিযোগ বড় model-এ পাঠাতে হবে",
+              "bucket": "chain",
+              "why": "এটা routing: শ্রেণি দেখে আলাদা handler/model। সহজ প্রশ্নে সস্তা model, কঠিনে বড়: লেখাটার ক্লাসিক উদাহরণ।"
             },
             {
-              "from": "app",
-              "to": "w1",
-              "label": "subtask: order A"
+              "text": "Chai-Bot-এর প্রতিটা উত্তরের সাথে আলাদা নিরাপত্তা-পরীক্ষা চাই, কিন্তু latency বাড়ানো যাবে না",
+              "bucket": "par",
+              "why": "Sectioning: উত্তর আর নিরাপত্তা-পরীক্ষা দুটো স্বাধীন, আগে-জানা অংশ; একসাথে চালালে মোট সময় প্রায় একটার সমান।"
             },
             {
-              "from": "app",
-              "to": "w2",
-              "label": "subtask: order B"
+              "text": "Refund-অস্বীকারের চিঠি: নীতির ধারা উল্লেখ, ভদ্রতা, ভুল প্রতিশ্রুতি নেই; এই তিন মাপকাঠি পাস না করা পর্যন্ত আবার লিখতে হবে (সর্বোচ্চ ৩ বার)",
+              "bucket": "par",
+              "why": "পরিষ্কার মাপকাঠি + বারবার উন্নতি = evaluator-optimizer। সর্বোচ্চ round সীমা loop-কে বাঁধে।"
             },
             {
-              "from": "w1",
-              "to": "app",
-              "label": "ফল A",
-              "dashed": true
+              "text": "ম্যানেজার যেকোনো সংখ্যক শহরের নাম দিয়ে অভিযোগ-বিশ্লেষণ চান; কোন দিন ১টা শহর, কোন দিন ৬টা",
+              "bucket": "orch",
+              "why": "উপ-কাজের সংখ্যা input-ভেদে বদলায়, আগে কোডে লেখা যায় না: orchestrator প্রতিবার ভাগ ঠিক করে, worker-রা আলাদা context-এ কাজ করে।"
             },
             {
-              "from": "w2",
-              "to": "app",
-              "label": "ফল B",
-              "dashed": true
+              "text": "Checkout-এর একটা bug ঠিক করতে হবে; কয়টা ফাইল ছুঁতে হবে কেউ জানে না",
+              "bucket": "orch",
+              "why": "অজানা সংখ্যক ফাইলে কোড বদল লেখাটার orchestrator-workers উদাহরণ: orchestrator ঠিক করে কোন ফাইলে কী বদল, worker করে।"
             },
             {
-              "from": "app",
-              "to": "orch",
-              "label": "সব ফল জোড়ো"
+              "text": "\"গত মাসে সিলেটে অর্ডার ৩০% কমল কেন?\": কোন ডেটা লাগবে, কয়টা query, আগে জানা নেই; রিপোর্ট মানুষ পড়ে সিদ্ধান্ত নেবে",
+              "bucket": "agent",
+              "why": "খোলা অনুসন্ধান, ধাপের সংখ্যা অজানা, প্রতিটা ফল দেখে পরের ধাপ: autonomous agent মানায়। ভুল হলে মানুষ ধরবে, তাই error tolerance আছে।"
             },
             {
-              "from": "orch",
-              "to": "app",
-              "label": "চূড়ান্ত রিপোর্ট",
-              "dashed": true
+              "text": "রাতে ৩ ঘণ্টা ধরে পুরোনো product catalog ঘেঁটে ভুল দাম, ভাঙা ছবি খুঁজে ঠিক করার প্রস্তাব বানাবে; কয়টা সমস্যা পাবে জানা নেই",
+              "bucket": "agent",
+              "why": "লম্বা, খোলা, environment-এর feedback দেখে এগোনো কাজ: agent। তবে প্রস্তাব শুধু, সরাসরি দাম বদলাবে না: ঝুঁকির ধাপ মানুষের হাতে।"
+            },
+            {
+              "text": "নতুন চায়ের বিজ্ঞাপন: ইংরেজি খসড়া → কোড দেখে ১২০ শব্দ আর দাম আছে কি না → বাংলা অনুবাদ → SMS মাপে ছোট",
+              "bucket": "chain",
+              "why": "নির্দিষ্ট ক্রমিক ধাপ, মাঝে programmatic gate: prompt chaining-এর পাঠ্যবই উদাহরণ।"
             }
-          ]
+          ],
+          "takeaway": "পথ আগে জানা হলে workflow (chaining/routing/parallel/evaluator), উপ-কাজ input-ভেদে বদলালে orchestrator-workers, পুরো খোলা কাজে agent; আর audit/কম error tolerance থাকলে ঝুঁকির ধাপ সবসময় কোডের নিয়ন্ত্রণে।"
         }
       },
       {
         "type": "markdown",
-        "markdown": "## Pattern ৫: Evaluator-optimizer\n\nএকটা LLM উত্তর **generate** করে, আরেকটা (বা একই model আলাদা prompt-এ) তাকে **evaluate** করে ফিডব্যাক দেয়; generator ফিডব্যাক নিয়ে আবার লেখে। এভাবে loop চলে যতক্ষণ না evaluator \"পাস\" বলে বা সীমা (max round) ছোঁয়া হয়।\n\n- **কখন:** (ক) **স্পষ্ট মূল্যায়নের মানদণ্ড** আছে, আর (খ) পুনরাবৃত্ত উন্নতি মাপা যায় এমন মূল্য দেয়। ভালো লক্ষণ: মানুষ ফিডব্যাক দিলে উত্তর সত্যিই ভালো হয়, আর LLM নিজেই সেই ধরনের ফিডব্যাক দিতে পারে। Anthropic-এর উদাহরণ: সাহিত্যিক অনুবাদ (evaluator সূক্ষ্ম অর্থের ভুল ধরে), আর বহু-ধাপ search যেখানে evaluator ঠিক করে আরও খোঁজা দরকার কি না।\n- **Chai-Bot উদাহরণ:** refund-অস্বীকারের চিঠি। Generator চিঠি লেখে; evaluator যাচাই করে: policy ধারা উদ্ধৃত আছে? tone ভদ্র? কোনো মিথ্যা প্রতিশ্রুতি নেই? না হলে ফিডব্যাকসহ ফেরত।\n- **বিনিময়:** প্রতি round-এ ২টা call; মানদণ্ড অস্পষ্ট হলে loop শুধু খরচ বাড়ায় আর \"উন্নতি\" হয় না। তাই **max round** বাধ্যতামূলক।\n\n```python\ndef write_with_review(task: str, max_rounds: int = 3) -> str:\n    draft = ask(\"Write the reply.\", task)\n    for _ in range(max_rounds):\n        verdict = parse_json(ask(RUBRIC_PROMPT, draft))        # {\"pass\": bool, \"feedback\": str}\n        if verdict.get(\"pass\") is True:\n            return draft\n        draft = ask(\"Revise using this feedback.\", f\"draft={draft}\\nfeedback={verdict['feedback']}\")\n    return draft        # সীমা ছুঁলে সেরা খসড়া (বা মানুষের কাছে পাঠাও)\n```"
+        "markdown": "## ৪. Orchestrator আর subagent-এ ভাগ করা: কখন লাভ, কখন লোকসান\n\n### কী\n**Decomposition** (ভেঙে ভাগ করা) মানে একটা বড় agent-এর কাজ একটা **orchestrator** (lead agent) আর কয়েকটা **subagent**-এ ভাগ করা। প্রতিটা subagent-এর থাকে **নিজের context window**, নিজের prompt, নিজের tool; সে অনেক কিছু পড়ে, কিন্তু orchestrator-কে ফেরত দেয় শুধু **ঘন সারাংশ**। উপমা: পরীক্ষার আগে পাঁচ বন্ধু পাঁচটা অধ্যায় পড়ে প্রত্যেকে এক পাতার নোট দেয়; দলনেতা পাঁচ পাতা পড়েই পুরো বইয়ের ধারণা পায়।\n\n### কীভাবে কাজ করে: Anthropic-এর research system থেকে শিক্ষা\nAnthropic-এর engineering লেখা **\"How we built our multi-agent research system\"** কিছু সংখ্যা দেয় (তাদের নিজের পরীক্ষার, সাধারণ নিয়ম নয়):\n- Agent সাধারণত chat-এর চেয়ে **প্রায় ৪ গুণ** token খরচ করে; **multi-agent** system প্রায় **১৫ গুণ**।\n- তাদের অভ্যন্তরীণ research eval-এ multi-agent (Opus lead + Sonnet subagent) single-agent Opus-এর চেয়ে **৯০.২%** ভালো করেছিল।\n- কোন কাজে মানায়: **breadth-first** (চওড়া, অনেক স্বাধীন দিক), বেশি **parallel** করা যায় এমন, **এক context window-এ আঁটে না** এমন তথ্য, অনেক জটিল tool।\n- কোন কাজে **মানায় না**: যেখানে সব agent-এর **একই context ভাগ করা** লাগে, বা agent-দের মধ্যে **অনেক নির্ভরতা**। লেখাটা বলে বেশিরভাগ coding কাজে research-এর চেয়ে কম parallel অংশ থাকে, আর agent-রা এখনও real-time সমন্বয়ে দুর্বল।\n\n**Orchestrator subagent-কে যা দেবে** (লেখাটার তালিকা): **objective** (ঠিক কী খুঁজতে হবে), **output format**, কোন **tool/উৎস** ব্যবহার করবে তার নির্দেশ, আর **কাজের স্পষ্ট সীমানা** (কী করবে না)। অস্পষ্ট নির্দেশে (\"semiconductor ঘাটতি নিয়ে খোঁজো\") subagent-রা একই কাজ দুবার করেছিল, বা ভুল সময়কাল খুঁজেছিল।\n\n**প্রচেষ্টার মাপ prompt-এ বলে দাও** (লেখাটার উদাহরণ): সাধারণ তথ্য খোঁজা = ১ agent, ৩–১০ tool call; সরাসরি তুলনা = ২–৪ subagent, প্রতিটা ১০–১৫ call; জটিল গবেষণা = ১০+ subagent, দায়িত্ব স্পষ্ট ভাগ। এটা না বলায় শুরুতে সাধারণ প্রশ্নেও **৫০টা subagent** বানানোর ঘটনা ঘটেছিল।\n\n### ChaiCart-এর brief, ভালো বনাম খারাপ\n\n```text\nখারাপ:  \"সিলেটের অভিযোগগুলো দেখো।\"\n\nভালো:   Objective: ২০২৬ নভেম্বরে সিলেট শহরের delivery-সংক্রান্ত অভিযোগের মূল ৩টা কারণ।\n        Tools: search_tickets(city, month) আর get_courier_log(order_id) শুধু; refund tool নয়।\n        সীমানা: চট্টগ্রাম/রাজশাহী নয় (অন্য worker দেখছে); কোনো গ্রাহককে বার্তা পাঠাবে না।\n        Output: JSON {\"causes\":[{\"cause\":..., \"count\":..., \"example_ticket\":...}]}, ২০০ শব্দের মধ্যে।\n        Budget: সর্বোচ্চ ১০টা tool call।\n```\n\n| অংশ | কেন |\n|---|---|\n| Objective-এ মাস আর শহর | অস্পষ্টতা থাকলে worker ভুল সময়কাল খোঁজে বা অন্যের কাজ দুবার করে |\n| Tools সীমিত | Least privilege (ch12, ch15): worker-এর ভুলে refund হবে না, আর tool বাছাই সহজ |\n| সীমানা | অন্য worker-এর এলাকায় ঢোকা (duplicate কাজ) বন্ধ |\n| Output format | Orchestrator সহজে জোড়া লাগাতে পারে; লম্বা কাঁচা লেখা orchestrator-এর context ভরায় না |\n| Budget | অসীম খোঁজা বন্ধ; প্রচেষ্টা কাজের মাপে |\n\n### কেন দরকার\n- **Context-এর চাপ কমে:** worker ৫০টা ticket পড়ে, orchestrator পায় ২০০ শব্দ। Orchestrator-এর মূল নির্দেশ আর পরিকল্পনা চোখের সামনে থাকে (ch07-এর context rot প্রতিরোধ)।\n- **গতি:** স্বাধীন worker-রা একসাথে চলে।\n- **আলাদা দৃষ্টিভঙ্গি:** প্রতিটা worker-এর নিজের পথ, এক জনের ভুল অন্যজনে ছড়ায় না।\n\n### কখন subagent ব্যবহার **করবে না** (coordination overhead)\n**Coordination overhead** (সমন্বয়ের খরচ) মানে: brief লেখা, ফল জোড়া লাগানো, worker-দের মধ্যে তথ্য আদান-প্রদান, প্রতিটা worker-কে আবার একই পটভূমি পড়ানো। এগুলো token আর সময় খায়।\n- কাজ ছোট বা ধাপগুলো **ক্রমিক ও পরস্পর-নির্ভর** (দ্বিতীয় ধাপ প্রথমটার ফল চায়) → এক agent বা chaining।\n- সবার **একই বড় context** লাগে (যেমন এক ফাইলের ঘন বদল) → ভাগ করলে প্রতিটা worker-কে একই context আবার পাঠাতে হয়, আর সিদ্ধান্তে অমিল হয়।\n- কাজের মূল্য কম কিন্তু token খরচ ~১৫ গুণ → লাভ নেই।\n\n### Corner case ও advanced\n- **Subagent কিছু \"মনে রাখে\" না:** তার context খালি থেকে শুরু; orchestrator যা brief-এ দেয় না, সে জানে না। তাই brief-এ গ্রাহকের ভাষা, নীতি, সীমা লিখতে হয়।\n- **ফল ফেরত আসে orchestrator-এর context-এ:** worker যদি ১০,০০০ token-এর কাঁচা ডেটা ফেরত দেয়, isolation-এর লাভ নষ্ট। ফেরত-format ছোট রাখো।\n- **Subagent দিয়ে \"নিরাপত্তা\" হয় না:** আলাদা context মানে আলাদা permission নয়; tool সীমা আলাদাভাবে দিতে হয় (Agent SDK-তে subagent definition-এর `tools`, ch12)।\n- **লম্বা কাজে orchestrator-এর পরিকল্পনা memory-তে রাখো:** লেখাটা বলে lead agent তার পরিকল্পনা memory-তে লিখে রাখে, কারণ context খুব বড় হলে কেটে ছোট করা হয় আর পরিকল্পনা হারানো চলবে না।\n- **Claude Code ও Agent SDK-তে subagent** একই নীতি মানে: আলাদা context, শুধু ফল ফেরত (ch07, ch10, ch12)।\n\n### পরীক্ষায় কীভাবে আসে\n\"Multi-agent-এ বদলালে কী লাভ/লোকসান\" বা \"orchestrator-এর subagent-রা একই কাজ দুবার করছে, কোন পরিবর্তন সবচেয়ে সরাসরি ঠিক করে\" → স্পষ্ট objective + সীমানা + output format। \"Token bill ১৫ গুণ, কাজ সহজ ক্রমিক\" → single agent/workflow-এ ফেরো।"
       },
       {
         "type": "simulator",
         "id": "flow-stepper",
         "props": {
-          "title": "Evaluator-optimizer-এর একটা run: refund-অস্বীকারের চিঠি",
-          "hint": "ধাপ ধরে এগোও। দেখো evaluator কীভাবে ফিডব্যাক দেয় আর loop কখন থামে।",
+          "title": "ChaiCart-এর মাসিক অভিযোগ-রিপোর্ট: একটা orchestrator-workers run, শুরু থেকে শেষ",
+          "hint": "কী করবে: Next চেপে প্রতিটা ধাপ দেখো। কী দেখবে: orchestrator কীভাবে input দেখে নিজেই কাজ ভাগ করে, প্রতিটা worker কীভাবে নিজের আলাদা context-এ অনেক পড়ে কিন্তু ছোট সারাংশ ফেরত দেয়, আর কোড কোথায় সীমা টানে। Actor-রা: Rafi-র app (তোমার কোড: loop, সীমা, log), Orchestrator (lead Claude: পরিকল্পনা ও জোড়া লাগানো), Worker: সিলেট ও Worker: courier (আলাদা context-এর subagent), Ticket DB (আসল ডেটা)।",
           "actors": [
             {
               "id": "app",
-              "label": "Chai-Bot কোড (loop)"
+              "label": "Rafi-র app (কোড)"
             },
             {
-              "id": "gen",
-              "label": "Generator (Claude)"
+              "id": "orch",
+              "label": "Orchestrator (lead)"
             },
             {
-              "id": "eval",
-              "label": "Evaluator (Claude)"
+              "id": "w1",
+              "label": "Worker: সিলেট"
+            },
+            {
+              "id": "w2",
+              "label": "Worker: courier"
+            },
+            {
+              "id": "db",
+              "label": "Ticket DB"
             }
           ],
           "steps": [
             {
               "from": "app",
-              "to": "gen",
-              "label": "কাজ: refund অস্বীকারের চিঠি",
-              "note": "তোমার code প্রথমে generator-কে কাজ ও policy দেয়। round = ১।"
+              "to": "orch",
+              "label": "\"নভেম্বরে সিলেটের অভিযোগ কেন বাড়ল?\"",
+              "note": "App শুধু প্রশ্ন আর নিয়ম দেয়: সর্বোচ্চ ৪ worker, প্রতিটা ১০ tool call, মোট token budget। সীমাগুলো কোডে, model-এর ইচ্ছায় নয়।"
             },
             {
-              "from": "gen",
+              "from": "orch",
+              "to": "orch",
+              "label": "পরিকল্পনা: ২টা worker যথেষ্ট",
+              "note": "Orchestrator input দেখে নিজেই ভাগ ঠিক করে। প্রশ্ন এক শহরের, তাই ২টা (অভিযোগ + courier delay); 'চট্টগ্রামও' বললে ৩টা হতো। এটাই parallelization থেকে পার্থক্য।"
+            },
+            {
+              "from": "orch",
+              "to": "w1",
+              "label": "Brief: objective, tools, সীমা, JSON format",
+              "note": "স্পষ্ট brief: শুধু সিলেট-নভেম্বর, শুধু search_tickets, গ্রাহককে বার্তা নয়, ২০০ শব্দের JSON। অস্পষ্ট brief হলে worker-রা একই কাজ দুবার করে।"
+            },
+            {
+              "from": "orch",
+              "to": "w2",
+              "label": "Brief: courier log, শুধু delay",
+              "note": "দুই worker একসাথে চলে। প্রত্যেকের context খালি থেকে শুরু; orchestrator-এর পুরো ইতিহাস তারা পায় না, শুধু brief।"
+            },
+            {
+              "from": "w1",
+              "to": "db",
+              "label": "search_tickets ×৬ (৪৮টা ticket)",
+              "note": "Worker-এর context-এ ৪৮টা ticket-এর লম্বা লেখা জমে, কিন্তু এই বোঝা orchestrator-এর context-এ যায় না: এটাই isolation-এর লাভ।"
+            },
+            {
+              "from": "w2",
+              "to": "db",
+              "label": "get_courier_log ×৮",
+              "note": "Courier worker আলাদা পথে খোঁজে। একজনের ভুল ধারণা অন্যজনে ছড়ায় না (path dependency কমে)।"
+            },
+            {
+              "from": "w1",
+              "to": "orch",
+              "label": "JSON: ৩ কারণ, ১৮০ শব্দ",
+              "note": "ফেরত আসে শুধু ঘন সারাংশ। Worker কাঁচা ticket ফেরত দিলে orchestrator-এর context ভরে যেত, isolation-এর লাভ নষ্ট।"
+            },
+            {
+              "from": "w2",
+              "to": "orch",
+              "label": "JSON: গড় delay ২.৩ দিন, ১ courier",
+              "note": "দ্বিতীয় সারাংশ। Orchestrator এখন দুটো ছোট JSON দেখে, ৫৬টা কাঁচা record নয়।"
+            },
+            {
+              "from": "orch",
+              "to": "orch",
+              "label": "Synthesis: কারণ জোড়া লাগানো",
+              "note": "Orchestrator ফল মিলিয়ে দেখে: অভিযোগের বৃদ্ধি একটা courier-এর delay-এর সাথে মেলে। ফাঁক থাকলে আরেকটা worker পাঠাতে পারে, budget-এর মধ্যে।"
+            },
+            {
+              "from": "orch",
               "to": "app",
-              "label": "খসড়া ১",
-              "note": "Generator একটা প্রথম খসড়া দেয়। এতে policy ধারা উদ্ধৃত নেই।"
-            },
-            {
-              "from": "app",
-              "to": "eval",
-              "label": "খসড়া + rubric",
-              "note": "Code খসড়াটা evaluator-কে দেয়, সাথে স্পষ্ট মানদণ্ড: ধারা উদ্ধৃত? tone ভদ্র? মিথ্যা প্রতিশ্রুতি নেই?"
-            },
-            {
-              "from": "eval",
-              "to": "app",
-              "label": "{pass:false, feedback:\"ধারা ৪.২ উদ্ধৃত করুন\"}",
-              "note": "Evaluator ফেল দেয় আর নির্দিষ্ট ফিডব্যাক দেয়। অস্পষ্ট \"আরও ভালো করো\" নয়, কাজে লাগার মতো নির্দেশ।"
-            },
-            {
-              "from": "app",
-              "to": "gen",
-              "label": "খসড়া ১ + ফিডব্যাক",
-              "note": "Code খসড়া ও ফিডব্যাক একসাথে generator-কে দেয়। round = ২।"
-            },
-            {
-              "from": "gen",
-              "to": "app",
-              "label": "খসড়া ২",
-              "note": "এবার ধারা ৪.২ উদ্ধৃত আছে।"
-            },
-            {
-              "from": "app",
-              "to": "eval",
-              "label": "খসড়া ২ + rubric",
-              "note": "আবার একই rubric-এ যাচাই। মানদণ্ড স্থির থাকে বলেই তুলনা অর্থপূর্ণ।"
-            },
-            {
-              "from": "eval",
-              "to": "app",
-              "label": "{pass:true}",
-              "note": "সব মানদণ্ড মিলেছে। Loop থামে।"
-            },
-            {
-              "from": "app",
-              "to": "app",
-              "label": "খসড়া ২ পাঠাও",
-              "note": "যদি max_rounds-এ পৌঁছেও পাস না হতো, code-ই ঠিক করত কী করবে: সেরা খসড়া পাঠানো বা মানুষের কাছে escalate। Loop-এর থামার শর্ত সবসময় তোমার হাতে।"
+              "label": "রিপোর্ট + stop_reason: end_turn",
+              "note": "App রিপোর্ট নেয়, trace-এ প্রতিটা worker-এর token আর tool call log করে। মোট token single agent-এর চেয়ে অনেক বেশি; এই কাজে সেটা গ্রহণযোগ্য, প্রতিটা চ্যাট উত্তরে নয়।"
             }
           ],
-          "takeaway": "Evaluator-optimizer-এর শক্তি স্পষ্ট rubric আর ফিডব্যাকে; ঝুঁকি হলো অসীম বা নিষ্ফল loop, তাই max round রাখো।"
+          "takeaway": "Orchestrator-workers-এ ভাগ input দেখে LLM ঠিক করে, প্রতিটা worker আলাদা context-এ কাজ করে ছোট সারাংশ ফেরত দেয়, আর সীমা (worker সংখ্যা, tool call, budget) থাকে কোডে; লাভ context-এর পরিচ্ছন্নতা ও গতি, দাম অনেক বেশি token।"
+        }
+      },
+      {
+        "type": "diagram",
+        "diagram": {
+          "kind": "sequence",
+          "caption": "Orchestrator-workers-এর মূল কথা: worker-রা আলাদা context-এ অনেক পড়ে, কিন্তু orchestrator-এর কাছে ফেরে শুধু ছোট সারাংশ (ড্যাশ লাইন = ফেরত)।",
+          "participants": [
+            {
+              "id": "app",
+              "kind": "client",
+              "label": "App (কোড)"
+            },
+            {
+              "id": "o",
+              "kind": "server",
+              "label": "Orchestrator"
+            },
+            {
+              "id": "w",
+              "kind": "server",
+              "label": "Workers"
+            },
+            {
+              "id": "db",
+              "kind": "database",
+              "label": "Ticket DB"
+            }
+          ],
+          "messages": [
+            {
+              "from": "app",
+              "to": "o",
+              "label": "প্রশ্ন + সীমা"
+            },
+            {
+              "from": "o",
+              "to": "w",
+              "label": "brief (২ worker)"
+            },
+            {
+              "from": "w",
+              "to": "db",
+              "label": "অনেক query"
+            },
+            {
+              "from": "db",
+              "to": "w",
+              "label": "৫৬টা record",
+              "dashed": true
+            },
+            {
+              "from": "w",
+              "to": "o",
+              "label": "২টা ছোট JSON",
+              "dashed": true
+            },
+            {
+              "from": "o",
+              "to": "app",
+              "label": "রিপোর্ট",
+              "dashed": true
+            }
+          ]
         }
       },
       {
         "type": "callout",
-        "tone": "tip",
-        "title": "পাঁচ pattern এক নজরে: কে ধাপ ঠিক করে?",
-        "markdown": "**Chaining:** তুমি, ক্রমিক। **Routing:** তুমি category বানাও, model বাছে কোনটা। **Parallelization:** তুমি subtask ঠিক করো, একসাথে চালাও। **Orchestrator-workers:** **model** subtask ঠিক করে (তবু workflow-এর মধ্যে, কারণ কাঠামো তোমার)। **Evaluator-optimizer:** তুমি loop বানাও, model generate ও যাচাই করে। এগুলো সবই **building block**: Anthropic বলে এগুলোকে জোড়া লাগিয়ে নিজের মতো সাজাও, আর জটিলতা তখনই বাড়াও যখন মাপা ফলাফল ভালো হয়।"
-      },
-      {
-        "type": "markdown",
-        "markdown": "## Autonomous agent: loop-এর ভেতরে model\n\nWorkflow-এর পাঁচ pattern পেরিয়ে এবার আসল agent। Anthropic-এর বর্ণনা: agent শুরু হয় মানুষের নির্দেশ বা আলোচনা থেকে; কাজ স্পষ্ট হলে সে **নিজে পরিকল্পনা করে স্বাধীনভাবে চলে**, দরকারে মানুষের কাছে তথ্য বা সিদ্ধান্তের জন্য ফিরে আসে। প্রতিটা ধাপে তাকে **environment থেকে \"ground truth\"** নিতে হয় (tool result, code চালানোর ফল) যাতে সে বুঝতে পারে কতদূর এগোল। সে checkpoint বা বাধায় থামতে পারে। বাস্তবে এর বাস্তবায়ন প্রায়ই সরল: **LLM environment-এর ফিডব্যাক দেখে tool ব্যবহার করছে, একটা loop-এর মধ্যে।**\n\n**কখন agent:** খোলা-প্রান্তের সমস্যা, যেখানে ধাপ সংখ্যা আগে থেকে বলা বা hard-code করা যায় না, আর পরিবেশ বিশ্বস্ত। **বিনিময়:** খরচ বেশি, ভুল জমে জমে বড় হতে পারে (compounding errors)। তাই Anthropic **sandbox-এ বিস্তৃত test আর যথাযথ guardrail** সুপারিশ করে, আর **থামার শর্ত** (যেমন সর্বোচ্চ iteration সংখ্যা) রাখতে বলে।\n\nAnthropic তিনটা মূলনীতি দেয়: **সরলতা** (design সরল রাখো), **স্বচ্ছতা** (agent-এর পরিকল্পনার ধাপ স্পষ্ট দেখাও), আর **agent-computer interface (ACI)** যত্ন করে বানানো (tool-এর ভালো documentation ও পরীক্ষা)।\n\n## Tool-use loop: agent-এর হৃৎপিণ্ড\n\nClaude docs-এর \"How tool use works\" পাতা অনুযায়ী, client tool (তোমার নিজের লেখা tool, আর `bash`, `text_editor`-এর মতো Anthropic-schema tool) চালাতে **তোমার application-কে loop চালাতে হয়**, কারণ model নিজে কিছু চালাতে পারে না; সে শুধু একটা structured request বের করে। ধাপগুলো:\n\n1. `tools` array আর user message দিয়ে request পাঠাও।\n2. Claude `stop_reason: \"tool_use\"` আর এক বা একাধিক `tool_use` block দিয়ে উত্তর দেয়।\n3. প্রতিটা tool চালাও, ফল `tool_result` block-এ সাজাও।\n4. নতুন request পাঠাও: আগের messages + assistant-এর পুরো উত্তর + একটা user message যাতে `tool_result` block আছে।\n5. `stop_reason` আবার `\"tool_use\"` হলে ২ থেকে পুনরাবৃত্তি।\n\nLoop বের হয় অন্য যেকোনো stop reason-এ: `end_turn`, `max_tokens`, `stop_sequence` বা `refusal`। এর মানে Claude হয় চূড়ান্ত উত্তর দিয়েছে, নয়তো অন্য কারণে থেমেছে, যা তোমার code-কে সামলাতে হবে। ক্লাসিক ভুল: শুধু `end_turn` ধরে নেওয়া আর `max_tokens`-এ কাটা উত্তরকে চূড়ান্ত ভেবে নেওয়া।\n\n```python\ndef run_agent(user_text: str, max_iters: int = 8) -> str:\n    messages = [{\"role\": \"user\", \"content\": user_text}]\n    for _ in range(max_iters):                                   # থামার শর্ত #১: iteration সীমা\n        r = client.messages.create(model=MODEL, max_tokens=1024, tools=TOOLS, messages=messages)\n        if r.stop_reason != \"tool_use\":                          # end_turn / max_tokens / refusal...\n            return \"\".join(b.text for b in r.content if b.type == \"text\")\n        messages.append({\"role\": \"assistant\", \"content\": r.content})   # পুরো উত্তর ইতিহাসে রাখো\n        results = []\n        for b in r.content:\n            if b.type == \"tool_use\":\n                out = dispatch(b.name, b.input)                  # তোমার harness tool চালায়\n                results.append({\"type\": \"tool_result\", \"tool_use_id\": b.id, \"content\": out})\n        messages.append({\"role\": \"user\", \"content\": results})\n    return \"দুঃখিত, কাজটা শেষ করা গেল না; মানুষের সাহায্য নেওয়া হচ্ছে।\"   # সীমা ছুঁলে নিরাপদ পথ\n```\n\nএই ১৫ লাইনই \"custom agent loop\"। **`tool_use_id` অবশ্যই মিলতে হবে**; assistant-এর পুরো `content` ইতিহাসে ফেরত দিতে হয়, শুধু text অংশ নয়।\n\n### Server tool আর `pause_turn`\n\n`web_search`, `web_fetch`, `code_execution`, `tool_search`-এর মতো **server tool** Anthropic-এর infrastructure-এ চলে; তুমি এগুলোর `tool_result` বানাও না। এদের ভেতরের loop-এ iteration সীমা আছে; সীমা ছুঁলে `stop_reason: \"pause_turn\"` আসে, তখন কাজ শেষ হয়নি: **পুরো conversation (থামা উত্তরসহ) আবার পাঠাও**, model যেখানে থেমেছিল সেখান থেকে চালিয়ে যাবে। আরেকটা ব্যতিক্রম: একই parallel group-এ server tool আর client tool দুটোই ডাকা হলে `tool_use` stop reason ফেরত আসে; তোমার client tool result পাঠালে তবেই বাকিটা চলে।\n\n### Tool runner বনাম নিজের loop\n\nDocs বলে SDK-এর **tool runner** (docs-এ beta চিহ্নিত) agentic loop, error wrapping আর conversation state নিজে সামলায়। কিন্তু **human-in-the-loop অনুমোদন, নিজের logging বা শর্তসাপেক্ষ চালানো** দরকার হলে **manual loop** ব্যবহার করতে বলা হয়েছে। তাই Chai-Bot-এ refund tool চালানোর আগে মানুষের \"হ্যাঁ\" নিতে হলে manual loop-ই সঠিক বাছাই।"
-      },
-      {
-        "type": "callout",
         "tone": "warning",
-        "title": "Exam trap: \"tool_use\" মানে model tool চালিয়েছে?",
-        "markdown": "না। `stop_reason: \\\"tool_use\\\"` মানে model একটা **অনুরোধ** পাঠিয়েছে: কোন tool, কোন argument। **চালায় তোমার code** (client tool) অথবা Anthropic-এর server (server tool)। Model কখনও নিজে কিছু চালায় না। আরেকটা ফাঁদ: \\\"agent-এর loop কীভাবে থামবে?\\\" প্রশ্নে \\\"model যতক্ষণ ইচ্ছা চলুক\\\" ভুল; নিরাপদ উত্তর হলো স্বাভাবিক সমাপ্তি (`end_turn`) **এবং** তোমার নিজের সীমা (max iterations, বাজেট, timeout)।"
-      },
-      {
-        "type": "simulator",
-        "id": "layer-toggle",
-        "props": {
-          "title": "Agent-কে নিরাপদ রাখার স্তর: কোন স্তর কী আটকায়",
-          "hint": "এক এক করে স্তর চালু করে দেখো কোন ঝুঁকি ঠেকে। একটা স্তরে সব ঠেকে না; তাই স্তর মিলিয়ে ব্যবহার করো।",
-          "layers": [
-            {
-              "id": "maxiter",
-              "label": "সর্বোচ্চ iteration + token/সময় বাজেট",
-              "desc": "loop-এ কড়া সীমা: N বারের বেশি ঘুরবে না",
-              "blocks": ["runaway-loop", "cost-spike"]
-            },
-            {
-              "id": "toolqa",
-              "label": "ভালো tool description + poka-yoke (যেমন absolute path বাধ্যতামূলক)",
-              "desc": "tool-কে ভুল ব্যবহার করা কঠিন বানানো",
-              "blocks": ["wrong-tool-args", "wrong-tool"]
-            },
-            {
-              "id": "approval",
-              "label": "ঝুঁকিপূর্ণ action-এর আগে মানুষের অনুমোদন",
-              "desc": "refund, মুছে ফেলা, টাকা: manual loop-এ থামো, অনুমতি নাও",
-              "blocks": ["bad-refund", "irreversible-delete"]
-            },
-            {
-              "id": "sandbox",
-              "label": "Sandbox + least privilege (শুধু দরকারি tool ও অধিকার)",
-              "desc": "agent কিছু ভাঙলেও ক্ষতি সীমিত",
-              "blocks": ["irreversible-delete", "wrong-tool"]
-            },
-            {
-              "id": "checkpoint",
-              "label": "Checkpoint ও ground-truth যাচাই (test/DB মিলানো)",
-              "desc": "প্রতি ধাপে বাস্তব ফল দেখে ভুল জমা ঠেকানো",
-              "blocks": ["compounding-error", "bad-refund"]
-            }
-          ],
-          "attacks": [
-            {
-              "id": "runaway-loop",
-              "label": "একই tool বারবার ডাকে, loop থামে না",
-              "desc": "Rafi-র agent ১৪ বার ঘুরল"
-            },
-            {
-              "id": "cost-spike",
-              "label": "একটা ticket-এ হঠাৎ কয়েক গুণ token খরচ",
-              "desc": "billing-এ আকস্মিক লাফ"
-            },
-            {
-              "id": "wrong-tool-args",
-              "label": "ভুল argument (relative path, ভুল id ফরম্যাট)",
-              "desc": "tool ঠিকই ডাকা হলো, কিন্তু ইনপুট অশুদ্ধ"
-            },
-            {
-              "id": "wrong-tool",
-              "label": "কাছাকাছি নামের ভুল tool বাছা",
-              "desc": "refund_order-এর বদলে cancel_order"
-            },
-            {
-              "id": "bad-refund",
-              "label": "ভুলভাবে বড় refund অনুমোদন",
-              "desc": "policy না মেনে টাকা ফেরত"
-            },
-            {
-              "id": "irreversible-delete",
-              "label": "অপরিবর্তনীয় action (ডেটা মোছা)",
-              "desc": "ফেরানো যায় না"
-            }
-          ],
-          "takeaway": "Agent মানে স্বাধীনতা, আর স্বাধীনতার সাথে গার্ড লাগে: সীমা, ভালো tool design, মানুষের অনুমোদন, least privilege, ground-truth যাচাই। কোনো একটা যথেষ্ট নয়।"
-        }
+        "title": "Exam trap: 'আরও subagent মানে আরও ভালো' আর 'subagent সব জানে'",
+        "markdown": "- Multi-agent **token খরচ অনেক গুণ** বাড়ায় (Anthropic-এর research system-এ chat-এর ~১৫ গুণ)। সহজ, ক্রমিক বা পরস্পর-নির্ভর কাজে এটা লোকসান; \"subagent যোগ করো\" তখন over-engineering distractor।\n- Subagent **orchestrator-এর conversation দেখে না**; যা brief-এ নেই, সে জানে না। \"Subagent গ্রাহকের ভাষা ভুলে গেছে\" → brief-এ যোগ করো, memory নয়।\n- Subagent-রা একই কাজ দুবার করছে → সমাধান **স্পষ্ট objective + সীমানা**, বেশি subagent নয়, বড় model নয়।"
       },
       {
         "type": "markdown",
-        "markdown": "## Tool design: agent-এর সাফল্য প্রায়ই tool-এ\n\nAnthropic-এর appendix-এর একটা বিখ্যাত শিক্ষা: **tool definition-কেও মূল prompt-এর মতো প্রম্পট ইঞ্জিনিয়ারিং-এর যত্ন দাও।** তাদের SWE-bench agent-এ তারা overall prompt-এর চেয়ে tool optimize করতেই বেশি সময় দিয়েছে। একটা উদাহরণ: model root directory ছেড়ে গেলে relative filepath-এ ভুল করত; tool-কে **absolute path** বাধ্যতামূলক করার পর সে নির্ভুল চলল। এটাকে বলে **poka-yoke**: tool এমনভাবে বানানো যাতে ভুল করা কঠিন।\n\nকিছু নির্দেশনা:\n- tool description লেখো এমনভাবে যেন একজন junior developer-এর জন্য docstring: ব্যবহারের উদাহরণ, edge case, input-এর শর্ত, আর **সদৃশ tool-গুলোর মধ্যে সীমারেখা** (কখন `refund_order`, কখন `cancel_order`)।\n- model-কে **চিন্তা করার জায়গা** দাও (output format এমন নয় যে শুরুতেই সঠিক সংখ্যা গুনে লিখতে হবে)।\n- অনেক রকম input দিয়ে নিজে পরীক্ষা করো, ভুল দেখে tool বদলাও।\n\nChai-Bot-এ Rafi-র ১৪ বারের loop-এর মূল কারণ ছিল দুটো tool-এর অস্পষ্ট description: `lookup_order` আর `search_orders`। Model প্রতিবার ভুল tool-এ ঘুরছিল। Description ঠিক করা আর max iteration বসানো: দুটোই দরকার ছিল।\n\n## Manager/supervisor ও subagent\n\nযখন একটা agent-এর context window বা মনোযোগে কাজটা ধরছে না, তখন **multi-agent** কাঠামো আসে। সবচেয়ে প্রচলিত গড়ন **manager/supervisor (lead) + subagent (worker)**:\n\n- **Supervisor (lead agent)** মূল কাজ বোঝে, পরিকল্পনা বানায়, subagent-দের কাজ ভাগ করে দেয়, ফলাফল জোড়ে।\n- **Subagent** একটা সংকীর্ণ কাজ করে নিজের আলাদা context window-এ, নিজস্ব prompt ও tool নিয়ে।\n\nAnthropic-এর engineering লেখা **\"How we built our multi-agent research system\"** (Research feature) এর সবচেয়ে ভালো উদাহরণ। লেখাটা অনুযায়ী: lead agent পরিকল্পনা করে ও parallel-এ subagent চালায়, subagent-রা search করে; পরে lead ফল জোড়ে, আর আলাদা একটা CitationAgent দাবি-গুলোর উৎস বসায়। তাদের internal research eval-এ Opus 4 lead + Sonnet 4 subagent ব্যবস্থা single-agent Opus 4-কে **৯০.২%** ছাড়িয়ে গেছে।\n\n### Subagent কেন কাজে লাগে\n\n| সুবিধা | মানে |\n|---|---|\n| **Context isolation** | প্রতিটা subagent-এর নিজস্ব window; একটা দিক খুঁজতে গিয়ে lead-এর window ভরে না |\n| **Compression** | subagent শুধু সবচেয়ে দরকারি অংশ lead-কে ফেরত দেয় (পুরো কাঁচা output নয়) |\n| **Separation of concerns** | আলাদা tool, prompt, search পথ: এক পথের ভুল অন্যটায় ছড়ায় না |\n| **Parallelism** | স্বাধীন দিক একসাথে খোঁজা; লেখাটা জটিল query-তে সময় কমার কথা বলে (৯০% পর্যন্ত) |\n\n### কিন্তু দাম আছে: cost ও latency\n\nলেখাটার সংখ্যা (Anthropic-এর নিজস্ব পরিমাপ): **agent সাধারণ chat-এর প্রায় ৪ গুণ token** খায়, আর **multi-agent system প্রায় ১৫ গুণ**। তারা আরও দেখেছে, BrowseComp eval-এ ফলের পার্থক্যের প্রায় ৮০% ব্যাখ্যা করে শুধু token ব্যবহার। অর্থাৎ বাড়তি কাজ আসলে বাড়তি token দিয়েই কেনা। তাই সিদ্ধান্ত: **কাজের মূল্য এই খরচ ন্যায্য করলে তবেই multi-agent।**\n\nলেখাটা এটাও বলে multi-agent কোথায় **ভালো নয়**: যেসব কাজে সবাইকে একই context ভাগ করতে হয় বা agent-দের মধ্যে অনেক নির্ভরতা আছে। বেশিরভাগ coding কাজ এ ধরনের (পরস্পর-জড়ানো বদল), আর তাদের মতে বর্তমানের LLM agent-রা real-time সমন্বয়ে দুর্বল। যা ভালো: **breadth-first**, বহু স্বাধীন দিকে সমান্তরালে খোঁজা যায়, বা তথ্য একটা window-র চেয়ে বড়।\n\nতাদের কিছু ব্যবহারিক শিক্ষা (সংক্ষেপে): শুরুর agent-রা অতিরিক্ত subagent বানাত, কাজ দ্বিগুণ করত; সমাধান ছিল subagent-কে **বিস্তারিত নির্দেশ** (লক্ষ্য, output ফরম্যাট, কোন tool, সীমা), আর কাজের জটিলতা অনুযায়ী **effort scale**: সরল query-তে ১টা agent, তুলনায় ২–৪টা, জটিল গবেষণায় ১০টার বেশি। এছাড়া agent stateful বলে ভুল জমে, তাই **checkpoint, resume ও retry** দরকার।"
-      },
-      {
-        "type": "callout",
-        "tone": "warning",
-        "title": "Exam trap: \"আরও agent মানেই আরও ভালো\"",
-        "markdown": "পরীক্ষা এমন পরিস্থিতি দেবে: একটা আন্তঃনির্ভর কাজ (একটা codebase-এ পরস্পর-জড়ানো বদল) বা সহজ কাজ, আর অপশনে \\\"কাজটা ১০টা subagent-এ ভাগ করো\\\"। সঠিক চিন্তা: multi-agent প্রায় ১৫ গুণ token খরচ আর সমন্বয়ের ঝামেলা আনে; লাভ হয় **সমান্তরাল, স্বাধীন, বিস্তৃত (breadth-first)** কাজে। আরেকটা ফাঁদ: \\\"subagent ব্যবহার করলে মোট token কমে\\\"। না; **supervisor-এর context** হালকা থাকে (isolation), কিন্তু **মোট token** বাড়ে।"
-      },
-      {
-        "type": "markdown",
-        "markdown": "### Chai-Bot-এ কীভাবে সাজালে\n\nNusrat Apu-র নির্দেশে Rafi ঠিক করল: সাধারণ ticket **route** হবে (সস্তা path), আর শুধু \"জটিল অভিযোগ\" category একটা agent পাবে। Agent-এর জন্য সর্বোচ্চ ৮ iteration আর refund-এর আগে মানুষের অনুমোদন। মাসিক রিপোর্ট বানানোর কাজে (যেখানে বহু স্বাধীন order দেখতে হয়) একটা **supervisor + subagent** ব্যবস্থা, কিন্তু সেটা শুধু ব্যবস্থাপকদের জন্য, গ্রাহকের প্রতিটা message-এ নয়, কারণ সেখানে মূল্য খরচ ন্যায্য করে।\n\n## Memory ও context-window management: agent-এর দুটো pattern\n\nAgent যত ঘোরে, history তত বড় হয়: প্রতিটা `tool_use` আর `tool_result` window-তে জমে (Chapter ১-এর budget মনে আছে?)। দীর্ঘ চলা agent-এর জন্য দুটো সম্পর্কিত pattern:\n\n**১) Memory: window-র বাইরে মনে রাখা।** Docs-এ **memory tool** আছে: Anthropic-schema client tool (তার schema Anthropic বানায়, কিন্তু **execution তোমার application-এর**), যা দিয়ে Claude তোমার নিয়ন্ত্রিত **ফাইলে** তথ্য রাখে ও আনে, এক conversation থেকে আরেক conversation-এ। অর্থাৎ storage তোমার, window-র মধ্যে সব রাখতে হয় না। সাধারণ pattern: agent জরুরি সিদ্ধান্ত/অগ্রগতি notes-এ লেখে, পরে দরকারে পড়ে।\n\n**২) Context management: window-কে হালকা রাখা।** Docs অনুযায়ী দুটো পথ:\n- **Context editing (beta):** server-side এ history থেকে বেছে বেছে পুরোনো অংশ মুছে দেয় (তোমার client-এ পুরো history থেকে যায়)। একটা কৌশল: **tool result clearing**: সবচেয়ে পুরোনো tool result প্রথমে সরে, জায়গায় placeholder বসে। Docs-এর default: ১,০০,০০০ input token পার হলে trigger, সবচেয়ে সাম্প্রতিক ৩টা tool use রাখা হয়। Memory tool চালু থাকলে clearing-এর আগে Claude একটা সতর্কবার্তা পায়, যাতে জরুরি তথ্য আগেই memory ফাইলে লিখে রাখতে পারে। একটা সূক্ষ্মতা: clearing **prompt cache-এর prefix অকেজো করে**, তাই এটা খরচের হিসাবে ভেবে ব্যবহার করতে হয়।\n- **Compaction:** দীর্ঘ কথোপকথনের জন্য docs **server-side compaction**-কে বেশিরভাগ ক্ষেত্রে প্রধান কৌশল হিসেবে সুপারিশ করে (পুরোনো অংশের সারাংশ রেখে window খালি করা)।\n\n**৩) Subagent isolation:** আগের অংশে দেখলে; কাঁচা ও ভারী কাজ আলাদা window-তে, lead শুধু সারাংশ পায়। এটাও একটা context-management কৌশল।\n\n| সমস্যা | pattern |\n|---|---|\n| পুরোনো tool output window ভরছে | tool result clearing / ছোট করে ফেরত দেওয়া |\n| conversation অনেক লম্বা | compaction |\n| পরের session-এও তথ্য লাগবে | memory (ফাইল/store) |\n| একটা উপ-কাজের কাঁচা ডেটা বিশাল | subagent-এ আলাদা window, শুধু সারাংশ ফেরত |"
-      },
-      {
-        "type": "callout",
-        "tone": "info",
-        "title": "একটু সততা: beta আর সময়ের ফারাক",
-        "markdown": "Context editing আর tool runner দুটোই docs-এ **beta** চিহ্নিত (আমরা পাতা দেখেছি), তাই header/শব্দ ভবিষ্যতে বদলাতে পারে; কোড লেখার আগে সর্বশেষ docs দেখো। Docs-এ compaction-এর কিছু SDK-ভিত্তিক বিকল্প (client-side `compaction_control`) deprecated বা Python SDK থেকে সরানো বলা আছে, আর server-side compaction সুপারিশকৃত। পরীক্ষায় **ধারণা** আসে: কেন tool result জমে, কেন পুরোনো অংশ সরানো/সারাংশ করা হয়, memory কী। নির্দিষ্ট beta-header মুখস্থ করা এই chapter-এর লক্ষ্য নয়।"
-      },
-      {
-        "type": "markdown",
-        "markdown": "## Agentic framework: Strands, LangGraph, PydanticAI\n\nExam Guide-এ নাম ধরে বলা আছে তিনটা framework: **Strands**, **LangGraph**, **PydanticAI**। প্রতিটার সরকারি docs পড়ে নিচে শুধু যা confirm করেছি তা লিখছি।\n\n| Framework | নিজেদের docs অনুযায়ী মূল কথা | কখন ভাবো |\n|---|---|---|\n| **Strands Agents** | Agent বানানো, পরিচালনা, মূল্যায়ন ও deploy করার SDK; \"library, not a platform\": তোমার নিজের process-এ চলে, hosted control plane বা database লাগে না। Python ও TypeScript। Tools: নিজের function, MCP, vended tool। Multi-agent: swarm, graph, workflow, agents-as-tools, A2A। Model provider: Amazon Bedrock default; Anthropic, OpenAI, Google, Ollama-ও তালিকায়। OpenTelemetry observability | AWS-ঘেঁষা বা multi-agent গড়ন (swarm/graph/agents-as-tools) তৈরি জিনিস হিসেবে চাইলে |\n| **LangGraph** | \"Low-level orchestration framework and runtime for long-running, stateful agents\"। Workflow হলো **graph**: shared **state**, **node**, **edge**। Durable execution (checkpoint করে ব্যর্থতার পর resume), human-in-the-loop (থামিয়ে state দেখা/বদলানো), memory, streaming। Deterministic ও LLM-চালিত node এক graph-এ মেশানো যায়। এটা prompt বা agent architecture চাপিয়ে দেয় না; উঁচু-স্তরের agent loop নয়। LangChain ছাড়াও চলে | বহু ধাপ, **স্পষ্ট state ও control flow**, দীর্ঘ চলা, মাঝপথে মানুষের অনুমোদন বা resume দরকার হলে |\n| **PydanticAI** | Python SDK; \"typed, extensible agent loop\"। Output type **validate** হয়; typed dependency injection (`RunContext`) ও typed tool (function signature+docstring থেকে schema, argument চালানোর আগে validate)। Model-agnostic (Anthropic সহ)। জটিল control flow-এর জন্য আলাদা package **Pydantic Graph**; evals আলাদা package। Temporal/DBOS/Prefect-এ durable execution; OpenTelemetry-native observability | Python-এ **type-safe, validated structured output** আর tool চাইলে |\n\n### Framework বনাম plain SDK loop: কখন কোনটা\n\nAnthropic-এর লেখার পরামর্শ (এই অংশ পরীক্ষায় সরাসরি আসে): framework **সহজ করে** LLM call, tool সংজ্ঞা, chaining; কিন্তু **বাড়তি abstraction layer** আনে যা আসল prompt ও response ঢেকে দেয়, তাই debug কঠিন হয়, আর সহজ কাজে জটিলতা বাড়ানোর লোভ জাগায়। পরামর্শ: **প্রথমে LLM API সরাসরি ব্যবহার করো**, কারণ অনেক pattern কয়েক লাইনে হয়। Framework নিলে **ভেতরে কী হচ্ছে বুঝে নাও**; ভুল ধারণাই ভুলের সাধারণ উৎস। প্রোডাকশনে যেতে abstraction কমাতেও বলা হয়েছে।\n\n| পরিস্থিতি | ঝোঁক |\n|---|---|\n| ১–২টা pattern (routing, evaluator loop), স্পষ্ট নিয়ন্ত্রণ, ছোট দল | **Plain SDK loop** (এই chapter-এর lab) |\n| দীর্ঘ চলা, checkpoint/resume, মানুষের অনুমোদনে বিরতি, জটিল state | **LangGraph**-জাতীয় graph runtime |\n| validated structured output ও typed tool, Python | **PydanticAI** |\n| swarm/graph/agents-as-tools তৈরি চাই, AWS deploy পথ | **Strands** |\n| কোনো framework দিয়ে ভালো ফল পেয়েছ, কিন্তু আসল prompt দেখা যায় না | observability দিয়ে raw request দেখো, নইলে সরাসরি SDK-তে নামো |"
+        "markdown": "## ৫. Agent চলবে কোথায়: self-hosted harness নাকি Claude Managed Agents\n\n### কী\nArchitecture ঠিক হলো; এবার **execution environment** (চালানোর জায়গা)। দুটো বড় বিকল্প:\n\n1. **Self-hosted harness:** agent loop, tool চালানো, sandbox, state সব **তোমার infrastructure-এ**। উপায়: নিজের Messages API loop (ch03), বা **Claude Agent SDK** (Claude Code-এর loop আর built-in tool একটা library হিসেবে; বিস্তারিত ch12)। উপমা: নিজের রান্নাঘর, নিজের বাবুর্চি; সব নিয়ন্ত্রণ তোমার, সব দায়ও।\n2. **Claude Managed Agents:** docs-এর ভাষায় **managed infrastructure-এ চলা, আগে থেকে বানানো, configure করা যায় এমন agent harness**। তুমি loop, sandbox বা tool-চালানোর স্তর বানাও না; API দিয়ে বলো কী চাই। উপমা: ক্যাটারিং সার্ভিস: মেনু তুমি ঠিক করো, রান্নাঘর আর বাবুর্চি তাদের।\n\n### Managed Agents কীভাবে কাজ করে (official overview থেকে)\nচারটা মূল ধারণা:\n\n| ধারণা | মানে | ChaiCart উদাহরণ |\n|---|---|---|\n| **Agent** | Model, system prompt, tool, MCP server, skill: একবার বানাও, ID দিয়ে বারবার ব্যবহার | \"catalog-auditor\" agent |\n| **Environment** | Session কোথায় চলবে: Anthropic-এর **cloud sandbox**, বা তোমার infrastructure-এ **self-hosted sandbox** | cloud container, বা ChaiCart-এর নিজের server-এ worker |\n| **Session** | একটা environment-এ চলমান agent-এর একটা কাজ | \"আজ রাতের catalog পরীক্ষা\" |\n| **Events** | App আর agent-এর মধ্যে আদান-প্রদান হওয়া বার্তা: user turn, tool result, status update | \"শুধু সবুজ চা দেখো\" বলে মাঝপথে steer করা |\n\nধাপ: agent বানাও → environment বানাও → session শুরু → user event পাঠাও; Claude নিজে tool চালায় আর **server-sent events (SSE)** দিয়ে ফল stream করে; service পুরো event ইতিহাস রাখে → চলার মাঝে আরও event পাঠিয়ে **steer** বা **interrupt** করা যায়।\n\nDocs অনুযায়ী এটা ভালো মানায়:\n- **লম্বা সময়ের কাজ** (মিনিট থেকে ঘণ্টা, অনেক tool call) আর **asynchronous** কাজ।\n- **Cloud sandbox** দরকার, আগে থেকে package বসানো, network সহ।\n- **ন্যূনতম infrastructure:** নিজের loop, sandbox, tool-execution স্তর বানাতে চাও না।\n- **Stateful session:** persistent filesystem আর conversation history একাধিক interaction জুড়ে।\n- **Scheduled execution:** cron schedule-এ নিয়মিত run (scheduled deployments)।\n- Harness-এ prompt caching, compaction-এর মতো optimisation আগে থেকেই আছে।\n\nDocs-এর তুলনা এক লাইনে: **Messages API = custom agent loop আর সূক্ষ্ম নিয়ন্ত্রণের জন্য; Managed Agents = লম্বা ও asynchronous কাজের জন্য।**\n\n### Environment-এর তিন রূপ\n| রূপ | Tool আর কোড কোথায় চলে | কী Anthropic-এ পৌঁছায় | তুমি কী চালাও |\n|---|---|---|---|\n| **Cloud environment** (default) | Anthropic-এর sandbox, প্রতি session নতুন Linux container | Conversation history, tool result, sandbox-এর ফাইল ও state, skill, memory store | কিছু না |\n| **Self-hosted sandbox** | তোমার **worker** program, তোমার infrastructure-এ; Claude তখনও Anthropic-এর দিকে পরের tool ঠিক করে | Conversation history, tool result, skill, memory store; **sandbox-এর ফাইল আর process তোমার কাছে থাকে** | Worker host, তাদের hardening, network সীমা, environment key |\n| **Self-hosted Claude Managed Agents** | পুরো Managed Agents service তোমার infrastructure-এ | Agent, session, history তুমি রাখো; তবে ডিফল্টে প্রতিটা model request-এ history আর tool result Anthropic-এ যায় | পুরো service (access-এর জন্য account team) |\n\nDocs-এর পরামর্শ: নিশ্চিত না হলে **cloud environment দিয়ে শুরু করো**; self-hosted sandbox নাও শুধু যখন tool **তোমার নিয়ন্ত্রিত infrastructure-এ** চলতেই হবে: (১) এমন ডেটা যা network ছাড়তে পারে না, (২) public internet থেকে পৌঁছানো যায় না এমন internal service, (৩) নিজের compliance ও audit control-এর অধীনে tool চালানো। Self-hosted sandbox নিলে কিছু cloud সুবিধা হারাও (যেমন `file`/`github_repository` session resource, আগে থেকে বসানো package)।\n\n### Beta আর ডেটা-নীতি (মুখস্থ রাখো)\n- Managed Agents **beta**; সব endpoint-এ beta header **`managed-agents-2026-04-01`** লাগে (SDK নিজে বসায়)। Endpoint: `/v1/agents`, `/v1/sessions`, `/v1/environments`।\n- **Stateful by design**: session-এর history, sandbox state, output server-এ থাকে যতক্ষণ না তুমি মুছো। তাই docs অনুযায়ী **Zero Data Retention (ZDR) আর HIPAA BAA-এর যোগ্য নয়**; ব্যতিক্রম: Legacy ZDR-এর অধীনে **self-hosted Claude Managed Agents**, যেখানে ডেটা তুমি রাখো।\n- **গুরুত্বপূর্ণ সূক্ষ্মতা:** self-hosted **sandbox** নিলেও conversation history আর tool result Managed Agents service-এ যায়; compliance coverage বা retention বদলায় না। শুধু sandbox-এর ফাইল/process তোমার কাছে থাকে।\n\n### সিদ্ধান্ত সারণি\n\n| প্রয়োজন | পছন্দ | কেন |\n|---|---|---|\n| প্রতিটা ধাপে নিজের কোড, custom loop, সূক্ষ্ম নিয়ন্ত্রণ, নিজের hook/guardrail | Self-hosted harness (Messages API loop বা Agent SDK) | Loop তোমার হাতে; docs-ও custom loop-এর জন্য Messages API বলে |\n| HIPAA BAA বা ZDR বাধ্যতামূলক (যেমন রোগীর ডেটা) | Self-hosted harness (বা self-hosted Managed Agents, Legacy ZDR-এর শর্তে) | Hosted Managed Agents এই coverage-এর যোগ্য নয় |\n| মিনিট-ঘণ্টা চলা asynchronous কাজ, sandbox বানানোর লোক নেই | Managed Agents, cloud environment | Loop, sandbox, state, caching, compaction সব তৈরি |\n| Agent-কে কোড চালাতে হবে, কিন্তু production server-এ নয় | Managed Agents cloud sandbox (বা নিজের বিচ্ছিন্ন container) | প্রতি session আলাদা container |\n| ফাইল network ছাড়তে পারবে না, internal service ছুঁতে হবে, তবু hosted loop চাও | Managed Agents + self-hosted sandbox | Tool তোমার worker-এ চলে |\n| রাতে নিয়মিত cron-এ agent run | Managed Agents (scheduled deployments) বা নিজের scheduler + harness | Managed-এ schedule তৈরি আছে |\n| প্রতি চ্যাট বার্তায় কম latency-র ছোট উত্তর | সাধারণ Messages API call/workflow | Session আর sandbox-এর ভার অপ্রয়োজনীয় |\n\n### Corner case ও ফাঁদ\n- **\"Managed মানে ডেটা কোথাও জমা থাকে না\"** ভুল: Managed Agents stateful, transcript থাকে যতক্ষণ না মুছো।\n- **\"Self-hosted sandbox নিলেই HIPAA-যোগ্য\"** ভুল: docs স্পষ্ট বলে self-hosted sandbox compliance coverage বদলায় না।\n- **Web search/fetch** self-hosted sandbox-এও Anthropic-এর দিকে চলে, তোমার worker-এ নয়।\n- **Beta**: আচরণ release-ভেদে বদলাতে পারে; production নির্ভরতার আগে version আর changelog দেখো (ch05-এর pinning ভাবনা)।\n- **Agent SDK মানে \"Anthropic host করে\" নয়**: SDK একটা library, তুমি চালাও; তাই এটা self-hosted harness। আবার Managed Agents মানে model-ও তোমার কাছে নয়; model সবসময় Anthropic-এর (বা cloud platform-এর) দিকে।\n- **Cloud platform:** Managed Agents Amazon Bedrock আর কিছু cloud platform-এও beta-তে আছে, তবে কিছু আচরণ আলাদা; প্রশ্নে platform থাকলে মনে রাখো পার্থক্য থাকতে পারে।\n\n### পরীক্ষায় কীভাবে আসে\n\"কোন execution environment সবচেয়ে উপযুক্ত\": প্রশ্নের চাবি শব্দ খোঁজো: **HIPAA/ZDR** → self-hosted; **ঘণ্টা ধরে চলে, infra দল নেই** → Managed; **ফাইল network ছাড়বে না কিন্তু hosted loop** → self-hosted sandbox; **custom loop, প্রতিটা tool call-এ নিজের যুক্তি** → self-hosted harness।"
       },
       {
         "type": "diagram",
         "diagram": {
           "kind": "compare",
-          "caption": "একই refund-অনুমোদন সহায়ক: plain SDK loop বনাম framework। কোনোটা 'সঠিক' নয়; প্রশ্ন হলো কোন সমস্যায় কোনটা বেশি দেয়।",
-          "beforeTitle": "Plain SDK loop",
-          "before": "তুমি নিজে: messages সাজাও, while-loop, max_iters, tool dispatch, approval।\n\n+ প্রতিটা prompt ও response চোখের সামনে\n+ debug সহজ, নির্ভরতা কম\n− checkpoint/resume, state persist নিজেকে বানাতে হয়\n− বড় workflow-এ boilerplate বাড়ে",
-          "afterTitle": "Framework (Strands / LangGraph / PydanticAI)",
-          "after": "Framework-এর কাঠামো: agent object, graph, typed output।\n\n+ state/checkpoint, multi-agent, validation তৈরি পাওয়া যায়\n+ দীর্ঘ ও জটিল flow-এ গতি\n− abstraction আসল prompt ঢাকে; debug কঠিন\n− framework-এর ধারণা শিখতে হয়, সংস্করণ বদলায়"
+          "caption": "একই catalog-audit agent, দুই জায়গায়। বাঁয়ে সব তোমার দায়িত্বে, ডানে loop আর sandbox Anthropic চালায়; ডেটা-নীতি আর নিয়ন্ত্রণের পার্থক্যই সিদ্ধান্তের চাবি।",
+          "beforeTitle": "Self-hosted harness (Agent SDK / নিজের loop)",
+          "before": "Loop, tool চালানো, sandbox, state, retry, log: সব ChaiCart-এর server-এ। নিজের hook ও guardrail কোডে বসানো যায়। ডেটা কোথায় থাকবে তুমি ঠিক করো (model call তখনও Claude API-তে যায়)। দাম: infra বানানো, নিরাপত্তা, scaling, নজরদারি সব দলের ঘাড়ে।",
+          "afterTitle": "Claude Managed Agents (beta)",
+          "after": "Agent + environment + session API দিয়ে বানাও; প্রতি session নতুন cloud container (বা নিজের worker-এ self-hosted sandbox)। লম্বা asynchronous কাজ, SSE stream, মাঝপথে steer/interrupt, স্থায়ী session state। দাম: beta, stateful তাই ZDR/HIPAA-যোগ্য নয়, loop-এর ভেতরে কম নিয়ন্ত্রণ।"
+        }
+      },
+      {
+        "type": "simulator",
+        "id": "sort-game",
+        "props": {
+          "title": "ChaiCart-এর কোন agent কোথায় চলবে: self-hosted harness নাকি managed runtime?",
+          "hint": "কী করবে: প্রতিটা পরিস্থিতি পড়ে একটা bucket বাছো, সব শেষে Submit করো। কী দেখবে: সঠিক জায়গা, কেন, আর score। Bucket-এর মানে: Self-hosted harness = loop আর tool সব ChaiCart-এর নিজের server-এ (নিজের Messages API loop বা Agent SDK); Managed Agents (cloud) = Anthropic-এর চালানো harness আর প্রতি session-এর cloud container; Managed Agents + self-hosted sandbox = loop Anthropic-এর, কিন্তু tool আর ফাইল ChaiCart-এর নিজের worker-এ। চাবি শব্দ খোঁজো: HIPAA/ZDR, ঘণ্টা-লম্বা কাজ, infra দল, ডেটা network ছাড়বে কি না, custom loop।",
+          "buckets": [
+            {
+              "id": "self",
+              "label": "Self-hosted harness"
+            },
+            {
+              "id": "cloud",
+              "label": "Managed Agents (cloud environment)"
+            },
+            {
+              "id": "shs",
+              "label": "Managed Agents + self-hosted sandbox"
+            }
+          ],
+          "items": [
+            {
+              "text": "ChaiCart নতুন 'চা-স্বাস্থ্য পরামর্শ' সেবা খুলছে হাসপাতালের সাথে; চুক্তিতে HIPAA BAA বাধ্যতামূলক",
+              "bucket": "self",
+              "why": "Docs অনুযায়ী hosted Managed Agents HIPAA BAA-র যোগ্য নয় (সব sub-feature-এ)। নিজের harness-এ ডেটা আর retention তোমার নিয়ন্ত্রণে।"
+            },
+            {
+              "text": "প্রতি রাতে ২–৩ ঘণ্টা ধরে catalog-এর ৫০০০ পাতা পরীক্ষা, Python script চালিয়ে ছবি যাচাই; দলে infra engineer নেই",
+              "bucket": "cloud",
+              "why": "লম্বা asynchronous কাজ, কোড চালানোর sandbox লাগে, নিজের loop/sandbox বানানোর লোক নেই: Managed Agents-এর ঠিক ব্যবহার। Cloud container প্রতি session আলাদা।"
+            },
+            {
+              "text": "Agent-কে ChaiCart-এর internal accounting DB-র ফাইলে কাজ করতে হবে যা অফিস network-এর বাইরে যেতে পারবে না, কিন্তু দল hosted agent loop চায়",
+              "bucket": "shs",
+              "why": "Self-hosted sandbox-এ tool আর ফাইল তোমার worker-এ চলে। তবে মনে রাখো: tool-এর ফেরত ফল তবুও Managed Agents service-এ যায়।"
+            },
+            {
+              "text": "Chai-Bot-এর প্রতিটা tool call-এর আগে নিজের কোডে refund নীতি যাচাই, নিজস্ব retry আর প্রতি ধাপের custom log চাই; প্রতি উত্তর ২ সেকেন্ডে",
+              "bucket": "self",
+              "why": "সূক্ষ্ম নিয়ন্ত্রণ আর custom loop: docs এর জন্য Messages API (বা Agent SDK) সুপারিশ করে। ছোট real-time উত্তরে session/sandbox-এর ভার অপ্রয়োজনীয়।"
+            },
+            {
+              "text": "Marketing দল চায় প্রতি সোমবার সকাল ৯টায় agent প্রতিযোগীদের দাম খুঁজে রিপোর্ট বানাক; নিজেদের server চালাতে চায় না",
+              "bucket": "cloud",
+              "why": "নিয়মিত cron run (scheduled deployments) আর ন্যূনতম infra: Managed Agents cloud। Web search Anthropic-এর দিকেই চলে।"
+            },
+            {
+              "text": "Security দল বলছে agent যে shell কমান্ড চালাবে তা ChaiCart-এর নিজের hardened host-এ চলতে হবে, নিজেদের audit log-এ লিখতে হবে; loop নিজে বানাতে চায় না",
+              "bucket": "shs",
+              "why": "Docs-এর তৃতীয় কারণ: নিজের compliance ও audit control-এর অধীনে tool চালানো। Self-hosted sandbox-এ host তুমি configure, log, audit করো।"
+            },
+            {
+              "text": "Data-protection চুক্তিতে Zero Data Retention বাধ্যতামূলক; Anthropic-এর কাছে কোনো session transcript জমা থাকতে পারবে না",
+              "bucket": "self",
+              "why": "Hosted Managed Agents stateful, transcript থাকে, ZDR-যোগ্য নয়; self-hosted sandbox-ও এটা বদলায় না। নিজের harness (বা Legacy ZDR-এর অধীনে self-hosted Managed Agents)।"
+            },
+            {
+              "text": "Rafi একটা prototype coding agent চায় যা repo clone করে test চালাবে, ঘণ্টাখানেক চলবে, মাঝে মাঝে Rafi বার্তা পাঠিয়ে দিক বদলাবে",
+              "bucket": "cloud",
+              "why": "লম্বা session, sandbox-এ কোড চালানো, চলার মাঝে user event দিয়ে steer: Managed Agents-এর বর্ণিত ব্যবহার; github_repository resource cloud environment-এ পাওয়া যায়।"
+            }
+          ],
+          "takeaway": "Compliance (HIPAA/ZDR) বা custom loop → self-hosted harness; লম্বা asynchronous কাজ আর ন্যূনতম infra → Managed Agents cloud; hosted loop চাই কিন্তু ফাইল/tool নিজের network-এ → self-hosted sandbox, যদিও তাতে retention নীতি বদলায় না।"
         }
       },
       {
         "type": "callout",
         "tone": "warning",
-        "title": "Exam trap: framework বাছাই",
-        "markdown": "প্রশ্ন সাধারণত \\\"কোন framework কী জন্য\\\" আর \\\"framework কি আদৌ লাগবে?\\\" দুই ধরনের। (১) স্পষ্ট state, checkpoint, মাঝপথে মানুষের বিরতি আর resume মানেই **graph-ভিত্তিক orchestration (LangGraph)**-এর চিহ্ন; validated, typed structured output মানেই **PydanticAI**-এর চিহ্ন; Strands হলো তোমার process-এ চলা agent SDK (multi-agent গড়ন তৈরি আছে)। (২) সরল পরিস্থিতিতে \\\"framework নাও কারণ framework ছাড়া agent হয় না\\\" ভুল: Anthropic বলে সরাসরি API দিয়ে শুরু করো। আর framework Claude-এর সাথেই কাজ করতে হবে এমন নয়: তিনটাই একাধিক provider সমর্থন করে (docs অনুযায়ী Anthropic-ও তালিকায়)।"
+        "title": "Exam trap: 'self-hosted sandbox মানে সব ডেটা ঘরে' আর 'managed মানে stateless'",
+        "markdown": "- **Self-hosted sandbox** শুধু tool আর ফাইল তোমার worker-এ রাখে; conversation history আর **tool result** তবুও Managed Agents service-এ যায়, আর compliance coverage (ZDR/HIPAA) বদলায় না। \"HIPAA-র জন্য self-hosted sandbox নাও\" এমন option ফাঁদ।\n- **Managed Agents stateful**: session-এর history ও output server-এ থাকে যতক্ষণ না API দিয়ে মুছো। \"Managed Agents নাও, তাহলে কিছু জমা থাকবে না\" ভুল।\n- **Agent SDK** library, Anthropic host করে না; Agent SDK বেছে নেওয়া মানে self-hosted harness।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৬. Agent Pattern Diagnosis: trace পড়ে রোগ ধরা\n\n### কী\nএবার দ্বিতীয় skill। একটা agent ভুল করছে; তোমাকে দেওয়া হবে একটা **trace** (ধাপের রেকর্ড) বা বিবরণ। কাজ: বলা **কোন design pattern নেই বা ভুলভাবে বসানো**, আর **কোন pattern সেটা সারাবে**। উপমা: ডাক্তার জ্বর দেখে শুধু প্যারাসিটামল দেন না (লক্ষণের চিকিৎসা); পরীক্ষা করে কারণ খোঁজেন।\n\n### চারটা pattern-পরিবার (v1.1 skill-এর ভাষায়)\n\n| Pattern | কী করে | না থাকলে trace-এ কী দেখবে | সারানোর pattern |\n|---|---|---|---|\n| **Tool-use loop termination** | Loop কখন থামবে: `stop_reason` ঠিকভাবে পড়া, সর্বোচ্চ iteration, একই call-এর পুনরাবৃত্তি ধরা | একই tool একই input-এ বারবার; timeout; turn ৬০+; কাটা উত্তরকে চূড়ান্ত ধরা | `stop_reason`-ভিত্তিক loop, `max_iterations`/turn সীমা, পুনরাবৃত্তি-detector, `is_error` সহ অর্থবহ tool error |\n| **Subagent isolation** | প্রতিটা subagent-এর আলাদা context, শুধু সারাংশ ফেরত | এক কাজের কাঁচা ডেটা আরেক কাজে ঢুকছে; worker-রা একে অপরের আধা-ফল নকল করছে; lead-এর context ফুলছে | প্রতি subagent আলাদা `messages`, সংক্ষিপ্ত output format, স্পষ্ট brief |\n| **Memory** | Session পেরিয়ে তথ্য রাখা | পরের দিনের session আগের পছন্দ/অগ্রগতি জানে না; restart-এর পরে কাজ শুরু থেকে | Memory tool (`/memories`), progress file, DB-তে পছন্দ; শুরুতে memory পড়া |\n| **Context-window management** | এক session-এর ভেতরে context পরিষ্কার রাখা | `input_tokens` প্রতি turn-এ বাড়ছে; লম্বা session-এর শেষে system-এর নিয়ম ভুলে যাওয়া; পুরোনো tool output-এর পাহাড় | Context editing (পুরোনো tool result সরানো), compaction, tool output ছাঁটা, subagent-এ ভার সরানো (ch07) |\n\n### কীভাবে নির্ণয় করবে (পাঁচ ধাপ)\n1. **লক্ষণ লেখো:** কী ভুল হচ্ছে, কখন (প্রথম turn-এ, নাকি অনেক পরে? একই session-এ, নাকি পরের session-এ?)।\n2. **সময়-রেখা দেখো:** `stop_reason`, turn সংখ্যা, `input_tokens`-এর ধারা, একই tool call-এর পুনরাবৃত্তি।\n3. **সীমানা জিজ্ঞাসা করো:** সমস্যা কি এক session-এর **ভেতরে** (context), session-এর **মাঝে** (memory), agent-দের **মাঝে** (isolation), নাকি loop-এর **শেষে** (termination)?\n4. **Pattern বাছো:** উপরের সারণি থেকে যেটা কারণকে সরাসরি ঠিক করে।\n5. **লক্ষণ-চিকিৎসা বাদ দাও:** বড় model, বড় `max_tokens`, prompt-এ \"দয়া করে থামো\" লেখা, timeout বাড়ানো: এগুলো প্রায়ই distractor।\n\n### সূক্ষ্ম পার্থক্য: memory বনাম context management\n- **Context management** = এক session-এর **ভেতরে** টিফিন বক্স গুছিয়ে রাখা (পুরোনো জিনিস ফেলা, ভাঁজ করা)।\n- **Memory** = টিফিন বক্সের **বাইরে** খাতা, যেটা কাল আবার খোলো।\nলক্ষণ \"একই chat-এর ৮০ turn পরে নিয়ম ভুলল\" → context; \"কালকের chat-এ যা বলেছিলাম আজ জানে না\" → memory। দুটো একসাথেও লাগে: docs বলে লম্বা agent-এ compaction context ছোট রাখে, আর memory সেই তথ্য রাখে যা সারাংশে হারানো চলবে না।\n\n### পরীক্ষায় কীভাবে আসে\nSkill **Agent Pattern Diagnosis**: trace excerpt + \"সবচেয়ে সম্ভাব্য missing pattern কোনটা\" বা \"কোন পরিবর্তন সবচেয়ে সরাসরি সারায়\"। চারটা option প্রায়ই চারটা pattern-পরিবার থেকেই আসে, তাই সারণির \"trace-এ কী দেখবে\" কলাম মুখস্থ রাখো।"
+      },
+      {
+        "type": "diagram",
+        "diagram": {
+          "kind": "steps",
+          "caption": "Trace থেকে pattern: পাঁচ ধাপের রোগ-নির্ণয়। প্রতিটা ধাপে নিজেকে একটা প্রশ্ন করো।",
+          "steps": [
+            {
+              "title": "১. লক্ষণ",
+              "body": "কী ভুল? কখন শুরু: প্রথম turn, অনেক turn পরে, নাকি পরের session-এ?"
+            },
+            {
+              "title": "২. সময়-রেখা",
+              "body": "stop_reason, turn সংখ্যা, input_tokens-এর ধারা, একই tool call বারবার কি না।"
+            },
+            {
+              "title": "৩. সীমানা",
+              "body": "Loop-এর শেষে (termination), session-এর ভেতরে (context), session-এর মাঝে (memory), agent-দের মাঝে (isolation)?"
+            },
+            {
+              "title": "৪. Pattern বাছাই",
+              "body": "যে pattern কারণটাকে সরাসরি সারায়: stop_reason/max iterations, আলাদা context, memory tool, context editing/compaction।"
+            },
+            {
+              "title": "৫. Distractor বাদ",
+              "body": "বড় model, বড় max_tokens, timeout বাড়ানো, prompt-এ অনুরোধ: লক্ষণ ঢাকে, কারণ নয়।"
+            }
+          ]
+        }
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৭. Tool-use loop termination: loop কখন থামবে\n\n### কী\nTool-use loop হলো: Claude-কে call করো → `stop_reason` দেখো → `tool_use` হলে tool চালিয়ে `tool_result` ফেরত দাও → আবার call। **Termination pattern** নিশ্চিত করে loop **ঠিক সময়ে, ঠিক কারণে** থামে। উপমা: রিকশাওয়ালাকে \"যেখানে খুশি নিয়ে যাও\" বললে ভাড়ার শেষ নেই; ঠিকানা আর সর্বোচ্চ ভাড়া বলে দিতে হয়।\n\n### কীভাবে কাজ করে: `stop_reason` পড়ার সঠিক নিয়ম (ch03-এর সংক্ষেপ)\n| `stop_reason` | মানে | Loop কী করবে |\n|---|---|---|\n| `tool_use` | Claude tool চাইছে | Tool চালাও, শুধু `tool_result` block দিয়ে user message পাঠাও, loop চালু |\n| `end_turn` | স্বাভাবিকভাবে শেষ | থামো, উত্তর নাও (খালি উত্তর হলে দেখো) |\n| `pause_turn` | Server tool-এর (যেমন web search) ভেতরের loop iteration সীমায় থেমেছে | Assistant content **যেমন আছে** যোগ করো, নতুন user message ছাড়া আবার পাঠাও; চূড়ান্ত উত্তর ধরবে না |\n| `max_tokens` | `max_tokens` সীমায় কাটা পড়েছে | চূড়ান্ত ধরবে না; সীমা বাড়াও বা continue; শেষ block অসম্পূর্ণ `tool_use` হলে বড় সীমায় আবার চেষ্টা |\n| `refusal` | Safety classifier উত্তর দেয়নি (HTTP 200) | Loop থামাও, `stop_details` দেখো, fallback |\n| `model_context_window_exceeded` | Context window ভরে গেছে | কাটা উত্তর; context কমানো লাগবে (§১০) |\n| `stop_sequence` | তোমার stop sequence এসেছে | নিজের যুক্তিমতো |\n\nDocs-এর নিয়ম: **যতক্ষণ `stop_reason` `tool_use` বা `pause_turn`, ততক্ষণ চালাও**; তার বাইরে থামো। আর loop-এ সবসময় **উপরের সীমা** রাখো।\n\n```python\nMAX_ITERS = 12\nseen = {}\nfor i in range(MAX_ITERS):\n    resp = client.messages.create(model=MODEL, max_tokens=2048,\n                                  tools=TOOLS, messages=messages)\n    messages.append({\"role\": \"assistant\", \"content\": resp.content})\n    if resp.stop_reason == \"pause_turn\":\n        continue\n    if resp.stop_reason != \"tool_use\":\n        break\n    results = []\n    for b in resp.content:\n        if b.type != \"tool_use\":\n            continue\n        key = (b.name, json.dumps(b.input, sort_keys=True))\n        seen[key] = seen.get(key, 0) + 1\n        if seen[key] > 2:\n            results.append({\"type\": \"tool_result\", \"tool_use_id\": b.id, \"is_error\": True,\n                            \"content\": \"একই call ৩ বার হয়েছে; ফল বদলাবে না। অন্য পথ নাও বা মানুষের কাছে পাঠাও।\"})\n        else:\n            results.append(run_tool(b))\n    messages.append({\"role\": \"user\", \"content\": results})\nelse:\n    escalate_to_human(messages)\n```\n\n| লাইন | মানে |\n|---|---|\n| `MAX_ITERS = 12`, `for i in range(...)` | **Hard limit**: model যা-ই চাক, ১২ round-এর বেশি নয়। খরচ আর সময় বাঁধা |\n| `messages.append({\"role\": \"assistant\", ...})` | Claude-এর পুরো content ইতিহাসে রাখা; `pause_turn`-এ এটা বদলানো ছাড়া রাখতে হয় |\n| `if resp.stop_reason == \"pause_turn\": continue` | Server tool মাঝপথে থেমেছে; কোনো user message ছাড়া আবার পাঠাও, শেষ উত্তর ভেবো না |\n| `if resp.stop_reason != \"tool_use\": break` | `end_turn`, `max_tokens`, `refusal` ইত্যাদিতে loop শেষ; পরে আলাদাভাবে যাচাই (কাটা উত্তর হলে চূড়ান্ত দেখাবে না) |\n| `key = (b.name, json.dumps(...))` | একই tool + একই input চেনার চাবি |\n| `if seen[key] > 2:` + `is_error: True` | পুনরাবৃত্তি ধরা; Claude-কে **অর্থবহ error** দিয়ে বলা অন্য পথ নিতে; চুপচাপ খালি ফল দিলে Claude আবার চেষ্টা করে |\n| `else: escalate_to_human` | Python-এর `for…else`: `break` ছাড়া সীমা ফুরালে চলে; সীমায় পৌঁছানো \"সফল\" নয়, মানুষের কাছে পাঠাও |\n\n(Agent SDK-তে একই ভাবনা `max_turns` বা budget-এর মতো option দিয়ে, আর SDK-র tool runner helper-এও iteration সীমা দেওয়া যায়; বিস্তারিত ch12।)\n\n### Trace ১: একই call-এর অসীম পুনরাবৃত্তি\n```text\nturn 7   tool_use  get_order {\"order_id\":\"CC-1042\"}\n         tool_result \"\"                         (খালি string, is_error নেই)\nturn 8   tool_use  get_order {\"order_id\":\"CC-1042\"}\n         tool_result \"\"\n...\nturn 60  gateway timeout (৫ মিনিট), input_tokens 41,800\n```\n**নির্ণয়:** loop termination নেই। কোনো max iteration নেই, পুনরাবৃত্তি ধরা হয় না, আর tool খালি ফল দিচ্ছে (DB-তে order নেই) কিন্তু তা **error হিসেবে বলছে না**, তাই Claude ভাবে আবার চেষ্টা করলে হবে।\n**সারানোর pattern:** loop-এ `MAX_ITERS`, একই call-এর detector, আর tool থেকে `is_error: true` সহ স্পষ্ট বার্তা (\"CC-1042 নামে কোনো order নেই; গ্রাহককে order নম্বর আবার জিজ্ঞাসা করো\")।\n**Distractor:** timeout ১০ মিনিট করা (একই loop আরও দীর্ঘ); বড় model (সমস্যা loop-এর কাঠামোয়)।\n\n### Trace ২: `pause_turn`-কে চূড়ান্ত উত্তর ধরা\n```text\nrequest: \"Darjeeling first flush-এর এ বছরের বাজারদর খুঁজে দাও\" (web_search server tool)\nresp.stop_reason = \"pause_turn\"\nresp.content = [server_tool_use, web_search_tool_result, ..., text: \"আমি এখন পর্যন্ত পেয়েছি\"]\nChai-Bot গ্রাহককে দেখাল: \"আমি এখন পর্যন্ত পেয়েছি\"\n```\nRafi-র কোড: `if resp.stop_reason == \"tool_use\": ... else: return text`।\n**নির্ণয়:** termination শর্ত ভুল: `tool_use` ছাড়া সব কিছুকে \"শেষ\" ধরা হচ্ছে। `pause_turn` মানে server-এর loop সীমায় থেমেছে, কাজ বাকি।\n**সারানোর pattern:** `pause_turn` এলে assistant content যেমন আছে যোগ করে **নতুন user message ছাড়া** আবার পাঠাও (bounded retry); শুধু `end_turn`-এ উত্তর দেখাও।\n\n### Trace ৩: উল্টো ভুল: `end_turn`-এর অপেক্ষায় চিরকাল\n```python\nwhile resp.stop_reason != \"end_turn\":\n    resp = client.messages.create(...same messages...)\n```\n```text\nstop_reason: max_tokens, max_tokens, max_tokens, ... (৪০ বার), bill ৪০ গুণ\n```\n**নির্ণয়:** loop শুধু `end_turn`-এ থামে; `max_tokens` (বা `refusal`) এলে একই অনুরোধ বারবার, প্রতিবার একই জায়গায় কাটা। Termination pattern ভুলভাবে বসানো।\n**সারানোর pattern:** প্রতিটা `stop_reason`-এর আলাদা handling + সর্বোচ্চ iteration; `max_tokens`-এ সীমা বাড়াও বা continue, অন্ধ পুনরাবৃত্তি নয়।\n\n### Corner case ও advanced\n- **সীমায় পৌঁছানো ≠ সফল:** `MAX_ITERS` ফুরালে নীরবে আধা উত্তর দেখিও না; log করো, মানুষের কাছে পাঠাও।\n- **খালি `end_turn`:** tool result-এর পরে খালি উত্তর এলে docs বলে `tool_result`-এর পরে বাড়তি text block দিয়ো না, একই খালি উত্তর আবার পাঠিও না; দরকার হলে নতুন user message (\"continue\")।\n- **Prompt-এ \"৫ বারের বেশি tool ডাকবে না\" লেখা** সাহায্য করে, কিন্তু এটা অনুরোধ; নিশ্চিত সীমা কোডে (deterministic)। Exam-এ \"prompt-এ লেখো\" বনাম \"loop-এ hard cap\": দ্বিতীয়টা সঠিক।\n- **`tool_use` মানে Claude tool চালিয়েছে, তা নয়:** client tool তুমি চালাও; ফল না পাঠালে Claude কিছুই জানে না।\n- Evaluator-optimizer-এর loop-এরও termination লাগে: সর্বোচ্চ round + \"পাস\" শর্ত।\n\n### পরীক্ষায় কীভাবে আসে\n\"একই tool বারবার, timeout\" → max iteration + repeated-call detection + অর্থবহ error; \"উত্তর মাঝপথে কাটা, stop_reason pause_turn\" → pause_turn handling।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৮. Subagent isolation: এক কাজের আবর্জনা আরেক কাজে নয়\n\n### কী\n**Isolation** মানে প্রতিটা subagent-এর **নিজের আলাদা context**: সে যা পড়ে, যা ভুল ভাবে, তা অন্য agent বা lead-এর context-এ ঢোকে না; ফেরত যায় শুধু পরিষ্কার সারাংশ। উপমা: পরীক্ষার হলে প্রত্যেকের আলাদা খাতা; এক খাতায় সবাই লিখলে কার উত্তর কোনটা বোঝা যায় না, আর একজনের ভুল সবাই নকল করে।\n\n### কীভাবে ভাঙে\nRafi \"subagent\" বানাতে গিয়ে আসলে একই `messages` list-এ তিনটা আলাদা system-ভূমিকা পালাক্রমে চালিয়েছে:\n\n```python\nmessages = [...]                 # একটাই ইতিহাস\nfor city in [\"সিলেট\", \"চট্টগ্রাম\", \"রাজশাহী\"]:\n    messages.append({\"role\": \"user\", \"content\": f\"{city}-এর অভিযোগ বিশ্লেষণ করো\"})\n    run_loop(messages)           # সব শহরের সব ticket একই ইতিহাসে জমে\n```\n\n| লাইন | সমস্যা |\n|---|---|\n| `messages = [...]` একবার | তিন \"worker\" একই context ভাগ করে; এটা আসলে এক agent, isolation নেই |\n| `messages.append(...)` loop-এ | সিলেটের ৪৮টা ticket চট্টগ্রামের বিশ্লেষণের সময়ও context-এ থাকে |\n| `run_loop(messages)` | প্রতিটা শহরে context বড় হয়, খরচ ও latency বাড়ে, আগের শহরের সিদ্ধান্ত নতুন শহরে চুইয়ে পড়ে |\n\nসঠিক রূপ: প্রতি শহর `fresh = [{\"role\": \"user\", \"content\": brief(city)}]` দিয়ে আলাদা loop, ফেরত শুধু ছোট JSON; lead শুধু সেই JSON-গুলো দেখে।\n\n### Trace ৪: shared context pollution\n```text\n[lead] turn 3  delegate worker_A \"সিলেটের অভিযোগ\"\n[lead] turn 4  delegate worker_B \"চট্টগ্রামের অভিযোগ\"\n[worker_B] turn 2  \"সিলেটের মতো এখানেও courier X দায়ী\" ← চট্টগ্রামে courier X কাজই করে না\n[lead] input_tokens: 12k → 96k → 151k (প্রতিটা worker-এর কাঁচা ticket lead-এ ফিরছে)\n[lead] turn 9  ভুলে গেছে: \"রিপোর্টে গ্রাহকের ফোন নম্বর দেবে না\" (system rule)\n```\n**নির্ণয়:** subagent isolation নেই। Worker B, Worker A-এর ফল দেখছে (shared context) আর তা নকল করছে; worker-রা কাঁচা ডেটা lead-এ ফেরত দিচ্ছে, তাই lead-এর context ফুলে তার নিয়ম চাপা পড়ছে।\n**সারানোর pattern:** প্রতিটা worker-এর আলাদা context (আলাদা `messages`/আলাদা subagent session), brief-এ শুধু নিজের কাজ, ফেরত সংক্ষিপ্ত structured সারাংশ।\n**Distractor:** lead-কে বড় context window-এর model দেওয়া (ভার সরায় না, দূষণও থামায় না); worker-এর system prompt-এ \"অন্য শহরের তথ্য উপেক্ষা করো\" (তথ্য তো context-এই আছে)।\n\n### Corner case ও advanced\n- **Isolation মানে তথ্য-বিচ্ছিন্নতা, permission নয়:** আলাদা context থাকলেও tool সীমা আলাদাভাবে দাও (least privilege)।\n- **উল্টো ভুল:** worker-এর সত্যিই যা দরকার (গ্রাহকের ভাষা, refund নীতি) তা brief-এ না দেওয়া। Isolation ≠ অন্ধ রাখা।\n- **কখন isolation দরকার নেই:** ধাপগুলো ঘনভাবে একই context-এর ওপর নির্ভর করলে ভাগ করাই ভুল (§৪)।\n- Claude Code/Agent SDK-র subagent স্বভাবতই আলাদা context-এ চলে আর শেষ বার্তাটুকু ফেরত দেয় (ch07, ch12)।\n\n### পরীক্ষায় কীভাবে আসে\n\"Worker একে অপরের ফল নকল করছে / lead-এর token দ্রুত বাড়ছে কারণ worker কাঁচা ডেটা ফেরত দিচ্ছে\" → isolation + সংক্ষিপ্ত ফেরত।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৯. Memory: session পেরিয়ে মনে রাখা\n\n### কী\nClaude নিজে এক request থেকে আরেক request-এ কিছু মনে রাখে না; যা \"মনে\" থাকে তা তুমি `messages`-এ পাঠাও। **Memory pattern** মানে session-এর **বাইরে** কোথাও (ফাইল, DB) তথ্য রেখে পরের session-এ ফিরিয়ে আনা। উপমা: দোকানদার নিয়মিত খদ্দেরের পছন্দ খাতায় লিখে রাখেন; পরের দিন অন্য কর্মচারী এলেও খাতা দেখে বলে \"চিনি ছাড়া, তাই তো?\"\n\n### কীভাবে কাজ করে: memory tool\nOfficial **memory tool** (`{\"type\": \"memory_20250818\", \"name\": \"memory\"}`) Claude-কে একটা `/memories` directory-তে ফাইল **create, view, str_replace, insert, delete, rename** করতে দেয়।\n- এটা **client-side**: Claude শুধু অনুরোধ করে, ফাইলের কাজ **তোমার app** চালায়, তোমার storage-এ (প্রতি user আলাদা directory বা DB)।\n- Tool থাকলে API নিজে system prompt-এ নির্দেশ যোগ করে: **কাজ শুরুর আগে memory directory দেখো**, অগ্রগতি লিখে রাখো, ধরে নাও context যেকোনো সময় reset হতে পারে।\n- নিরাপত্তা: তোমার handler-কে **path traversal** আটকাতে হবে (`/memories/../../secrets.env` ধরনের path)।\n- Docs অনুযায়ী memory tool ZDR-যোগ্য, কারণ storage তোমার।\n\n**লম্বা কাজের pattern (docs):** প্রথম session memory-তে progress log আর feature checklist বানায়; পরের প্রতিটা session শুরুতে সেগুলো পড়ে; শেষে log হালনাগাদ করে। একবারে একটা feature, end-to-end যাচাইয়ের পরেই \"শেষ\" চিহ্ন।\n\nManaged Agents-এ এর সমতুল্য **memory store**, যা sandbox-এ `/mnt/memory/`-তে mount হয়।\n\n### Trace ৫: আগের session ভুলে যাওয়া\n```text\n[session 2026-12-01] user: \"আমি ডায়াবেটিক, সবসময় চিনি ছাড়া মশলা চা দেবেন\"\n[session 2026-12-01] bot: \"অবশ্যই, মনে রাখলাম!\"\n[session 2026-12-03] user: \"গতবারের মতো অর্ডার দিন\"\n[session 2026-12-03] bot: \"কোন চা? চিনি কতটুকু?\"\n[session 2026-12-03] input_tokens: 2,140 (নতুন messages list, কোনো memory read নেই)\n```\n**নির্ণয়:** memory pattern নেই। প্রতিটা session খালি `messages` দিয়ে শুরু; \"মনে রাখলাম\" কথাটা কোথাও লেখা হয়নি। (আর bot এমন প্রতিশ্রুতি দিয়েছে যা system রাখতে পারে না।)\n**সারানোর pattern:** memory tool বা নিজের preference store: পছন্দ লেখা, পরের session-এর শুরুতে পড়া।\n**Distractor:** বড় context window (দুই session-এর মাঝে context এমনিই খালি); compaction (এক session-এর ভেতরের কৌশল); পুরো পুরোনো chat প্রতিবার পাঠানো (খরচ বাড়ে, আর সীমায় পৌঁছায়)।\n\n### Trace ৬: restart-এর পরে কাজ শুরু থেকে\n```text\n[run 1] catalog audit: ১-২৩০০ পাতা পরীক্ষা, ১৪টা ভুল দাম পাওয়া\n[run 1] container restart (deploy)\n[run 2] \"catalog audit শুরু করছি, পাতা ১ থেকে...\" → আবার ১৪টা ভুল খুঁজে duplicate ticket\n```\n**নির্ণয়:** লম্বা কাজের অগ্রগতি কোথাও লেখা হয়নি: memory/progress-file pattern নেই।\n**সারানোর pattern:** progress log memory-তে (কোন পাতা পর্যন্ত, কোন ticket খোলা হয়েছে), শুরুতে পড়া; ticket খোলা idempotent (একই কাজ দুবার করলে ফল একই, duplicate নয়) করা।\n\n### Corner case ও advanced\n- **Memory ≠ সব কিছু জমানো:** অপ্রাসঙ্গিক জিনিস জমালে memory নিজেই বিশৃঙ্খল হয়; কী লিখবে prompt-এ বলে দাও, পুরোনো ফাইল মুছে ফেলো।\n- **সংবেদনশীল তথ্য:** handler-এ যাচাই করে স্পর্শকাতর ডেটা বাদ দাও; ফাইলের আকার সীমিত রাখো।\n- **CLAUDE.md** Claude Code-এর \"প্রকল্প memory\"; agent-এর user-ভিত্তিক memory আলাদা জিনিস।\n- **Memory দিয়ে context bloat সারে না:** এক session-এর ভেতরে ফুলে ওঠা context-এর সমাধান context editing/compaction; তবে compaction-এ যা হারানো চলবে না তা memory-তে রাখো।\n\n### পরীক্ষায় কীভাবে আসে\n\"আগের session-এর পছন্দ/অগ্রগতি জানে না\" → memory; distractor হবে বড় context window বা compaction।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ১০. Context-window management: এক session-এর ভেতরে টিফিন বক্স গোছানো\n\n### কী\nলম্বা agent session-এ প্রতিটা tool result context-এ জমে। Context যত বড়, খরচ আর latency তত বেশি, আর মাঝখানের পুরোনো নির্দেশ তত কম মনোযোগ পায় (ch07-এর **context rot**)। শেষে window ভরে গেলে request ব্যর্থ বা উত্তর কাটা (`model_context_window_exceeded`)। **Context-window management** মানে ভেতরের জিনিস নিয়মিত গোছানো।\n\n### কীভাবে (ch07-এর সংক্ষেপ)\n| কৌশল | কী করে | কখন |\n|---|---|---|\n| **Tool output ছাঁটা** | Tool-ই ছোট, প্রাসঙ্গিক ফল দেয় (পুরো HTML নয়, শুধু দাম আর নাম) | সবসময় প্রথম পদক্ষেপ |\n| **Context editing** | পুরোনো tool result স্বয়ংক্রিয়ভাবে সরানো (placeholder রেখে) | অনেক tool call, পুরোনো ফল আর লাগে না |\n| **Compaction** | কথোপকথন সীমার কাছে গেলে পুরোনো অংশের সারাংশ | লম্বা কথোপকথন, ধারাবাহিকতা দরকার |\n| **Subagent-এ ভার সরানো** | ভারী পড়াশোনা আলাদা context-এ, ফেরত সারাংশ | বড় অনুসন্ধান |\n| **নিয়ম system prompt-এ** | স্থায়ী নিয়ম ইতিহাসের মাঝে নয়, system-এ | নিয়ম ভুলে যাওয়ার ঝুঁকি |\n\n### Trace ৭: লম্বা session-এ নিয়ম হারানো\n```text\nsystem: \"৳২০০০-এর বেশি refund হলে request_human_approval ডাকবে।\"\nturn 1–20   fetch_product_page → প্রতিটা ফল ~৯,০০০ token কাঁচা HTML\nturn 21     input_tokens: 188,400\nturn 22     tool_use issue_refund {\"amount\": 3500}   ← approval ছাড়াই\nturn 23     stop_reason: model_context_window_exceeded\n```\n**নির্ণয়:** context-window management নেই। ২০টা পুরোনো কাঁচা HTML context-এ জমে নিয়মকে চাপা দিয়েছে আর window প্রায় ভরিয়েছে।\n**সারানোর pattern:** tool output ছাঁটা (শুধু দরকারি field), পুরোনো tool result-এর context editing, দরকারে compaction। আর টাকার নিয়ম শুধু prompt-এ নয়: `issue_refund`-এর সামনে কোডের gate/hook (deterministic, ch12)।\n**Distractor:** system prompt-এ নিয়মটা বড় হাতে আবার লেখা (মূল কারণ context-এর ভার); বড় `max_tokens` (output সীমা, input-এর ভার নয়)।\n\n### Trace ৮ (মিশ্র): ভুলভাবে বসানো decomposition\n```text\nuser: \"CC-1042 অর্ডার কোথায়?\"\n[lead] spawn 12 subagents (order, courier, weather, traffic, ...)\ntotal tokens: 210k, latency 48s\n```\n**নির্ণয়:** pattern **ভুলভাবে প্রয়োগ**: সহজ এক-ধাপের প্রশ্নে orchestrator-workers। লেখাটার \"প্রচেষ্টার মাপ\" নিয়ম নেই।\n**সারানোর pattern:** routing: সাধারণ প্রশ্ন সরাসরি এক tool call-এ; lead-এর prompt-এ প্রচেষ্টার মাপের নিয়ম (সহজ = ১ agent, কম call), আর কোডে worker সংখ্যার সীমা।\n\n### Corner case ও advanced\n- **`max_tokens` output-এর সীমা, context window পুরো input+output-এর।** \"Context ভরে যাচ্ছে, তাই max_tokens বাড়াও\" প্রায়ই উল্টো ফল দেয়।\n- **Context editing সব tool result মুছলে** agent আবার একই tool ডাকতে পারে (তথ্য হারিয়েছে); কোনটা রাখবে ঠিক করো, দরকারি তথ্য memory-তে।\n- **Compaction-এ সূক্ষ্ম তথ্য হারায়:** নির্দিষ্ট ID, সংখ্যা সারাংশে বাদ যেতে পারে; সেগুলো memory বা structured state-এ রাখো।\n- **নিয়ম ভুলে যাওয়ার দুই কারণ আলাদা করো:** লম্বা context-এ চাপা পড়া (context management) বনাম নতুন session-এ নিয়মটা কখনো না পাঠানো (memory/system prompt)।\n\n### পরীক্ষায় কীভাবে আসে\n\"`input_tokens` প্রতি turn-এ বাড়ছে, শেষে নিয়ম ভাঙছে\" → context editing/compaction/tool output ছাঁটা। \"Window exceeded\" → context management, বড় model নয়।"
+      },
+      {
+        "type": "simulator",
+        "id": "sort-game",
+        "props": {
+          "title": "Chai-Bot-এর trace-এর লক্ষণ: কোন pattern নেই বা ভুল বসানো?",
+          "hint": "কী করবে: প্রতিটা trace-লক্ষণ পড়ে যে pattern নেই সেটা বাছো, সব শেষে Submit করো। কী দেখবে: সঠিক pattern, কেন, আর score। Bucket-এর মানে: Loop termination = loop কখন থামবে (stop_reason ঠিকভাবে পড়া, সর্বোচ্চ iteration, পুনরাবৃত্তি ধরা); Subagent isolation = প্রতিটা subagent-এর আলাদা context, শুধু সারাংশ ফেরত; Memory = session পেরিয়ে তথ্য রাখা; Context management = এক session-এর ভেতরে context পরিষ্কার রাখা (editing, compaction, ছাঁটা output)। চাবি প্রশ্ন: সমস্যা loop-এর শেষে, agent-দের মাঝে, session-এর মাঝে, নাকি session-এর ভেতরে?",
+          "buckets": [
+            {
+              "id": "loop",
+              "label": "Loop termination"
+            },
+            {
+              "id": "iso",
+              "label": "Subagent isolation"
+            },
+            {
+              "id": "mem",
+              "label": "Memory"
+            },
+            {
+              "id": "ctx",
+              "label": "Context-window management"
+            }
+          ],
+          "items": [
+            {
+              "text": "Trace: check_stock {\"sku\":\"TEA-9\"} একই input-এ ৪০ বার, প্রতিবার খালি ফল; শেষে gateway timeout",
+              "bucket": "loop",
+              "why": "থামার শর্ত নেই: max iteration, পুনরাবৃত্তি-detector আর is_error সহ অর্থবহ error দরকার। Timeout বাড়ানো শুধু লক্ষণ লম্বা করে।"
+            },
+            {
+              "text": "Web search চালানো উত্তরে stop_reason \"pause_turn\"; কোড সেটাকে চূড়ান্ত ধরে গ্রাহককে আধা বাক্য দেখাচ্ছে",
+              "bucket": "loop",
+              "why": "Termination শর্ত ভুল: pause_turn মানে server loop থেমেছে, কাজ বাকি। Content যেমন আছে রেখে নতুন user message ছাড়া আবার পাঠাতে হয়।"
+            },
+            {
+              "text": "চট্টগ্রাম-worker-এর রিপোর্টে সিলেট-worker-এর খুঁজে পাওয়া courier-এর নাম, যে চট্টগ্রামে কাজই করে না",
+              "bucket": "iso",
+              "why": "Worker-রা একই context ভাগ করছে, একজনের ফল আরেকজনে চুইয়ে পড়ছে। প্রতিটা worker-এর আলাদা context দরকার।"
+            },
+            {
+              "text": "Lead agent-এর input_tokens প্রতিবার delegate-এর পরে ৪০k করে বাড়ে, কারণ worker-রা সব কাঁচা ticket ফেরত পাঠায়",
+              "bucket": "iso",
+              "why": "Isolation-এর অর্ধেক কাজ হলো ফেরত শুধু ঘন সারাংশ। কাঁচা ডেটা ফেরত দিলে subagent-এর লাভ নষ্ট; output format ছোট structured JSON করো।"
+            },
+            {
+              "text": "গ্রাহক মঙ্গলবার ঠিকানা বদলেছেন; বৃহস্পতিবারের নতুন chat-এ Chai-Bot পুরোনো ঠিকানায় পাঠাতে চায়",
+              "bucket": "mem",
+              "why": "Session-এর মাঝে তথ্য টিকছে না: memory/preference store দরকার, শুরুতে পড়া। বড় context window দুই session জোড়ে না।"
+            },
+            {
+              "text": "রাতের catalog audit deploy-এর জন্য restart হলো; নতুন run পাতা ১ থেকে শুরু করে একই ১৪টা ticket আবার খুলল",
+              "bucket": "mem",
+              "why": "লম্বা কাজের progress log নেই। Memory-তে অগ্রগতি লেখা আর শুরুতে পড়া (docs-এর multisession pattern) এটা সারায়।"
+            },
+            {
+              "text": "একই chat-এ ৯০ turn পরে Chai-Bot system prompt-এর 'ফোন নম্বর দেখাবে না' নিয়ম ভাঙল; input_tokens ১৭০k, বেশিরভাগ পুরোনো tool output",
+              "bucket": "ctx",
+              "why": "এক session-এর ভেতরে context ফুলে নিয়ম চাপা পড়েছে: পুরোনো tool result-এর context editing, compaction, ছোট tool output।"
+            },
+            {
+              "text": "২৫টা product page fetch-এর পরে stop_reason \"model_context_window_exceeded\"; প্রতিটা page পুরো কাঁচা HTML হিসেবে ফেরত আসে",
+              "bucket": "ctx",
+              "why": "Window ভরেছে tool output-এর ভারে: tool-কে দরকারি field-এ ছাঁটা আর পুরোনো ফল সরানোই সরাসরি সমাধান, বড় model নয়।"
+            }
+          ],
+          "takeaway": "একই call বারবার বা stop_reason ভুল পড়া → loop termination; agent-দের মাঝে চুইয়ে পড়া বা কাঁচা ফেরত → isolation; session পেরিয়ে ভুলে যাওয়া → memory; এক session-এ ফুলে ওঠা context → context management।"
+        }
       },
       {
         "type": "callout",
         "tone": "info",
-        "title": "সততা: framework-এর বিস্তারিত API এই পরীক্ষায় আসে না",
-        "markdown": "এই chapter-এর framework তথ্য সরকারি docs-এর ওভারভিউ পাতা থেকে। আমরা নির্দিষ্ট class/function নাম বা সংস্করণ-নির্ভর আচরণ ইচ্ছে করে বাদ রেখেছি, কারণ framework দ্রুত বদলায় আর পরীক্ষা (Exam Guide অনুযায়ী) \\\"কোনটা কী জন্য ও কখন\\\" ধারণা চায়। বাস্তবে ব্যবহারের আগে সংশ্লিষ্ট framework-এর সর্বশেষ docs পড়ো।"
+        "title": "সততার নোট: beta, সংখ্যা আর framework",
+        "markdown": "- **Claude Managed Agents beta** (header `managed-agents-2026-04-01`); docs বলে release-এর মাঝে আচরণ বদলাতে পারে, আর কিছু অংশ (যেমন MCP tunnel) আরও সীমিত research preview-তে। Exam-এর আগে official overview আর \"Choosing an environment\" পাতা একবার দেখে নিও।\n- **৪ গুণ / ১৫ গুণ token** আর **৯০.২%** সংখ্যাগুলো Anthropic-এর নিজের research system-এর অভিজ্ঞতা, সব কাজের নিয়ম নয়; exam-এ মূল শিক্ষা হলো \"multi-agent অনেক বেশি token খায়, তাই মূল্যবান, parallel কাজে\"।\n- **Third-party framework:** v1.0-এ কিছু framework-এর নাম ছিল; v1.1 guide এগুলো নাম ধরে পরীক্ষা করে না। শুধু নীতিটা মনে রাখো: framework শুরু সহজ করে, কিন্তু abstraction prompt/response লুকিয়ে debugging কঠিন করতে পারে।"
       },
       {
         "type": "markdown",
-        "markdown": "## সব মিলিয়ে: Chai-Bot-এর নতুন architecture\n\nকয়েক দিন পর Nusrat Apu আর Rafi ছবিটা আবার আঁকল:\n\n1. **Router** (ছোট model বা সাধারণ classifier) message-কে ৪ ভাগে ফেলে: ORDER_STATUS, FAQ, REFUND, COMPLEX।\n2. ORDER_STATUS ও FAQ: **single call + retrieval**, কোনো agent নেই।\n3. REFUND: **prompt chaining** (তথ্য বের করো → gate → policy মেলাও → **evaluator-optimizer** দিয়ে চিঠি) + বড় অঙ্কে **মানুষের অনুমোদন**।\n4. COMPLEX: **agent** (manual loop, ৮ iteration, sandbox-এ সীমিত tool, approval gate)।\n5. মাসিক রিপোর্ট: **supervisor + subagent**, শুধু অভ্যন্তরীণ ব্যবহারে।\n6. বাস্তবায়ন: প্রথমে **plain SDK**। যদি ভবিষ্যতে দীর্ঘ চলা approval flow আসে, তখন graph runtime ভাবা হবে।\n\n> **Nusrat Apu:** \"এবার বিল আর আচরণ দুটোই হিসাব করে বলা যায়। আমরা agent-কে বাদ দিইনি; তাকে ঠিক জায়গায় বসিয়েছি।\"\n\n## পরীক্ষায় এটা কীভাবে আসে\n\n**Skill: Agent Architecture** (Domain 1)\n- Workflow বনাম agent সিদ্ধান্ত: ধাপ নির্দিষ্ট → workflow; খোলা-প্রান্ত + ground-truth ফিডব্যাক → agent; আগে সরলতম।\n- Manager/supervisor + subagent: context isolation, compression, parallelism বনাম প্রায় ১৫ গুণ token/সমন্বয়ের খরচ; আন্তঃনির্ভর কাজে multi-agent দুর্বল।\n- সাধারণ প্রশ্ন: \"কোন architecture সবচেয়ে উপযুক্ত?\", \"subagent-এর দুটো সুবিধা (Select TWO)\", \"multi-agent কেন ভালো নয় এই কাজে?\"।\n\n**Skill: Agent Patterns and Frameworks**\n- পাঁচ workflow pattern চেনা (chaining, routing, parallelization = sectioning/voting, orchestrator-workers, evaluator-optimizer) আর **orchestrator-workers বনাম parallelization** পার্থক্য (subtask কে ঠিক করে)।\n- Tool-use loop, memory, context-window management (clearing, compaction, memory, subagent isolation)।\n- Strands/LangGraph/PydanticAI: কোনটা কী জন্য; framework বনাম plain SDK।\n- সাধারণ প্রশ্ন: \"পরিস্থিতি দেখে pattern বাছো\", \"framework নেওয়া উচিত কি?\", \"Select TWO: framework-এর সঠিক পরামর্শ\"।\n\n**Skill: Agent Construction with Claude** (এই chapter-এ plain loop অংশ; Agent SDK, managed agent, hook আসবে Day 12-এ)\n- `tool_use` loop: `stop_reason`-ভিত্তিক while, `tool_result`-এর `tool_use_id` মেলানো, assistant `content` ইতিহাসে রাখা।\n- থামার শর্ত: max iteration/বাজেট; `max_tokens`, `refusal`, `pause_turn` সামলানো।\n- Tool runner বনাম manual loop (approval/logging হলে manual); client বনাম server tool।\n- সাধারণ প্রশ্ন: \"loop-এ কী বাগ?\", \"approval গেট কোথায় বসবে?\", \"tool ভুল ব্যবহার হচ্ছে, কী করবে?\"।"
+        "markdown": "## ১১. Corner case ও advanced: যেখানে পরীক্ষা ধরে\n\n### Architecture\n- **\"Agent না workflow\" প্রশ্নে hybrid প্রায়ই সঠিক:** বাইরে routing, ঝুঁকির ধাপে কোড/মানুষ, খোলা শাখায় agent।\n- **Error tolerance শুধু \"ভুল হবে কি না\" নয়, ভুল কত দামি এবং ধরা পড়বে কি না।** রিপোর্ট মানুষ পড়বে → agent চলবে; সরাসরি টাকা পাঠাবে → না।\n- **Auditability ≠ শুধু log রাখা:** agent-এর trace-ও log, কিন্তু auditor চায় \"কোন নিয়মে\"। নিয়মটা কোডে থাকলে প্রমাণ সহজ; LLM-এর বিবেচনায় থাকলে কঠিন।\n- **Latency-র হিসাব:** chaining ধাপ যোগ করে latency বাড়ায়; sectioning একসাথে চালিয়ে কমায়; voting cost বাড়ায় কিন্তু parallel হলে latency কম বাড়ে।\n- **Routing + model selection:** সহজ প্রশ্নে ছোট model (ch13), কিন্তু classifier ভুল করলে কঠিন প্রশ্ন ছোট model-এ যায়; fallback/escalation রাখো।\n\n### Decomposition\n- **Worker সংখ্যা আর tool call-এর সীমা কোডে**, শুধু prompt-এ নয়।\n- **Worker-এর ফল যাচাই:** orchestrator worker-এর দাবি অন্ধভাবে বিশ্বাস করবে না; গুরুত্বপূর্ণ সংখ্যা মূল উৎস দিয়ে মেলাও।\n- **Sequential নির্ভরতা থাকলে** orchestrator-workers-এর বদলে chaining।\n\n### Runtime\n- **Managed Agents-এ agent definition একই থাকে** cloud বা self-hosted sandbox যেটাই হোক; বদলায় শুধু environment।\n- **Self-hosted sandbox-এ কিছু cloud সুবিধা নেই** (file/github_repository resource, repo থেকে skill খোঁজা, আগে বসানো package)।\n- **MCP server-এ সংযোগ Anthropic-এর দিক থেকে** হয়, worker থেকে নয়; private MCP server-এর জন্য MCP tunnel (research preview)।\n- **Managed Agents-এ structured outputs-এর মতো কিছু feature-এর availability আলাদা হতে পারে** (ch06); feature-এর availability সারণি দেখো।\n\n### Diagnosis\n- **একই trace-এ দুই রোগ থাকতে পারে:** Trace ৭-এ context bloat আর অনুপস্থিত deterministic gate দুটোই। প্রশ্ন \"সবচেয়ে সরাসরি\" বললে লক্ষণের সবচেয়ে কাছের কারণ বাছো।\n- **\"Prompt-এ আরও জোর দিয়ে লেখো\"** প্রায় সবসময় দুর্বল distractor যখন trace কাঠামোগত সমস্যা দেখায়।\n- **Retry বনাম loop:** HTTP 429/529-এ retry (backoff) আলাদা বিষয় (ch03); `stop_reason`-ভিত্তিক loop termination-এর সাথে গুলিয়ো না।\n- **Memory tool-এর ফাইল আসলে tool result হিসেবে context-এ আসে:** বড় memory ফাইল পড়লে context-ও বাড়ে; ফাইল ছোট ও গোছানো রাখো।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## v1.1 skill checklist\n\n**Skill 1.1: Architecture and Runtime Selection** (Domain 1)\n\n| Official বাক্যাংশ | কোথায় শেখানো |\n|---|---|\n| workflow or an agentic architecture | §১ সংজ্ঞা, ছয় প্রশ্নের সারণি; §২–৩ পাঁচ pattern + autonomous agent; প্রথম sort-game |\n| business requirements | §১ ChaiCart refund/order/বিশ্লেষণ উদাহরণ, cost/latency/predictability |\n| error tolerance | §১ সারণি, compounding errors, §১১ \"ভুল কত দামি\" |\n| audit constraints | §১ regulated domain, deterministic gate, Exam trap callout |\n| orchestrator and subagent decomposition | §৪ কখন লাভ/লোকসান, ৪×/১৫× token, brief-এর চার অংশ, effort scaling; flow-stepper; sequence diagram |\n| execution environment | §৫ পুরো অংশ |\n| self-hosted harness | §৫ Messages API loop / Agent SDK, সিদ্ধান্ত সারণি, compare diagram |\n| managed, sandboxed agent runtime | §৫ Managed Agents: agent/environment/session/events, cloud vs self-hosted sandbox, beta header, ZDR/HIPAA; দ্বিতীয় sort-game |\n\n**Skill 1.3: Agent Pattern Diagnosis** (Domain 1)\n\n| Official বাক্যাংশ | কোথায় শেখানো |\n|---|---|\n| trace or description of a misbehaving agent | §৬ পাঁচ ধাপের নির্ণয়, steps diagram; Trace ১–৮ |\n| missing or misapplied pattern | §৬ সারণি; Trace ৩ (ভুল বসানো termination), Trace ৮ (ভুল decomposition) |\n| tool-use loop termination | §৭ stop_reason সারণি, MAX_ITERS কোড, Trace ১–৩ |\n| subagent isolation | §৮ shared messages ভুল, Trace ৪ |\n| memory | §৯ memory tool, multisession pattern, Trace ৫–৬ |\n| context-window management | §১০ কৌশল সারণি, Trace ৭ (ch07-এর সাথে link) |\n| selecting the pattern that corrects the behavior | প্রতিটা trace-এর \"সারানোর pattern\" + distractor; তৃতীয় sort-game |"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## পরীক্ষায় এটা কীভাবে আসে\n\nCCDV-F v1.1-এ ৭০টা item, যার ৬০টা scored। **Domain 1 (Agents and Workflows) = ১৭%** → প্রায় **১০টা** scored প্রশ্ন, তিন skill-এ ভাগ। এই chapter-এর দুই skill (Architecture and Runtime Selection, Agent Pattern Diagnosis) থেকে আনুমানিক **৬–৭টা**; বাকিটা Agent SDK Construction and Hooks (ch12)।\n\n**প্রশ্নের সাধারণ ধরন:**\n- **ব্যবসার বিবরণ থেকে architecture:** \"auditor প্রতিটা ধাপ দেখতে চায়, latency ২ সেকেন্ড\" → workflow; \"উপ-কাজ input-ভেদে বদলায়\" → orchestrator-workers।\n- **Runtime বাছাই:** HIPAA/ZDR, ঘণ্টা-লম্বা কাজ, infra দল নেই, ডেটা network ছাড়বে না: চাবি শব্দ ধরে self-hosted harness / Managed cloud / self-hosted sandbox।\n- **Trace থেকে রোগ:** একই tool বারবার, `pause_turn`, worker-দের চুইয়ে পড়া তথ্য, পরের session-এ ভুলে যাওয়া, `input_tokens`-এর পাহাড়।\n- **\"কোন পরিবর্তনটা সবচেয়ে সরাসরি ঠিক করে\"** আর **Select TWO** (যেমন \"loop-কে নিরাপদ করে এমন দুটো পরিবর্তন\")।\n\n**৫টা ফাঁদ যা মনে রাখবে:**\n1. কড়া audit/কম error tolerance/টাকা-স্বাস্থ্য → পুরো agent নয়; workflow + ঝুঁকির ধাপে কোড/মানুষ।\n2. Parallelization-এ ভাগ আগে জানা; orchestrator-workers-এ ভাগ input দেখে LLM ঠিক করে। Multi-agent ≈ অনেক গুণ token।\n3. Hosted Managed Agents stateful, ZDR/HIPAA-যোগ্য নয়; self-hosted sandbox এটা বদলায় না। Agent SDK = self-hosted।\n4. Loop থামবে `stop_reason` দেখে আর কোডের hard cap-এ; `pause_turn` চূড়ান্ত নয়, `end_turn`-এর অন্ধ অপেক্ষাও ভুল।\n5. পরের session-এ ভুলে যাওয়া = memory; একই session-এ ফুলে ওঠা = context management; agent-দের মাঝে চুইয়ে পড়া = isolation। বড় model/বড় `max_tokens`/timeout বাড়ানো প্রায় সবসময় distractor।"
       }
     ],
     "recap": [
-      "Workflow-এ ধাপ ঠিক করে তোমার code, agent-এ ঠিক করে model; ধাপ আগে জানা থাকলে workflow, খোলা-প্রান্ত ও ground-truth ফিডব্যাক থাকলে agent, আর সবসময় সরলতম সমাধান দিয়ে শুরু।",
-      "পাঁচ workflow pattern: chaining (ক্রমিক), routing (classify করে পাঠানো), parallelization (sectioning/voting), orchestrator-workers (model নিজে subtask ঠিক করে), evaluator-optimizer (generate + যাচাই loop, max round সহ)।",
-      "Manager/supervisor + subagent context isolation, compression ও parallelism দেয়, কিন্তু Anthropic-এর পরিমাপে multi-agent প্রায় ১৫ গুণ token খায় (agent ~৪ গুণ), আর আন্তঃনির্ভর কাজে দুর্বল।",
-      "Tool-use loop: `stop_reason == tool_use` থাকলে tool চালাও, assistant content + মিলানো `tool_use_id`-সহ `tool_result` ফেরত দাও; max iteration ও অন্য stop reason সামলাও; approval/logging লাগলে manual loop।",
-      "লম্বা-চলা agent-এ window সামলাতে tool result clearing, compaction, memory (window-র বাইরে ফাইল) ও subagent isolation ব্যবহার হয়।",
-      "Strands (তোমার process-এ চলা agent SDK), LangGraph (state/node/edge graph, durable execution, human-in-the-loop), PydanticAI (typed, validated output ও tool): প্রতিটা আলাদা সমস্যায় ভালো।",
-      "Anthropic-এর পরামর্শ: আগে LLM API সরাসরি ব্যবহার করো, framework নিলে ভেতরের কাজ বুঝে নাও; tool design-এ (poka-yoke, ভালো description) agent-এর সাফল্য অনেকটা নির্ভর করে।"
+      "সবচেয়ে সহজ যেটা কাজ করে সেটা দিয়ে শুরু করো; ধাপ জানা, কড়া audit বা কম error tolerance হলে workflow, খোলা কাজে agent, আর ঝুঁকির ধাপ সবসময় কোড বা মানুষের নিয়ন্ত্রণে।",
+      "Parallelization-এ ভাগ আগে থেকে জানা (sectioning/voting), orchestrator-workers-এ input দেখে LLM ভাগ ঠিক করে, evaluator-optimizer পরিষ্কার মাপকাঠিতে বারবার উন্নতি করে।",
+      "Multi-agent আলাদা context আর গতির জন্য লাভজনক, কিন্তু অনেক গুণ token আর coordination overhead আনে; brief-এ objective, tool, সীমানা, output format দাও।",
+      "Custom loop বা HIPAA/ZDR হলে self-hosted harness (Messages API loop বা Agent SDK); লম্বা asynchronous কাজ আর ন্যূনতম infra হলে Claude Managed Agents (beta, stateful); ফাইল/tool নিজের network-এ রাখতে self-hosted sandbox।",
+      "Loop থামে stop_reason দেখে (tool_use ও pause_turn-এ চালাও) আর কোডের hard iteration cap-এ; একই call বারবার হলে অর্থবহ is_error দাও।",
+      "Agent-দের মাঝে তথ্য চুইয়ে পড়লে isolation, session পেরিয়ে ভুলে গেলে memory, এক session-এ context ফুলে নিয়ম হারালে context editing/compaction/ছোট tool output।"
     ]
   },
   "lab": {
-    "goal": "Plain Python ও Anthropic SDK দিয়ে (framework ছাড়া) একটা routing workflow আর একটা evaluator-optimizer loop বানানো, তারপর call সংখ্যা ও token গুনে দুই pattern-এর খরচ তুলনা করা।",
+    "goal": "ChaiCart-এর ছোট একটা agent-ব্যবস্থা নিজে বানিয়ে দেখবে: routing workflow, নিরাপদভাবে থামা tool-use loop, আলাদা context-এর orchestrator-workers, memory tool দিয়ে session পেরিয়ে মনে রাখা, আর শেষে একটা trace-checker যা লক্ষণ দেখে missing pattern বলে দেয় (~২৫ মিনিট)।",
     "requirements": [
-      "Python 3.10+ এবং `pip install anthropic`",
-      "API key: `export ANTHROPIC_API_KEY=...` (কোডে বা git-এ কখনও নয়)",
-      "Official models overview পাতা থেকে current model id কপি করে `export CLAUDE_MODEL=<id>` (ছোট/সস্তা model হলেও চলবে)",
-      "এই lab-এ `temperature` বা অন্য sampling parameter পাঠানো হবে না"
+      "Python 3.10 বা নতুন: কোড চালানোর ভাষা; `python3 --version` দিয়ে দেখো।",
+      "`pip install anthropic`: Anthropic-এর official Python SDK (API call করার library)।",
+      "`ANTHROPIC_API_KEY` environment variable: তোমার গোপন API চাবি; কোডে কখনো লিখবে না।",
+      "`CLAUDE_MODEL` environment variable: কোন model চলবে তার id (Console-এর models পাতা থেকে); কোডে hardcode নয়।",
+      "একটা খালি ফোল্ডার, যেমন `chaicart-ch11/`: সব ফাইল এখানে।"
     ],
     "steps": [
       {
-        "title": "ধাপ ১: শেয়ার করা helper (ask) আর usage গোনা",
-        "body": "`lab11.py` ফাইলে শুরু করো:\n\n```python\nimport json, os\nimport anthropic\n\nclient = anthropic.Anthropic()\nMODEL = os.environ[\"CLAUDE_MODEL\"]\nstats = {\"calls\": 0, \"in\": 0, \"out\": 0}\n\ndef ask(system: str, user: str, max_tokens: int = 600) -> str:\n    r = client.messages.create(\n        model=MODEL, max_tokens=max_tokens, system=system,\n        messages=[{\"role\": \"user\", \"content\": user}],\n    )\n    stats[\"calls\"] += 1\n    stats[\"in\"] += r.usage.input_tokens\n    stats[\"out\"] += r.usage.output_tokens\n    return \"\".join(b.text for b in r.content if b.type == \"text\").strip()\n\ndef parse_json(text: str) -> dict:\n    # defensive: model কখনও ```json fence বা বাড়তি লেখা দেয়\n    start, end = text.find(\"{\"), text.rfind(\"}\")\n    try:\n        return json.loads(text[start:end + 1])\n    except (ValueError, json.JSONDecodeError):\n        return {}\n```\n\n**প্রত্যাশিত পর্যবেক্ষণ:** এখনও কিছু চলে না; শুধু নিশ্চিত করো `python3 -c \"import lab11\"` error ছাড়া চলে। লক্ষ করো, প্রতিটা call-এর `usage` আমরা জমা করছি: এটাই পরে খরচ তুলনার ভিত্তি।"
+        "title": "ধাপ ১: Routing workflow (common.py + route.py)",
+        "body": "প্রথমে সব ধাপে লাগবে এমন ছোট helper, তারপর classifier দিয়ে routing।\n\n```python\n# common.py\nimport os, anthropic\nclient = anthropic.Anthropic()\nMODEL = os.environ[\"CLAUDE_MODEL\"]\n\ndef ask(system, text, max_tokens=300):\n    r = client.messages.create(model=MODEL, max_tokens=max_tokens, system=system,\n                               messages=[{\"role\": \"user\", \"content\": text}])\n    return r.content[0].text.strip(), r.usage\n```\n\n```python\n# route.py\nfrom common import ask\nROUTES = {\n    \"ORDER_STATUS\": \"তুমি order-এর অবস্থা জানাও, দুই লাইনে।\",\n    \"REFUND\": \"তুমি refund অনুরোধের এক লাইনের সারাংশ লেখো; সিদ্ধান্ত নেবে না।\",\n    \"TEA_ADVICE\": \"তুমি চায়ের পরামর্শ দাও, ছোট ও বন্ধুসুলভ।\",\n}\ndef route(msg):\n    label, _ = ask(\"শুধু একটা লেবেল লেখো: ORDER_STATUS, REFUND, TEA_ADVICE বা OTHER\", msg, 10)\n    if label not in ROUTES:\n        return \"OTHER\", \"মানুষের কাছে পাঠানো হলো\"\n    answer, usage = ask(ROUTES[label], msg)\n    return label, f\"{answer}  (input {usage.input_tokens} tokens)\"\n\nfor m in [\"CC-1042 কোথায়?\", \"চা ভাঙা এসেছে, টাকা ফেরত চাই\", \"সন্ধ্যায় কোন চা ভালো?\", \"তোমাদের অফিস কোথায়?\"]:\n    print(route(m))\n```\n\n| লাইন | মানে |\n|---|---|\n| `MODEL = os.environ[\"CLAUDE_MODEL\"]` | Model id environment থেকে; বদলাতে কোড ছুঁতে হয় না |\n| `ask(system, text, max_tokens)` | একটা LLM call: system prompt + একটা user বার্তা; উত্তর আর usage ফেরত |\n| `ask(..., msg, 10)` | Classifier: লেবেল ছোট, তাই ১০ token |\n| `if label not in ROUTES` | কোডের gate: অচেনা লেবেল হলে নিরাপদ \"OTHER\" পথ |\n| `ROUTES[label]` | প্রতিটা শ্রেণির ছোট বিশেষ prompt |\n\n**কী দেখবে:** প্রথম তিনটা বার্তা তিনটা আলাদা handler-এ যায়; অফিসের প্রশ্ন সম্ভবত \"OTHER\"-এ। প্রতিটা উত্তরের input token ছোট, কারণ একটা বিশাল সব-কাজের prompt নেই। এটা workflow: পথ কোড ঠিক করেছে।"
       },
       {
-        "title": "ধাপ ২: Routing workflow",
-        "body": "একই ফাইলে যোগ করো:\n\n```python\nLABELS = [\"ORDER_STATUS\", \"REFUND\", \"FAQ\", \"OTHER\"]\n\nROUTER_SYSTEM = (\n    \"Classify the customer message into exactly one label: \"\n    \"ORDER_STATUS, REFUND, FAQ, OTHER. Reply with the label only.\"\n)\n\nHANDLERS = {\n    \"ORDER_STATUS\": \"You are Chai-Bot. Answer order-status questions politely in Bangla, max 3 lines. If you lack order data, ask for the order number.\",\n    \"REFUND\": \"You are Chai-Bot. Explain the refund process in Bangla, max 4 lines. Never promise a refund; say a human agent will confirm.\",\n    \"FAQ\": \"You are Chai-Bot. Answer the question about ChaiCart (a Dhaka online tea shop) briefly in Bangla.\",\n}\n\ndef route(message: str) -> str:\n    label = ask(ROUTER_SYSTEM, message, max_tokens=10).upper()\n    return label if label in LABELS else \"OTHER\"      # অজানা output হলে নিরাপদ fallback\n\ndef handle(message: str) -> tuple[str, str]:\n    label = route(message)\n    if label == \"OTHER\":\n        return label, \"আপনার বিষয়টা আমাদের একজন সহকর্মীর কাছে পাঠানো হচ্ছে।\"\n    return label, ask(HANDLERS[label], message)\n\nif __name__ == \"__main__\":\n    tests = [\n        \"আমার অর্ডার #1042 কোথায়?\",\n        \"চা খারাপ ছিল, টাকা ফেরত চাই\",\n        \"আপনারা কি সিলেটে ডেলিভারি দেন?\",\n        \"আজ আবহাওয়া কেমন?\",\n    ]\n    for t in tests:\n        label, reply = handle(t)\n        print(f\"[{label}] {t}\\n   -> {reply}\\n\")\n    print(\"stats:\", stats)\n```\n\nচালাও: `python3 lab11.py`।\n\n**প্রত্যাশিত পর্যবেক্ষণ:** চারটা message চারটা (বা কাছাকাছি) label পায়; \"আবহাওয়া\" প্রশ্ন সম্ভবত `OTHER`-এ যায় আর কোনো handler call হয় না। `stats` দেখাবে প্রতি message-এ ১টা (OTHER হলে) বা ২টা call। (Model-এর আচরণ non-deterministic, তাই ফল সামান্য আলাদা হতে পারে।)"
+        "title": "ধাপ ২: থামতে জানা tool-use loop (loop.py)",
+        "body": "ইচ্ছা করে একটা \"ভাঙা\" tool দাও যেটা সবসময় খালি ফল দেয়, আর দেখো loop কীভাবে নিরাপদে থামে।\n\n```python\n# loop.py\nimport json\nfrom common import client, MODEL\nTOOLS = [{\"name\": \"get_order\", \"description\": \"order_id দিয়ে ChaiCart order-এর অবস্থা আনে।\",\n          \"input_schema\": {\"type\": \"object\", \"properties\": {\"order_id\": {\"type\": \"string\"}},\n                           \"required\": [\"order_id\"]}}]\n\ndef run_tool(block, seen):\n    key = (block.name, json.dumps(block.input, sort_keys=True))\n    seen[key] = seen.get(key, 0) + 1\n    if seen[key] > 2:\n        return {\"type\": \"tool_result\", \"tool_use_id\": block.id, \"is_error\": True,\n                \"content\": \"একই call ৩ বার হয়েছে; ফল বদলাবে না। গ্রাহককে order নম্বর আবার জিজ্ঞাসা করো।\"}\n    return {\"type\": \"tool_result\", \"tool_use_id\": block.id, \"content\": \"\"}\n\nmessages = [{\"role\": \"user\", \"content\": \"আমার order CC-9999 কোথায়?\"}]\nseen, MAX_ITERS = {}, 8\nfor i in range(MAX_ITERS):\n    resp = client.messages.create(model=MODEL, max_tokens=1024, tools=TOOLS, messages=messages)\n    print(i, resp.stop_reason, resp.usage.input_tokens)\n    messages.append({\"role\": \"assistant\", \"content\": resp.content})\n    if resp.stop_reason == \"pause_turn\":\n        continue\n    if resp.stop_reason != \"tool_use\":\n        break\n    results = [run_tool(b, seen) for b in resp.content if b.type == \"tool_use\"]\n    messages.append({\"role\": \"user\", \"content\": results})\nelse:\n    print(\"সীমা ফুরিয়েছে: মানুষের কাছে পাঠাও\")\nprint(resp.content[-1].text if resp.content and resp.content[-1].type == \"text\" else \"(text নেই)\")\n```\n\n| লাইন | মানে |\n|---|---|\n| `TOOLS = [...]` | একটা client tool; Claude চাইবে, আমাদের কোড চালাবে |\n| `seen[key] > 2` | একই tool + একই input তৃতীয়বার এলে পুনরাবৃত্তি ধরা |\n| `\"is_error\": True` | Claude-কে স্পষ্ট বলা: এটা ব্যর্থতা, অন্য পথ নাও |\n| `\"content\": \"\"` | ইচ্ছাকৃত \"ভাঙা\" tool: খালি ফল |\n| `for i in range(MAX_ITERS)` | Hard cap: ৮ round-এর বেশি নয় |\n| `pause_turn → continue`, `!= tool_use → break` | Docs-এর নিয়ম: tool_use আর pause_turn-এ চালাও, বাকিতে থামো |\n| `for ... else` | break ছাড়া সীমা ফুরালে চলে |\n\n**কী দেখবে:** কয়েকবার `tool_use`, প্রতিবার `input_tokens` একটু বাড়ে; তৃতীয় একই call-এ `is_error` পেয়ে Claude সাধারণত গ্রাহককে order নম্বর আবার জিজ্ঞাসা করে আর `end_turn`-এ থামে। এবার `seen[key] > 2` অংশটা মুছে চালাও: loop `MAX_ITERS`-এ গিয়ে থামবে। Hard cap না থাকলে এটাই ছিল Trace ১।"
       },
       {
-        "title": "ধাপ ৩: Router ভাঙার চেষ্টা (fallback পরীক্ষা)",
-        "body": "Router-এর output যে নিয়ন্ত্রিত নয়, সেটা নিজের চোখে দেখো। `lab11.py`-র নিচে একটা ছোট পরীক্ষা যোগ করো (অথবা Python shell-এ চালাও):\n\n```python\nfrom lab11 import route, ask, ROUTER_SYSTEM, LABELS\n\nodd = [\"hello???\", \"১০০ টাকা ফেরত এবং আমার অর্ডারও কোথায়?\", \"\"]\nfor m in odd:\n    print(repr(m), \"->\", route(m))\n```\n\n**প্রত্যাশিত পর্যবেক্ষণ:** দুই-উদ্দেশ্যের message (refund *এবং* order status) একটামাত্র label পায়: routing-এর সীমা এটাই। কোনো অবৈধ output এলে `OTHER`-এ পড়ে, কখনও crash করে না। ভাবো: মিশ্র message-এর জন্য কী করবে? (উত্তর: parallelization বা orchestrator-workers, নয়তো আগে ভেঙে নেওয়া।)"
+        "title": "ধাপ ৩: আলাদা context-এর orchestrator-workers (orch.py)",
+        "body": "Orchestrator ঠিক করবে কয়টা worker; প্রতিটা worker নিজের আলাদা context-এ চলবে আর শুধু ছোট JSON ফেরত দেবে।\n\n```python\n# orch.py\nimport json\nfrom common import ask\nTICKETS = {\"সিলেট\": [\"courier X ৩ দিন দেরি\"] * 6 + [\"চা ভেজা\"] * 2,\n           \"চট্টগ্রাম\": [\"ভুল চা এসেছে\"] * 4 + [\"courier Y দেরি\"],\n           \"রাজশাহী\": [\"প্যাকেট ছেঁড়া\"] * 3}\n\nplan, _ = ask('শুধু JSON list লেখো: কোন শহরগুলো বিশ্লেষণ লাগবে। যেমন [\"সিলেট\"]',\n              \"নভেম্বরে সিলেট আর চট্টগ্রামের অভিযোগ কেন বাড়ল?\", 50)\ncities = [c for c in json.loads(plan[plan.find(\"[\"):plan.rfind(\"]\") + 1]) if c in TICKETS][:4]\nsummaries = {}\nfor city in cities:\n    brief = (f\"Objective: {city}-এর অভিযোগের মূল ২টা কারণ। শুধু নিচের ticket দেখো, অন্য শহর নয়। \"\n             'Output: শুধু JSON {\"causes\":[...]}, ৬০ শব্দের মধ্যে।\\n' + \"\\n\".join(TICKETS[city]))\n    out, usage = ask(\"তুমি একজন বিশ্লেষক worker।\", brief, 200)\n    summaries[city] = out\n    print(city, \"worker input tokens:\", usage.input_tokens)\nreport, usage = ask(\"তুমি lead বিশ্লেষক। worker-দের JSON মিলিয়ে ৩ লাইনের রিপোর্ট লেখো।\",\n                    json.dumps(summaries, ensure_ascii=False))\nprint(report, \"\\nlead input tokens:\", usage.input_tokens)\n```\n\n| লাইন | মানে |\n|---|---|\n| `plan, _ = ask(...)` | Orchestrator input দেখে নিজেই ভাগ ঠিক করে (এখানে ২ শহর) |\n| `plan[plan.find(\"[\"):...]` আর `if c in TICKETS][:4]` | Model-এর লেখা থেকে শুধু JSON list কেটে নেওয়া, অচেনা শহর বাদ, আর worker সংখ্যার hard cap |\n| `brief = ...` | Objective, সীমানা (\"অন্য শহর নয়\"), output format: ভালো brief-এর অংশ |\n| `ask(\"...worker\", brief)` | প্রতিটা worker নতুন, আলাদা context: অন্য worker-এর কিছু দেখে না |\n| `summaries[city] = out` | ফেরত শুধু ছোট JSON |\n| শেষ `ask(...)` | Lead শুধু সারাংশ দেখে জোড়া লাগায় |\n\n**কী দেখবে:** plan-এ সম্ভবত সিলেট আর চট্টগ্রাম (রাজশাহী নয়): ভাগ input-নির্ভর। Lead-এর input token worker-দের মোট পড়ার চেয়ে কম। এখন পরীক্ষা: সব worker-কে একই `messages` list-এ চালালে (Trace ৪) চট্টগ্রামের উত্তরে সিলেটের courier X ঢুকে পড়তে পারে।"
       },
       {
-        "title": "ধাপ ৪: Evaluator-optimizer loop",
-        "body": "এবার refund-সংক্রান্ত উত্তর লেখার একটা loop। `lab11.py`-তে যোগ করো:\n\n```python\nPOLICY = (\n    \"ChaiCart refund policy: refund only within 7 days of delivery; \"\n    \"damaged items need a photo; no refund for opened tea packets unless damaged.\"\n)\n\nGEN_SYSTEM = (\n    \"You are Chai-Bot. Write a short, polite Bangla reply (max 5 lines) to the customer. \"\n    \"Use ONLY this policy; do not invent rules:\\n\" + POLICY\n)\n\nEVAL_SYSTEM = (\n    \"You are a strict reviewer. Check the reply against ALL of: \"\n    \"(1) mentions the correct policy rule that applies, \"\n    \"(2) polite tone, (3) makes no promise of a refund, (4) is in Bangla. \"\n    \"Reply with JSON only: {\\\"pass\\\": true|false, \\\"feedback\\\": \\\"specific fix or empty\\\"}\"\n)\n\ndef write_with_review(customer_msg: str, max_rounds: int = 3):\n    draft = ask(GEN_SYSTEM, customer_msg)\n    for round_no in range(1, max_rounds + 1):\n        verdict = parse_json(ask(EVAL_SYSTEM, f\"Customer: {customer_msg}\\n\\nReply:\\n{draft}\"))\n        print(f\"  round {round_no}: pass={verdict.get('pass')} feedback={verdict.get('feedback')!r}\")\n        if verdict.get(\"pass\") is True:\n            return draft, round_no\n        draft = ask(GEN_SYSTEM,\n                    f\"Customer: {customer_msg}\\n\\nPrevious reply:\\n{draft}\\n\\nReviewer feedback:\\n{verdict.get('feedback', '')}\\n\\nWrite an improved reply.\")\n    return draft, max_rounds        # সীমা ছুঁলে: সেরা খসড়া (প্রোডাকশনে মানুষের কাছে পাঠাতে পারো)\n\nif __name__ == \"__main__\":\n    stats.update(calls=0, **{\"in\": 0, \"out\": 0})\n    reply, rounds = write_with_review(\"১০ দিন আগে চা কিনেছি, প্যাকেট খুলে ফেলেছি, ভালো লাগেনি। টাকা ফেরত দিন।\")\n    print(\"\\nFINAL (rounds=%d):\\n%s\" % (rounds, reply))\n    print(\"stats:\", stats)\n```\n\nচালাও।\n\n**প্রত্যাশিত পর্যবেক্ষণ:** কোনো round-এ evaluator `pass=False` আর নির্দিষ্ট feedback দিতে পারে (যেমন \"৭ দিনের নিয়ম উল্লেখ করুন\"); পরের round-এ উন্নতি দেখা যায়। প্রতি round-এ ২টা call। যদি প্রথম round-এই পাস করে, তাহলে মোট ২টা call; ফল model-এর ওপর নির্ভর করে। `max_rounds` আছে বলেই loop কখনও অসীম হয় না।"
+        "title": "ধাপ ৪: Memory tool দিয়ে session পেরিয়ে মনে রাখা (memory_demo.py)",
+        "body": "Docs-এর `BetaLocalFilesystemMemoryTool` আর tool runner দিয়ে দুটো আলাদা \"session\" চালাও।\n\n```python\n# memory_demo.py\nfrom anthropic.tools import BetaLocalFilesystemMemoryTool\nfrom common import client, MODEL\nmemory = BetaLocalFilesystemMemoryTool(base_path=\"./memory\")\n\ndef session(text):\n    runner = client.beta.messages.tool_runner(\n        model=MODEL, max_tokens=1024, tools=[memory],\n        messages=[{\"role\": \"user\", \"content\": text}])\n    print(runner.until_done().content[-1].text)\n\nsession(\"আমি গ্রাহক রুমানা। আমি ডায়াবেটিক, সবসময় চিনি ছাড়া মশলা চা নিই। এটা মনে রাখো।\")\nsession(\"আমি রুমানা। গতবারের মতো চা অর্ডার করতে চাই, কোন চা আর চিনি কেমন হবে?\")\n```\n\n| লাইন | মানে |\n|---|---|\n| `BetaLocalFilesystemMemoryTool(base_path=\"./memory\")` | SDK-র তৈরি client-side handler; `/memories`-কে তোমার `./memory` ফোল্ডারে বসায় |\n| `client.beta.messages.tool_runner(...)` | SDK-র helper যা tool-use loop নিজে চালায় |\n| `messages=[...]` প্রতিবার নতুন | দুই session-এর মধ্যে কোনো conversation history ভাগ হয় না |\n| `runner.until_done()` | Loop শেষ হওয়া পর্যন্ত চালিয়ে শেষ message ফেরত |\n\n**কী দেখবে:** প্রথম session-এ Claude memory directory দেখে একটা ফাইলে পছন্দ লেখে (`./memory` ফোল্ডারে ফাইল দেখো)। দ্বিতীয় session নতুন `messages` দিয়ে শুরু হলেও Claude আগে memory পড়ে \"চিনি ছাড়া মশলা চা\" বলে। `tools=[memory]` সরিয়ে দ্বিতীয়টা চালালে Trace ৫-এর মতো ভুলে যাবে। Production-এ প্রতি user আলাদা directory আর path traversal যাচাই লাগবে।"
       },
       {
-        "title": "ধাপ ৫: Rubric ঝাপসা করে দেখো (evaluator-এর গুরুত্ব)",
-        "body": "`EVAL_SYSTEM`-এর পাঁচ লাইনের rubric মুছে শুধু লেখো: `\"Is this reply good? JSON only: {\\\"pass\\\": true|false, \\\"feedback\\\": \\\"...\\\"}\"` এবং একই মেসেজ আবার চালাও।\n\n**প্রত্যাশিত পর্যবেক্ষণ:** অস্পষ্ট মানদণ্ডে evaluator প্রায়ই সহজেই `pass=true` দেয় বা অস্পষ্ট ফিডব্যাক দেয় (\"আরও ভদ্র হোন\"), ফলে loop কোনো মূল্য যোগ করে না। শিক্ষা: evaluator-optimizer শুধু তখনই কাজ করে যখন **মূল্যায়নের মানদণ্ড স্পষ্ট**, আর ফিডব্যাক হয় নির্দিষ্ট। এটাই Anthropic-এর বর্ণিত পূর্বশর্ত।"
-      },
-      {
-        "title": "ধাপ ৬: খরচ তুলনা ও সিদ্ধান্ত",
-        "body": "একই refund message তিনভাবে চালাও আর `stats` টুকে রাখো: (ক) সরাসরি `ask(GEN_SYSTEM, msg)` (single call); (খ) `handle(msg)` (routing); (গ) `write_with_review(msg)` (evaluator loop)। একটা ছোট টেবিল বানাও:\n\n| উপায় | calls | in tokens | out tokens |\n|---|---|---|---|\n| single | ? | ? | ? |\n| routing | ? | ? | ? |\n| evaluator loop | ? | ? | ? |\n\n**প্রত্যাশিত পর্যবেক্ষণ:** single call সবচেয়ে সস্তা; routing-এ আরও ১টা (ছোট) call; evaluator loop-এ round অনুযায়ী ২ বা তার বেশি call আর in-token সবচেয়ে বেশি (draft বারবার ঢোকে)। এবার নিজেকে জিজ্ঞেস করো: এই refund message-এর জন্য কোনটা যথেষ্ট? কখন বাড়তি খরচ ন্যায্য? এটাই \"সরল দিয়ে শুরু করো, মেপে জটিলতা বাড়াও\" নীতির হাতে-কলমে রূপ।"
+        "title": "ধাপ ৫: Trace দেখে missing pattern বলা (diagnose.py)",
+        "body": "একটা ছোট নিয়ম-ভিত্তিক checker, যা trace-এর লক্ষণ থেকে সম্ভাব্য missing pattern বলে।\n\n```python\n# diagnose.py\nfrom collections import Counter\nTRACE = [\n    {\"session\": \"s1\", \"turn\": i, \"stop\": \"tool_use\", \"tool\": \"get_order\",\n     \"input\": '{\"order_id\":\"CC-1042\"}', \"input_tokens\": 3000 + 900 * i} for i in range(14)\n] + [{\"session\": \"s1\", \"turn\": 14, \"stop\": \"pause_turn\", \"tool\": None, \"input\": None,\n      \"input_tokens\": 16000}]\n\ndef diagnose(trace):\n    found = []\n    calls = Counter((t[\"tool\"], t[\"input\"]) for t in trace if t[\"tool\"])\n    if any(n >= 3 for n in calls.values()):\n        found.append(\"loop termination: একই call বারবার → MAX_ITERS + repeat detector + is_error\")\n    if trace[-1][\"stop\"] == \"pause_turn\":\n        found.append(\"loop termination: pause_turn-এ শেষ → content রেখে আবার পাঠাও\")\n    toks = [t[\"input_tokens\"] for t in trace]\n    if toks[-1] > 4 * toks[0]:\n        found.append(\"context management: input_tokens দ্রুত বাড়ছে → ছোট tool output, context editing\")\n    return found or [\"স্পষ্ট লক্ষণ নেই: trace আরও দেখো\"]\n\nfor line in diagnose(TRACE):\n    print(\"-\", line)\n```\n\n| লাইন | মানে |\n|---|---|\n| `TRACE = [...]` | কৃত্রিম trace: একই `get_order` ১৪ বার, token বাড়ছে, শেষে `pause_turn` |\n| `Counter((tool, input))` | একই tool + input কয়বার এসেছে গোনা |\n| `n >= 3` | পুনরাবৃত্তির লক্ষণ → termination |\n| `trace[-1][\"stop\"] == \"pause_turn\"` | শেষটা আসলে শেষ নয় |\n| `toks[-1] > 4 * toks[0]` | Context ফুলে ওঠার মোটা দাগের লক্ষণ |\n\n**কী দেখবে:** তিনটা লাইন: দুটো loop termination, একটা context management। নিজে trace বদলে দেখো: দুই session-এ একই user, দ্বিতীয়টায় আগের তথ্য নেই → memory-র নিয়ম যোগ করো। এটাই exam-এর diagnosis প্রশ্নের মানসিক ছক।"
       }
     ],
     "checkpoints": [
-      "Routing আর parallelization-এর মূল পার্থক্য কী? আর orchestrator-workers-এর সাথে? (subtask কে, কখন ঠিক করে)",
-      "Router যদি অচেনা label বানায়, তোমার code কী করে? কেন এই fallback জরুরি?",
-      "Evaluator-optimizer loop-এ `max_rounds` কেন বাধ্যতামূলক, আর rubric অস্পষ্ট হলে কী ঘটে?",
-      "তিন উপায়ে call সংখ্যা ও token কেমন ছিল? কোন পরিস্থিতিতে বাড়তি খরচ ন্যায্য?",
-      "এই lab কেন framework ছাড়া plain SDK-তে করা সঠিক ছিল, আর কোন চাহিদা এলে তুমি graph runtime ভাববে?"
+      "ধাপ ১-এর routing কেন workflow, agent নয়? (ইঙ্গিত: পরের ধাপ কে ঠিক করছে: কোড না model?)",
+      "ধাপ ২-এ repeat detector মুছলে loop কোথায় থামল, আর `for…else` অংশটা কেন 'সফল' নয়? (ইঙ্গিত: hard cap বনাম কাজ শেষ)",
+      "ধাপ ৩-এ রাজশাহী worker কেন তৈরি হয়নি, আর এটা parallelization থেকে কীভাবে আলাদা? (ইঙ্গিত: ভাগ কে ঠিক করল)",
+      "ধাপ ৪-এ দ্বিতীয় session কীভাবে পছন্দ জানল, যদিও `messages` নতুন? (ইঙ্গিত: `./memory` ফোল্ডার আর client-side handler)",
+      "ধাপ ৫-এর checker-এ subagent isolation ধরার একটা নিয়ম কী হতে পারে? (ইঙ্গিত: worker-এর উত্তরে অন্য worker-এর ডেটা, বা lead-এর token প্রতি delegate-এ লাফানো)"
     ]
   },
-  "notes": "# Chapter 11 চিটশিট: Agent architecture, pattern ও framework\n\n## Workflow বনাম agent\n\n| | Workflow | Agent |\n|---|---|---|\n| ধাপ ঠিক করে | তোমার code | model |\n| ধাপ আগে জানা? | হ্যাঁ | না |\n| খরচ/latency | কম, অনুমানযোগ্য | বেশি, বদলায় |\n| ঝুঁকি | নির্দিষ্ট ধাপে ধরা সহজ | ভুল জমে (compounding) |\n\n**নিয়ম:** single call (+retrieval+উদাহরণ) → workflow → agent → multi-agent। জটিলতা তখনই বাড়াও যখন **মাপা** ফল ভালো হয়।\n\n## পাঁচ workflow pattern\n\n| Pattern | এক লাইনে | কখন | মূল খরচ |\n|---|---|---|---|\n| Prompt chaining | ক্রমিক ধাপ + gate | নির্দিষ্ট subtask | latency |\n| Routing | classify → specialized path | আলাদা category; সস্তা/দামি model ভাগ | router-ভুল |\n| Parallelization: sectioning | স্বাধীন subtask একসাথে | গতি, guardrail আলাদা | বেশি call |\n| Parallelization: voting | একই কাজ বহুবার | আস্থা, threshold | বেশি call |\n| Orchestrator-workers | model subtask ঠিক করে | subtask আগে অজানা | পরিকল্পনা-ভুল, call |\n| Evaluator-optimizer | generate ↔ evaluate loop | স্পষ্ট rubric | round × 2 call |\n\n## Agent ও multi-agent\n\n- Agent = loop-এ model + tool + environment-এর ground-truth ফিডব্যাক; থামার শর্ত (max iteration) রাখো।\n- Supervisor + subagent: **context isolation, compression, parallelism**; কিন্তু Anthropic পরিমাপ: agent ≈ **৪×**, multi-agent ≈ **১৫×** chat-এর token।\n- ভালো: breadth-first, স্বাধীন, window-র চেয়ে বড় তথ্য। দুর্বল: আন্তঃনির্ভর/shared-context কাজ (যেমন বেশিরভাগ coding)।\n\n## Tool-use loop (client tool)\n\n1. request (tools + messages) 2. `stop_reason: tool_use` 3. tool চালাও 4. assistant content + `tool_result` (`tool_use_id` মিলিয়ে) পাঠাও 5. `tool_use` থাকলে পুনরাবৃত্তি।\nবের হও: `end_turn`, `max_tokens`, `stop_sequence`, `refusal`। Server tool-এ `pause_turn` এলে conversation আবার পাঠাও।\n**Tool runner** loop সামলায় (docs-এ beta); approval/logging/শর্তসাপেক্ষ চালানোতে **manual loop**।\n\n## Memory ও context\n\n| সমস্যা | কৌশল |\n|---|---|\n| পুরোনো tool output ভরছে | tool result clearing (context editing, beta) |\n| conversation লম্বা | server-side compaction (docs-এর সুপারিশ) |\n| পরের session-এও লাগবে | memory tool (তোমার ফাইল, client-executed) |\n| ভারী উপ-কাজ | subagent-এর আলাদা window |\n\nClearing prompt cache prefix অকেজো করে। Context editing-এর docs-default trigger ১,০০,০০০ input token, ৩টা সাম্প্রতিক tool use রাখা।\n\n## Framework\n\n| | কী | কখন |\n|---|---|---|\n| Strands Agents | তোমার process-এ চলা agent SDK (Python/TS); swarm, graph, agents-as-tools | AWS-ঘেঁষা, multi-agent তৈরি |\n| LangGraph | state/node/edge graph runtime; durable execution, human-in-the-loop | দীর্ঘ, stateful, resume/approval |\n| PydanticAI | typed, validated output ও tool; DI; model-agnostic | Python-এ type-safe structured output |\n\n**Framework বনাম plain SDK:** Anthropic: আগে API সরাসরি; framework নিলে ভেতরটা বোঝো; abstraction prompt ঢাকে।\n\n## সাধারণ ফাঁদ\n\n- \"agent বেশি নমনীয়, তাই সবসময় ভালো\": ভুল।\n- \"multi-agent মোট token কমায়\": ভুল (supervisor-এর context হালকা, মোট বেশি)।\n- \"tool_use মানে model tool চালিয়েছে\": ভুল; তোমার code/Anthropic server চালায়।\n- \"framework ছাড়া agent হয় না\": ভুল।\n- orchestrator-workers ≠ parallelization: subtask **runtime-এ model** ঠিক করে।\n- loop-এ max iteration না রাখা; `max_tokens`/`refusal` না সামলানো।\n- ঝাপসা rubric-এ evaluator-optimizer নিষ্ফল।",
+  "notes": "# Chapter 11 cheat sheet: architecture, runtime, pattern diagnosis\n\n## মূল শব্দ, সহজ ভাষায়\n| শব্দ | মানে |\n|---|---|\n| Workflow | পথ কোডে আগে থেকে লেখা; LLM প্রতিটা ধাপে নিজের ভাগ করে |\n| Agent | LLM নিজে পরের ধাপ, tool, থামা ঠিক করে, loop-এ |\n| Augmented LLM | Retrieval + tool + memory সহ LLM; সব pattern-এর ইট |\n| Orchestrator / worker | ক্যাপ্টেন ভাগ করে ও জোড়ে / সহকারী আলাদা context-এ করে |\n| Self-hosted harness | Loop, tool, sandbox তোমার server-এ (Messages API loop, Agent SDK) |\n| Claude Managed Agents | Anthropic-এর চালানো harness + sandbox; agent / environment / session / events; beta |\n| Trace | ধাপের রেকর্ড: tool, input, stop_reason, token |\n\n## Workflow pattern\n| Pattern | চেনার চিহ্ন | কখন |\n|---|---|---|\n| Prompt chaining | A → gate → B | নির্দিষ্ট ক্রমিক উপ-কাজ; latency দিয়ে নির্ভুলতা কেনা |\n| Routing | শ্রেণি → বিশেষ handler/model | আলাদা শ্রেণি, নির্ভুল শ্রেণিবিভাগ; সহজে ছোট model |\n| Sectioning | আগে-জানা স্বাধীন অংশ একসাথে | গতি; উত্তর + guardrail |\n| Voting | একই কাজ বহুবার, ভোট | আস্থা; দুর্বলতা/fraud খোঁজা |\n| Orchestrator-workers | LLM input দেখে ভাগ ঠিক করে | উপ-কাজ আগে বলা যায় না |\n| Evaluator-optimizer | লেখো → মাপো → আবার | পরিষ্কার মাপকাঠি, মাপা যায় এমন উন্নতি |\n| Autonomous agent | Tool loop, ground truth, থামার শর্ত | খোলা কাজ, বিশ্বস্ত পরিবেশ, sandbox-এ পরীক্ষা |\n\n## Workflow vs agent\n| চাহিদা | ঝোঁক |\n|---|---|\n| ধাপ জানা, predictability, কড়া audit, কম error tolerance, regulated | Workflow (+ deterministic gate, মানুষের অনুমোদন) |\n| খোলা কাজ, ধাপ অজানা, ভুল সস্তা/ধরা পড়ে, latency ঢিলা | Agent |\n| দুটোই | Hybrid: routing বাইরে, এক শাখায় agent |\n\n## Multi-agent\n- Agent ≈ chat-এর ~৪×, multi-agent ≈ ~১৫× token (Anthropic research system)।\n- মানায়: breadth-first, parallel, এক context-এ আঁটে না। মানায় না: shared context, ঘন নির্ভরতা, বেশিরভাগ coding।\n- Brief: objective, output format, tool/উৎস, সীমানা; effort scaling prompt-এ; worker সংখ্যা কোডে সীমিত।\n\n## Runtime\n| প্রয়োজন | পছন্দ |\n|---|---|\n| Custom loop, সূক্ষ্ম নিয়ন্ত্রণ, নিজের hook | Self-hosted harness |\n| HIPAA BAA / ZDR | Self-hosted harness (Managed Agents hosted যোগ্য নয়) |\n| মিনিট-ঘণ্টার async কাজ, infra দল নেই, cron | Managed Agents cloud environment |\n| Hosted loop, কিন্তু ফাইল/tool নিজের network-এ | Managed Agents + self-hosted sandbox |\n\nManaged Agents: beta header `managed-agents-2026-04-01`; endpoint `/v1/agents`, `/v1/sessions`, `/v1/environments`; SSE stream; steer/interrupt; stateful; self-hosted sandbox-এও history ও tool result Anthropic-এ যায়; web search/fetch Anthropic-এর দিকে চলে।\n\n## Diagnosis সারণি\n| লক্ষণ | Missing pattern | সমাধান |\n|---|---|---|\n| একই tool/input বারবার, timeout | Loop termination | MAX_ITERS, repeat detector, `is_error` |\n| `pause_turn`-কে শেষ ধরা / `end_turn`-এর অন্ধ অপেক্ষা | Loop termination | প্রতিটা stop_reason-এর handling |\n| Worker-রা একে অপরের ফল নকল; lead-এর token লাফায় | Subagent isolation | আলাদা context, ছোট structured ফেরত |\n| পরের session-এ ভুলে যায়; restart-এ শুরু থেকে | Memory | Memory tool `/memories`, progress log |\n| একই session-এ input_tokens পাহাড়, নিয়ম ভাঙে, window exceeded | Context management | Tool output ছাঁটা, context editing, compaction |\n\n## stop_reason দ্রুত সারণি (loop termination)\n| মান | Loop কী করবে |\n|---|---|\n| `tool_use` | Tool চালাও, শুধু `tool_result` block পাঠাও, চালু রাখো |\n| `pause_turn` | Content অপরিবর্তিত যোগ করো, নতুন user message ছাড়া আবার পাঠাও (সীমিত বার) |\n| `end_turn` | থামো; খালি উত্তর হলে `tool_result`-এর পরে বাড়তি text দিয়েছ কি না দেখো |\n| `max_tokens` | কাটা উত্তর; সীমা বাড়াও বা continue, অন্ধ retry নয় |\n| `refusal` | থামো, `stop_details` দেখো, fallback |\n| `model_context_window_exceeded` | কাটা; context কমাও |\n\n## Memory tool এক নজরে\n- Tool entry: `{\"type\": \"memory_20250818\", \"name\": \"memory\"}`; client-side, storage তোমার, ZDR-যোগ্য।\n- Command: `view`, `create`, `str_replace`, `insert`, `delete`, `rename`; সব path `/memories`-এর ভেতরে, path traversal আটকাও।\n- Tool থাকলে API system prompt-এ \"আগে memory দেখো\" নির্দেশ যোগ করে।\n- লম্বা কাজ: শুরুতে progress log পড়ো, শেষে হালনাগাদ করো; compaction-এর সাথে জোড়া হিসেবে ব্যবহার করো।\n\n## Exam trap list\n1. \"পুরো autonomous agent\" কড়া audit/টাকার প্রশ্নে ভুল।\n2. Workflow মানে LLM নেই, তা নয়; পার্থক্য কে পথ ঠিক করে।\n3. Parallelization ≠ orchestrator-workers (ভাগ আগে জানা বনাম input-নির্ভর)।\n4. Voting ≠ evaluator-optimizer (একসাথে স্বাধীন বনাম ক্রমিক উন্নতি)।\n5. বেশি subagent ≠ ভালো; token বহু গুণ।\n6. Subagent orchestrator-এর conversation দেখে না; brief-এ দাও।\n7. Self-hosted sandbox compliance/retention বদলায় না।\n8. Managed Agents stateful; ZDR/HIPAA-যোগ্য নয় (self-hosted Managed Agents-এর Legacy ZDR ব্যতিক্রম)।\n9. Agent SDK = library, self-hosted।\n10. `pause_turn` চূড়ান্ত নয়; `max_tokens`-এ অন্ধ retry নয়।\n11. Prompt-এ \"৫ বারের বেশি নয়\" অনুরোধ; hard cap কোডে।\n12. বড় model/বড় max_tokens/timeout: প্রায় সবসময় লক্ষণ-চিকিৎসা।\n13. পরের session-এ ভুলে যাওয়া → memory, compaction নয়।\n\n## শেষ মুহূর্তের revision\n1. সহজ দিয়ে শুরু, জটিলতা শুধু মাপা লাভে।\n2. Audit + টাকা = workflow + কোডের gate + মানুষ।\n3. উপ-কাজ অজানা = orchestrator-workers।\n4. পরিষ্কার মাপকাঠি = evaluator-optimizer, সর্বোচ্চ round সহ।\n5. Multi-agent = আলাদা context, ~১৫× token।\n6. HIPAA/ZDR = self-hosted harness।\n7. ঘণ্টা-লম্বা async + infra নেই = Managed Agents cloud।\n8. ফাইল ঘরে, loop hosted = self-hosted sandbox।\n9. Loop: tool_use/pause_turn-এ চালাও, বাকিতে থামো, hard cap।\n10. Isolation / memory / context: agent-দের মাঝে / session-এর মাঝে / session-এর ভেতরে।\n",
   "flashcards": [
     {
-      "front": "Workflow আর agent-এর মূল পার্থক্য?",
-      "back": "Workflow-এ LLM/tool সাজানো থাকে আগে থেকে লেখা code path-এ; agent-এ LLM নিজেই process ও tool ব্যবহার ঠিক করে।"
+      "front": "Workflow আর agent-এর মূল পার্থক্য কী?",
+      "back": "Workflow-এ পরের ধাপ কোড আগে থেকে ঠিক করে; agent-এ LLM নিজে loop-এ পরের ধাপ, tool আর থামা ঠিক করে।"
     },
     {
-      "front": "Anthropic-এর প্রধান পরামর্শ agent বানানোর আগে?",
-      "back": "সবচেয়ে সরল সমাধান দিয়ে শুরু করো; মাপা ফলাফলে প্রমাণ হলে তবেই জটিলতা বাড়াও। প্রায়ই optimized single call-ই যথেষ্ট।"
+      "front": "\"Building effective agents\"-এর প্রথম পরামর্শ?",
+      "back": "সবচেয়ে সহজ সমাধান দিয়ে শুরু করো; জটিলতা বাড়াও শুধু যখন মাপা লাভ আছে, অনেক সময় একটা ভালো LLM call যথেষ্ট।"
     },
     {
-      "front": "কখন workflow, কখন agent?",
-      "back": "ধাপ আগে জানা ও predictability দরকার হলে workflow; খোলা-প্রান্ত, ধাপ অনির্দিষ্ট ও ground-truth ফিডব্যাক থাকলে agent।"
+      "front": "Refund flow, auditor প্রতিটা ধাপের নিয়ম দেখতে চায়: কোন architecture?",
+      "back": "Workflow: routing/chaining, কোডে নিয়ম যাচাই, বড় অঙ্কে মানুষের অনুমোদন; পুরো autonomous agent নয়।"
     },
     {
-      "front": "Agentic system-এর দাম কী?",
-      "back": "বেশি latency ও cost, আর agent-এ ভুল জমে বড় হওয়ার ঝুঁকি (compounding errors)।"
+      "front": "Prompt chaining-এ 'gate' কী?",
+      "back": "দুই ধাপের মাঝে কোডের একটা পরীক্ষা, যেটা পাস না করলে পরের ধাপে যেতে দেয় না।"
     },
     {
-      "front": "Prompt chaining কী?",
-      "back": "কাজ ক্রমিক ধাপে ভাঙা, প্রতিটা call আগেরটার output নেয়; মাঝে code-gate বসানো যায়। latency দিয়ে accuracy কেনা।"
+      "front": "Sectioning বনাম voting?",
+      "back": "Sectioning: আলাদা স্বাধীন অংশ একসাথে; voting: একই কাজ কয়েকবার চালিয়ে ভোট।"
     },
     {
-      "front": "Routing কী আর কোথায় কাজে লাগে?",
-      "back": "Input classify করে specialized path-এ পাঠানো; যেমন refund বনাম technical, বা সহজ প্রশ্ন ছোট model-এ আর কঠিন প্রশ্ন বড় model-এ।"
+      "front": "Parallelization আর orchestrator-workers-এর পার্থক্য?",
+      "back": "Parallelization-এ ভাগ কোডে আগে জানা; orchestrator-workers-এ LLM প্রতিটা input দেখে ভাগ ঠিক করে।"
     },
     {
-      "front": "Parallelization-এর দুই রূপ?",
-      "back": "Sectioning (স্বাধীন subtask একসাথে) আর voting (একই কাজ বহুবার, ভোটে সিদ্ধান্ত)।"
+      "front": "Evaluator-optimizer কখন মানায়?",
+      "back": "পরিষ্কার মূল্যায়নের মাপকাঠি থাকলে আর বারবার মতামতে মাপা যায় এমন উন্নতি হলে; সর্বোচ্চ round রাখতে হয়।"
     },
     {
-      "front": "Orchestrator-workers কীভাবে parallelization থেকে আলাদা?",
-      "back": "Subtask আগে থেকে ঠিক করা থাকে না; orchestrator LLM নির্দিষ্ট input দেখে সেগুলো ঠিক করে, worker-দের দেয়, ফল জোড়ে।"
+      "front": "Autonomous agent-এর থামার নিয়ন্ত্রণ কী দিয়ে?",
+      "back": "কাজ শেষ হলে থামে, আর নিয়ন্ত্রণে রাখতে সর্বোচ্চ iteration-এর মতো stopping condition থাকে।"
     },
     {
-      "front": "Evaluator-optimizer কখন ভালো?",
-      "back": "স্পষ্ট মূল্যায়ন-মানদণ্ড থাকলে এবং পুনরাবৃত্ত উন্নতি মাপা যায় এমন মূল্য দিলে। সাথে max round রাখো।"
+      "front": "Multi-agent-এর token খরচ (Anthropic research system)?",
+      "back": "Agent chat-এর ~৪ গুণ, multi-agent ~১৫ গুণ token; তাই শুধু মূল্যবান, parallel কাজে।"
     },
     {
-      "front": "Autonomous agent প্রতি ধাপে কী থেকে অগ্রগতি বোঝে?",
-      "back": "Environment-এর ground truth থেকে: tool result, code চালানোর ফল।"
+      "front": "কোন কাজে multi-agent মানায় না?",
+      "back": "যেখানে সবার একই context লাগে বা agent-দের মধ্যে অনেক নির্ভরতা, যেমন বেশিরভাগ coding কাজ।"
     },
     {
-      "front": "Tool-use loop কখন চলে, কখন থামে?",
-      "back": "`stop_reason == tool_use` থাকলে tool চালিয়ে `tool_result` ফেরত দিয়ে চলে; `end_turn`, `max_tokens`, `stop_sequence`, `refusal`-এ বের হয়।"
+      "front": "Subagent-এর brief-এ কী কী থাকবে?",
+      "back": "Objective, output format, কোন tool/উৎস, আর কাজের স্পষ্ট সীমানা।"
     },
     {
-      "front": "`tool_result` পাঠানোর সময় কী মেলাতে হয়?",
-      "back": "`tool_use_id` (ঠিক সেই `tool_use` block-এর id), আর আগের assistant response-এর পুরো content ইতিহাসে রাখতে হয়।"
+      "front": "Claude Managed Agents-এর চার মূল ধারণা?",
+      "back": "Agent (model, prompt, tool, MCP, skill), environment (কোথায় চলে), session (চলমান কাজ), events (আদান-প্রদানের বার্তা)।"
     },
     {
-      "front": "`pause_turn` এলে কী করবে?",
-      "back": "Server tool-এর ভেতরের loop সীমা ছুঁয়েছে; কাজ বাকি। থামা উত্তরসহ পুরো conversation আবার পাঠাও।"
+      "front": "Docs অনুযায়ী Messages API বনাম Managed Agents?",
+      "back": "Messages API custom agent loop ও সূক্ষ্ম নিয়ন্ত্রণের জন্য; Managed Agents লম্বা সময়ের ও asynchronous কাজের জন্য।"
     },
     {
-      "front": "Tool runner বনাম manual loop কখন?",
-      "back": "Tool runner loop ও error wrapping নিজে সামলায় (docs-এ beta); human approval, custom logging বা শর্তসাপেক্ষ চালানো দরকার হলে manual loop।"
+      "front": "HIPAA BAA বাধ্যতামূলক: Managed Agents চলবে?",
+      "back": "না, hosted Managed Agents stateful বলে ZDR/HIPAA-যোগ্য নয়; self-hosted harness নাও।"
     },
     {
-      "front": "Subagent-এর প্রধান সুবিধা কী কী?",
-      "back": "Context isolation, compression (শুধু সারাংশ ফেরত), parallelism ও separation of concerns।"
+      "front": "Self-hosted sandbox নিলে কী বদলায়, কী বদলায় না?",
+      "back": "Tool আর ফাইল তোমার worker-এ চলে; কিন্তু history ও tool result তবুও service-এ যায়, compliance coverage বদলায় না।"
     },
     {
-      "front": "Multi-agent-এর খরচ কেমন (Anthropic পরিমাপ)?",
-      "back": "Agent প্রায় ৪× আর multi-agent প্রায় ১৫× chat-এর token; তাই কাজের মূল্য ন্যায্য করলে তবেই।"
+      "front": "Agent SDK কি managed runtime?",
+      "back": "না, এটা library; তুমি নিজের infrastructure-এ চালাও, তাই self-hosted harness।"
     },
     {
-      "front": "Multi-agent কোন কাজে দুর্বল?",
-      "back": "যেখানে সবাইকে একই context ভাগ করতে হয় বা অনেক আন্তঃনির্ভরতা আছে, যেমন বেশিরভাগ coding কাজ।"
+      "front": "Tool-use loop কখন চালু রাখবে?",
+      "back": "যতক্ষণ stop_reason `tool_use` বা `pause_turn`; বাকি সবকিছুতে থামো, আর সবসময় hard iteration cap রাখো।"
     },
     {
-      "front": "Memory tool কী?",
-      "back": "Anthropic-schema client tool: Claude তোমার নিয়ন্ত্রিত ফাইলে তথ্য রাখে/আনে, conversation-এর বাইরেও; execution তোমার application-এর।"
+      "front": "একই tool একই input-এ বারবার, খালি ফল: কোন pattern?",
+      "back": "Loop termination: max iteration, repeat detector, আর `is_error` সহ অর্থবহ tool error।"
     },
     {
-      "front": "Tool result clearing কী, আর কী সতর্কতা?",
-      "back": "Context editing-এর কৌশল: পুরোনো tool result সরিয়ে placeholder বসানো। এটা prompt cache prefix অকেজো করে; docs-এ beta।"
+      "front": "Worker B-এর রিপোর্টে Worker A-এর তথ্য: রোগ কী?",
+      "back": "Subagent isolation নেই (shared context); প্রতিটা worker-এর আলাদা context আর ছোট সারাংশ ফেরত।"
     },
     {
-      "front": "LangGraph কী জন্য?",
-      "back": "Stateful, দীর্ঘ-চলা agent-এর low-level orchestration: state/node/edge graph, durable execution, human-in-the-loop, memory, streaming।"
+      "front": "পরের দিনের session গ্রাহকের পছন্দ জানে না: সমাধান?",
+      "back": "Memory pattern: memory tool (`/memories`) বা preference store, session শুরুতে পড়া; বড় context window নয়।"
     },
     {
-      "front": "PydanticAI-র মূল শক্তি?",
-      "back": "Typed agent loop: validated structured output, typed tool ও dependency injection; model-agnostic, Python।"
+      "front": "একই session-এ ৯০ turn পরে নিয়ম ভাঙে, input_tokens ১৭০k: সমাধান?",
+      "back": "Context-window management: tool output ছাঁটা, পুরোনো tool result-এর context editing, compaction।"
     },
     {
-      "front": "Strands Agents কী?",
-      "back": "তোমার নিজের process-এ চলা agent SDK (Python/TS): tools, multi-agent (swarm/graph/agents-as-tools), একাধিক model provider, OpenTelemetry।"
-    },
-    {
-      "front": "Framework নেওয়ার ব্যাপারে Anthropic-এর পরামর্শ?",
-      "back": "প্রথমে LLM API সরাসরি ব্যবহার করো; framework নিলে ভেতরে কী হচ্ছে বুঝে নাও, কারণ abstraction prompt ঢেকে debug কঠিন করে।"
+      "front": "Memory tool কোথায় চলে?",
+      "back": "Client-side: Claude অনুরোধ করে, তোমার app ফাইলের কাজ চালায়; path traversal আটকানো তোমার দায়িত্ব।"
     }
   ],
   "mcqs": [
     {
-      "question": "ChaiCart প্রতিদিন হাজার হাজার invoice-জাতীয় বার্তা প্রসেস করে। প্রতিটার ধাপ সবসময় একই: তথ্য বের করা, ফরম্যাট যাচাই, তারপর সারাংশ লেখা। দল ঠিক করছে autonomous agent বানাবে কারণ সেটা বেশি নমনীয়। সবচেয়ে ভালো পরামর্শ কোনটা?",
+      "question": "ChaiCart-এর finance দল refund প্রক্রিয়া Claude দিয়ে স্বয়ংক্রিয় করতে চায়। নিয়ম: delivered order-এর ৭ দিনের মধ্যে অনুরোধ, ৳২০০০-এর বেশি হলে মানুষের অনুমোদন। বহিরাগত auditor প্রতিটা refund-এ কোন নিয়মে সিদ্ধান্ত হয়েছে তার প্রমাণ চান, আর একই অনুরোধে প্রতিবার একই সিদ্ধান্ত চাই। Rafi প্রস্তাব দিয়েছে: সব refund tool সহ একটা autonomous agent। কোন architecture এই চাহিদার সাথে সবচেয়ে ভালো মেলে?",
       "options": [
-        "Autonomous agent বানাও, কারণ model নিজে পথ বাছলে ভুল কমে",
-        "Multi-agent system বানাও যাতে প্রতিটা ধাপের আলাদা agent থাকে",
-        "Prompt chaining workflow বানাও: ধাপগুলো code-এ ক্রমিক, মাঝে যাচাইয়ের gate সহ",
-        "কোনো LLM call না করে সব regex দিয়ে করো, কারণ LLM workflow-এ অচল"
+        "একটা autonomous agent, system prompt-এ নিয়মগুলো বিস্তারিত লিখে আর প্রতিটা tool call log করে",
+        "Orchestrator-workers: lead agent প্রতিটা refund-এ নীতি-বিশ্লেষণের জন্য subagent পাঠাবে",
+        "Workflow: Claude অনুরোধ শ্রেণিবিভাগ ও সারাংশ করবে, নিয়ম-যাচাই কোডে, ৳২০০০+ হলে মানুষের অনুমোদন, তারপর refund API",
+        "Evaluator-optimizer: একটা LLM সিদ্ধান্ত নেবে, আরেকটা নীতির সাথে মিলিয়ে বারবার যাচাই করবে"
       ],
       "answerIndexes": [2],
-      "explanation": "ধাপ আগে থেকে জানা ও স্থির, তাই prompt chaining workflow সবচেয়ে সরল ও predictable, আর Anthropic-এর নীতি সরল দিয়ে শুরু। Autonomous agent অনির্দিষ্ট ধাপের জন্য, এখানে বাড়তি খরচ ও ঝুঁকি। Multi-agent আরও বেশি token খায় অকারণে। Regex-এর অপশন অতিসরলীকরণ: summary লেখার ধাপে LLM দরকার।",
+      "explanation": "ধাপ জানা, টাকা নড়ে, auditor নিয়মের প্রমাণ চান, একই input-এ একই ফল দরকার: এগুলো workflow-এর দিকে ঠেলে, আর ঝুঁকির সিদ্ধান্ত deterministic কোড ও মানুষের হাতে। Autonomous agent-এ prompt-এর নিয়ম অনুরোধ মাত্র, পথ প্রতিবার বদলাতে পারে; log থাকলেও 'কোন নিয়মে' প্রমাণ দুর্বল। Orchestrator-workers এখানে over-engineering, উপ-কাজ অজানা নয়। Evaluator-optimizer সিদ্ধান্তকে LLM-এর বিচারেই রাখে, deterministic হয় না।",
       "domain": 1,
-      "skill": "Agent Architecture"
+      "skill": "Architecture and Runtime Selection"
     },
     {
-      "question": "একটা support সিস্টেমে গ্রাহকের সমস্যার ধরন আগে বলা যায় না: কখনও ৩টা order দেখতে হয়, কখনও একটাও না; প্রতিটা tool result দেখে পরের পদক্ষেপ ঠিক হয়; আর সফল সমাধান মাপা যায়। Select TWO: কোন দুটো বৈশিষ্ট্য এখানে agent-ভিত্তিক সমাধানের পক্ষে যুক্তি দেয়?",
+      "question": "ChaiCart-এর operations manager প্রতি সপ্তাহে একটা অভিযোগ-রিপোর্ট চান, কিন্তু প্রতিবার আলাদা প্রশ্ন: কোনো সপ্তাহে 'শুধু সিলেট', কোনো সপ্তাহে 'সিলেট, চট্টগ্রাম, খুলনা আর courier-ভিত্তিক তুলনা'। প্রতিটা অংশ স্বাধীনভাবে বিশ্লেষণ করা যায়, আর বিশ্লেষণে অনেক ticket পড়তে হয়। কোন pattern সবচেয়ে উপযুক্ত?",
       "options": [
-        "ধাপের সংখ্যা ও ক্রম input-এর ওপর নির্ভর করে, আগে hard-code করা যায় না",
-        "প্রতিটা ধাপে environment (tool result) থেকে ground-truth ফিডব্যাক পাওয়া যায় এবং সাফল্য মাপা যায়",
-        "Agent সবসময় workflow-এর চেয়ে সস্তা ও দ্রুত",
-        "Agent-এ compounding error হয় না, তাই guardrail লাগে না"
-      ],
-      "answerIndexes": [0, 1],
-      "explanation": "অনির্দিষ্ট ধাপ আর environment থেকে ফিডব্যাক: এ দুটোই Anthropic-এর agent-যোগ্য ক্ষেত্রের লক্ষণ। Agent সস্তা বা দ্রুত নয়: সে latency ও cost-এর বিনিময়ে মান কেনে। আর agent-এ ভুল জমে বলেই sandbox, সীমা ও guardrail দরকার।",
-      "domain": 1,
-      "skill": "Agent Architecture"
-    },
-    {
-      "question": "একটা research agent-এর lead agent-এর context window সার্চ রেজাল্টে ভরে যাচ্ছে। দল lead + subagent কাঠামো ভাবছে। Select TWO: subagent-এর কোন দুটো ভূমিকা এই সমস্যায় সরাসরি সাহায্য করে?",
-      "options": [
-        "প্রতিটা subagent নিজের আলাদা context window-তে একটা দিক খোঁজে, তাই lead-এর window ভরে না",
-        "Subagent শুধু সবচেয়ে দরকারি অংশ সংক্ষেপে lead-কে ফেরত দেয় (compression)",
-        "Subagent ব্যবহার করলে মোট token খরচ কমে যায়",
-        "Subagent-রা lead-এর পুরো context স্বয়ংক্রিয়ভাবে ভাগ করে নেয়, তাই সমন্বয় লাগে না"
-      ],
-      "answerIndexes": [0, 1],
-      "explanation": "Context isolation আর compression: এই দুটোই window-সমস্যার উত্তর। Anthropic-এর পরিমাপে multi-agent প্রায় ১৫× token খায়, কমে না। আর ভাগ-করা context ঠিক উল্টো: subagent-দের আলাদা window-ই তাদের সুবিধা, আর সমন্বয় একটা সত্যিকারের চ্যালেঞ্জ।",
-      "domain": 1,
-      "skill": "Agent Architecture"
-    },
-    {
-      "question": "একটা দল একটা বড় codebase-এ পরস্পর-জড়ানো একটা refactor-এর জন্য ১০টা subagent চালানোর পরিকল্পনা করছে, যাদের সবাইকে একই ফাইল ও সিদ্ধান্ত নিয়ে কাজ করতে হবে। কোন মূল্যায়ন সবচেয়ে সঠিক?",
-      "options": [
-        "চমৎকার: যত বেশি agent তত দ্রুত ও নির্ভুল",
-        "উপযুক্ত নয়: কাজটা shared-context ও আন্তঃনির্ভর, multi-agent-এর সমন্বয়-ঝামেলা ও প্রায় ১৫× token খরচ লাভকে ছাপিয়ে যেতে পারে; একটা agent বা ছোট কাঠামো ভালো",
-        "চমৎকার, কারণ subagent-রা real-time-এ নিখুঁত সমন্বয় করে",
-        "উপযুক্ত নয় কারণ subagent-এর আলাদা tool থাকতে পারে না"
-      ],
-      "answerIndexes": [1],
-      "explanation": "Anthropic-এর লেখা অনুযায়ী multi-agent breadth-first, স্বাধীন, সমান্তরাল কাজে ভালো; shared-context ও বহু-নির্ভরতার কাজে (বেশিরভাগ coding) দুর্বল। অপশন ক ও গ অতি-আশাবাদী (বর্তমান agent real-time সমন্বয়ে দুর্বল)। অপশন ঘ তথ্যগতভাবে ভুল।",
-      "domain": 1,
-      "skill": "Agent Architecture"
-    },
-    {
-      "question": "Rafi প্রস্তাব দিল FAQ-র প্রশ্নের উত্তর (ডেলিভারি এলাকা, খোলার সময়) দিতে একটা পূর্ণ agent loop বানাবে। প্রশ্নগুলো এক ধাপের আর উত্তর FAQ নথিতে আছে। সবচেয়ে ভালো প্রথম পদক্ষেপ কী?",
-      "options": [
-        "FAQ নথি prompt-এ দিয়ে (retrieval) একটা optimized LLM call চালিয়ে মান মাপা; কম পড়লে তবেই জটিলতা বাড়ানো",
-        "সরাসরি supervisor + পাঁচ subagent",
-        "একটা LangGraph graph দিয়ে শুরু করা কারণ framework-ছাড়া চলে না",
-        "Evaluator-optimizer loop বসানো যেন কখনও ভুল না হয়"
+        "Orchestrator-workers: lead প্রশ্ন দেখে কয়টা আর কোন worker লাগবে ঠিক করবে, প্রতিটা worker আলাদা context-এ পড়ে সারাংশ দেবে",
+        "Parallelization (sectioning): কোডে প্রতিটা শহরের জন্য আগে থেকে একটা স্থির call বানিয়ে রাখা, সব সপ্তাহে সবগুলো চালানো",
+        "Prompt chaining: শহরগুলো একটার পর একটা একই conversation-এ বিশ্লেষণ, প্রতিটার পরে gate",
+        "Routing: প্রশ্নটা classify করে একটা বিশেষ রিপোর্ট-prompt-এ পাঠানো"
       ],
       "answerIndexes": [0],
-      "explanation": "Anthropic: সরলতম সমাধানে শুরু করো; প্রায়ই retrieval+উদাহরণসহ একটা call-ই যথেষ্ট, আর জটিলতা মাপা ফলাফলে প্রমাণ হলে যোগ হবে। অন্য অপশনগুলো এক-ধাপের কাজে অপ্রয়োজনীয় খরচ ও জটিলতা।",
+      "explanation": "উপ-কাজের সংখ্যা ও ধরন প্রতিটা input-এ বদলায়: orchestrator-workers-এর সংজ্ঞাই এটা, আর worker-দের আলাদা context ticket-এর ভার lead থেকে দূরে রাখে। Sectioning-এ ভাগ আগে থেকে স্থির; অপ্রয়োজনীয় শহরও চলবে আর নতুন তুলনা (courier) ধরবে না। Chaining এক context-এ সব জমায়, অংশগুলো স্বাধীন হলেও ক্রমিক করে latency বাড়ায়। Routing একটা পথ বাছে, প্রশ্নকে ভাগ করে না।",
       "domain": 1,
-      "skill": "Agent Architecture"
+      "skill": "Architecture and Runtime Selection"
     },
     {
-      "question": "Chai-Bot-এর refund-অস্বীকারের চিঠি লেখা হয়। চিঠিতে policy ধারার উদ্ধৃতি, ভদ্র tone আর মিথ্যা প্রতিশ্রুতি না থাকা: এই তিন মানদণ্ড স্পষ্ট। প্রথম খসড়া প্রায়ই একটা মানদণ্ডে ফেল করে, আর নির্দিষ্ট ফিডব্যাক পেলে ঠিক হয়ে যায়। কোন pattern সবচেয়ে মানানসই?",
+      "question": "ChaiCart একটা হাসপাতালের সাথে 'রোগীর জন্য চা-পরামর্শ' সেবা চালু করছে; চুক্তিতে HIPAA Business Associate Agreement (BAA) বাধ্যতামূলক। Agent-কে রোগীর খাদ্য-তালিকা পড়ে কয়েকটা tool call করতে হবে, প্রতি session কয়েক মিনিট। দল Claude Managed Agents-এর cloud environment ব্যবহার করতে চায় কারণ infra কম লাগে। কোন সিদ্ধান্ত সবচেয়ে সঠিক?",
       "options": [
-        "Routing",
-        "Sectioning-ধরনের parallelization",
-        "Evaluator-optimizer: একটা call লেখে, আরেকটা rubric-এ যাচাই করে ফিডব্যাক দেয়, সীমিত round-এ",
-        "Autonomous agent যার কোনো থামার শর্ত নেই"
+        "Managed Agents cloud environment, কারণ প্রতি session আলাদা container ডেটা বিচ্ছিন্ন রাখে",
+        "Managed Agents-এ self-hosted sandbox, কারণ tool নিজের server-এ চললে HIPAA coverage পাওয়া যায়",
+        "Managed Agents cloud, আর প্রতিটা session শেষে API দিয়ে মুছে ফেলা, যাতে ডেটা জমা না থাকে",
+        "নিজের infrastructure-এ self-hosted harness (Messages API loop বা Agent SDK), কারণ hosted Managed Agents HIPAA-যোগ্য নয়"
       ],
-      "answerIndexes": [2],
-      "explanation": "স্পষ্ট মানদণ্ড আর ফিডব্যাকে উন্নতি: এটাই evaluator-optimizer-এর আদর্শ ক্ষেত্র (সাথে max round)। Routing ও sectioning ফিডব্যাক-loop দেয় না। থামার শর্তহীন agent অনর্থক ঝুঁকিপূর্ণ।",
+      "answerIndexes": [3],
+      "explanation": "Docs অনুযায়ী Managed Agents stateful, তাই ZDR বা HIPAA BAA-র যোগ্য নয়, সব sub-feature-এ। নিজের harness-এ data handling তোমার নিয়ন্ত্রণে। Container-বিচ্ছিন্নতা নিরাপত্তা দেয়, compliance coverage নয়। Self-hosted sandbox-এও history আর tool result service-এ যায়, আর docs স্পষ্ট বলে এটা compliance coverage বদলায় না। পরে মুছে ফেলা যায় ঠিক, কিন্তু তাতে feature-টা HIPAA-যোগ্য হয়ে যায় না।",
       "domain": 1,
-      "skill": "Agent Patterns and Frameworks"
+      "skill": "Architecture and Runtime Selection"
     },
     {
-      "question": "একজন developer parallelization আর orchestrator-workers গুলিয়ে ফেলছে। Chai-Bot-এ \"গত তিন মাসের দেরি-হওয়া সব অর্ডারের কারণ বিশ্লেষণ করো\" কাজে কতগুলো worker লাগবে তা অর্ডার সংখ্যা দেখে LLM ঠিক করবে। এটা কোনটা, কেন?",
+      "question": "Chai-Bot-এর order-status উত্তর এখন একটা call-এ ১.৫ সেকেন্ডে আসে। Rafi এটাকে orchestrator + ৫ subagent-এ (order, courier, আবহাওয়া, ট্রাফিক, promo) বদলাতে চায় যাতে উত্তর 'আরও সমৃদ্ধ' হয়। Nusrat Apu ঝুঁকি জানতে চান। এই বদলের সবচেয়ে সম্ভাব্য দুটো পরিণাম কোনগুলো? Select TWO.",
       "options": [
-        "Parallelization (sectioning), কারণ worker একসাথে চলে",
-        "Orchestrator-workers, কারণ subtask-এর সংখ্যা ও বিষয় runtime-এ orchestrator LLM ঠিক করে, আগে থেকে নয়",
-        "Prompt chaining, কারণ ফল জোড়া হয়",
-        "Evaluator-optimizer, কারণ ফল যাচাই হয়"
+        "প্রতিটা subagent আলাদা context-এ চলায় tool permission আর আলাদাভাবে দিতে হবে না",
+        "মোট token ব্যবহার কয়েক গুণ বাড়বে, কারণ multi-agent system single call-এর চেয়ে অনেক বেশি token খায়",
+        "নির্ভুলতা নিশ্চিতভাবে বাড়বে, কারণ multi-agent সবসময় single agent-কে ছাড়িয়ে যায়",
+        "Brief লেখা, worker চালানো আর ফল জোড়া লাগানোর coordination overhead-এ latency বাড়বে",
+        "Prompt caching চালু থাকলে অতিরিক্ত token-এর খরচ পুরোপুরি শূন্য হয়ে যাবে"
+      ],
+      "answerIndexes": [1, 3],
+      "explanation": "সহজ, এক-ধাপের প্রশ্নে multi-agent অনেক গুণ token (Anthropic-এর research system-এ chat-এর ~১৫ গুণ) আর সমন্বয়ের সময় যোগ করে। আলাদা context মানে আলাদা permission নয়; least privilege আলাদাভাবে দিতে হয়। Multi-agent-এর ৯০.২% লাভ ছিল breadth-first research কাজে, সব কাজে নিশ্চিত নয়। Caching পুনরাবৃত্ত prefix-এর খরচ কমায়, worker-দের নতুন input আর output-এর খরচ শূন্য করে না।",
+      "domain": 1,
+      "skill": "Architecture and Runtime Selection"
+    },
+    {
+      "question": "ChaiCart-এর accounting দল একটা agent চায় যা প্রতি মাসের হিসাবের ফাইল ঘেঁটে অমিল খুঁজবে। Security নীতি: হিসাবের ফাইল আর internal ledger service অফিস network-এর বাইরে যেতে পারবে না, আর shell কমান্ড নিজেদের audit-করা host-এ চলতে হবে। দল নিজে agent loop বানাতে বা রক্ষণাবেক্ষণ করতে চায় না। কোন execution environment সবচেয়ে উপযুক্ত?",
+      "options": [
+        "Claude Managed Agents-এর cloud environment, network rule দিয়ে ledger service-এর IP allowlist করে",
+        "Claude Managed Agents-এর self-hosted sandbox: agent loop Anthropic-এর দিকে, bash ও file tool ChaiCart-এর নিজের worker-এ",
+        "Messages API-তে একটা call, পুরো হিসাবের ফাইল prompt-এ বসিয়ে",
+        "Claude Code-এর web session, repo-তে হিসাবের ফাইল রেখে"
       ],
       "answerIndexes": [1],
-      "explanation": "মূল পার্থক্য: parallelization-এ subtask তুমি আগে থেকে ঠিক করে রাখো; orchestrator-workers-এ model নির্দিষ্ট input দেখে সেগুলো ঠিক করে। একসাথে চলা বা ফল জোড়া একা নির্ধারক নয়।",
+      "explanation": "Self-hosted sandbox-এ tool আর ফাইল তোমার worker-এ চলে, internal service ছোঁয়া যায়, আর host তুমি configure, log, audit করো; loop বানাতে হয় না। মনে রাখো tool-এর ফেরত ফল তবুও service-এ যায়। Cloud environment-এ ফাইল Anthropic-এর sandbox-এ যায়, যা নীতি ভাঙে, আর internal service public নয়। একটা call-এ পুরো ফাইল পাঠালে ফাইল network ছাড়ে, আর বহু-ধাপের অনুসন্ধান হয় না। Cloud-এর web session-এও ফাইল বাইরে যায়।",
       "domain": 1,
-      "skill": "Agent Patterns and Frameworks"
+      "skill": "Architecture and Runtime Selection"
     },
     {
-      "question": "একটা দল এমন agent workflow বানাচ্ছে যা অনেক ধাপের, দীর্ঘক্ষণ চলে, মাঝে একজন মানুষের অনুমোদনের জন্য থামবে এবং ব্যর্থতার পর আগের অবস্থা থেকে resume করতে হবে। তারা স্পষ্ট state ও control flow চায়। কোনটা এই চাহিদার সবচেয়ে কাছের?",
+      "question": "Chai-Bot refund অস্বীকারের চিঠি লেখে। মান-নিয়ন্ত্রণ দল তিনটা স্পষ্ট মাপকাঠি দিয়েছে: নীতির ধারা উল্লেখ, ভদ্র স্বর, কোনো ভুল প্রতিশ্রুতি নয়। এখন প্রায় ২০% চিঠি একটা না একটা মাপকাঠিতে ফেল করে, আর দেখা গেছে নির্দিষ্ট মতামত পেলে Claude চিঠি ঠিক করতে পারে। কোন pattern যোগ করা সবচেয়ে উপযুক্ত?",
       "options": [
-        "LangGraph-জাতীয় graph runtime: shared state, node, edge, durable execution ও human-in-the-loop",
-        "শুধু একটা একক `messages.create` call",
-        "PydanticAI-র output validation একাই (resume ও human pause-এর জন্য নয়)",
-        "কোনো checkpoint ছাড়া একটা while loop, কারণ framework ক্ষতিকর"
+        "Voting: একই চিঠি তিনবার লিখিয়ে যেটা সবচেয়ে বেশি মিলে সেটা পাঠানো",
+        "Routing: চিঠির ধরন অনুযায়ী আলাদা বিশেষ prompt-এ পাঠানো",
+        "Evaluator-optimizer: generator লিখবে, evaluator তিন মাপকাঠিতে মতামত দেবে, সর্বোচ্চ ৩ round পর্যন্ত ঠিক করা হবে",
+        "Autonomous agent: Claude নিজে ঠিক করবে কখন চিঠি যথেষ্ট ভালো হয়েছে, কোনো round সীমা ছাড়া"
+      ],
+      "answerIndexes": [2],
+      "explanation": "পরিষ্কার মাপকাঠি + মতামতে মাপা যায় এমন উন্নতি = evaluator-optimizer-এর হুবহু শর্ত, আর সর্বোচ্চ round loop-কে বাঁধে। Voting স্বাধীন কয়েকটা খসড়া থেকে বাছে, কিন্তু নির্দিষ্ট মতামত দিয়ে ভুল ঠিক করে না, আর তিনটাই একই ভুল করতে পারে। Routing ধরন ভাগ করে, মান পরীক্ষা করে না। সীমাহীন agent loop খরচ ও termination-এর ঝুঁকি আনে।",
+      "domain": 1,
+      "skill": "Architecture and Runtime Selection"
+    },
+    {
+      "question": "ChaiCart প্রতি রাতে ২–৩ ঘণ্টা ধরে ৫০০০ পাতার product catalog পরীক্ষা করতে চায়: Python script দিয়ে ছবি যাচাই, ভাঙা link আর ভুল দাম খোঁজা, শেষে রিপোর্ট। দলে কোনো infra engineer নেই, আর ডেটা public catalog, কোনো compliance বাধা নেই। Claude Managed Agents-এর কোন দুটো বৈশিষ্ট্য এই কাজের সাথে সবচেয়ে সরাসরি মেলে? Select TWO.",
+      "options": [
+        "মিনিট থেকে ঘণ্টা চলা session, প্রতি session-এ package বসানো cloud sandbox যেখানে agent কোড চালাতে পারে",
+        "Scheduled deployments দিয়ে cron schedule-এ নিয়মিত agent run",
+        "Zero Data Retention-যোগ্যতা, যাতে catalog-এর কিছু জমা না থাকে",
+        "General availability-র স্থিতিশীলতা, তাই release-এর মাঝে আচরণ বদলাবে না",
+        "Model ChaiCart-এর নিজের hardware-এ চলে, তাই latency কম"
+      ],
+      "answerIndexes": [0, 1],
+      "explanation": "Docs Managed Agents-কে লম্বা সময়ের কাজ, cloud sandbox আর scheduled execution-এর জন্য উপযুক্ত বলে, আর loop/sandbox বানাতে হয় না: infra দল ছাড়া এটাই দরকার। Managed Agents stateful, ZDR-যোগ্য নয়। এটা beta, docs বলে আচরণ release-এর মাঝে বদলাতে পারে। Model কখনো তোমার hardware-এ চলে না; self-hosted sandbox-এও শুধু tool চলে।",
+      "domain": 1,
+      "skill": "Architecture and Runtime Selection"
+    },
+    {
+      "question": "ChaiCart-এর research orchestrator 'নভেম্বরে অভিযোগ বাড়ার কারণ' খুঁজতে তিনটা subagent পাঠায়, প্রতিটাকে brief: 'অভিযোগগুলো বিশ্লেষণ করো'। Trace দেখায় দুটো subagent একই সিলেটের ticket পড়েছে, একটা অক্টোবরের ডেটা খুঁজেছে, আর কেউ courier log দেখেনি। মোট token প্রত্যাশার দ্বিগুণ। কোন পরিবর্তন সবচেয়ে সরাসরি সমস্যা ঠিক করে?",
+      "options": [
+        "Subagent সংখ্যা তিন থেকে ছয় করা, যাতে কোনো দিক বাদ না পড়ে",
+        "Orchestrator-কে আরও বড় context window-এর model দেওয়া",
+        "প্রতিটা subagent-কে orchestrator-এর পুরো conversation history পাঠানো",
+        "প্রতিটা brief-এ স্পষ্ট objective (শহর ও মাস), কোন tool/উৎস, সীমানা (অন্যের এলাকা নয়) আর output format দেওয়া"
+      ],
+      "answerIndexes": [3],
+      "explanation": "অস্পষ্ট brief-এ subagent-রা কাজ দুবার করে, ভুল সময়কাল খোঁজে, আর ফাঁক থাকে: Anthropic-এর research system-এর লেখায় এই ব্যর্থতা আর সমাধান (objective, output format, tool নির্দেশ, সীমানা) দুটোই আছে। বেশি subagent একই অস্পষ্টতায় আরও duplicate আর token আনে। বড় context orchestrator-এর ধারণক্ষমতা বাড়ায়, brief ঠিক করে না। পুরো history পাঠালে isolation-এর লাভ নষ্ট হয় আর token আরও বাড়ে।",
+      "domain": 1,
+      "skill": "Architecture and Runtime Selection"
+    },
+    {
+      "question": "Chai-Bot-এর একটা trace:\n```text\nturn 7  tool_use get_order {\"order_id\":\"CC-1042\"}  → tool_result \"\"\nturn 8  tool_use get_order {\"order_id\":\"CC-1042\"}  → tool_result \"\"\n... (একই জিনিস)\nturn 60 gateway timeout after 300s\n```\nDB-তে CC-1042 নেই; handler খুঁজে না পেলে খালি string ফেরত দেয়। Loop কোড `while True:` দিয়ে লেখা, শুধু `end_turn`-এ break। কোন পরিবর্তন সবচেয়ে সরাসরি সমস্যা ঠিক করে?",
+      "options": [
+        "Gateway timeout ৩০০ থেকে ৬০০ সেকেন্ড করা, যাতে Claude উত্তর শেষ করার সময় পায়",
+        "Loop-এ hard iteration cap আর একই call-এর detector যোগ করা, আর না-পাওয়া order-এ `is_error: true` সহ স্পষ্ট বার্তা ফেরত দেওয়া",
+        "আরও সক্ষম model-এ বদলানো, যাতে Claude নিজেই বুঝে থামে",
+        "System prompt-এ লেখা: 'একই tool দুবারের বেশি ডাকবে না'"
+      ],
+      "answerIndexes": [1],
+      "explanation": "এটা tool-use loop termination-এর অভাব: কোনো সীমা নেই, পুনরাবৃত্তি ধরা হয় না, আর খালি ফল ব্যর্থতাকে লুকায়, তাই Claude আবার চেষ্টা করে। Hard cap + detector + অর্থবহ error কারণটা সরাসরি সারায়। Timeout বাড়ালে একই loop আরও লম্বা চলে। বড় model লক্ষণ কমাতে পারে কিন্তু কাঠামোর নিশ্চয়তা দেয় না। Prompt-এর নির্দেশ অনুরোধ, deterministic সীমা নয়।",
+      "domain": 1,
+      "skill": "Agent Pattern Diagnosis"
+    },
+    {
+      "question": "Chai-Bot-এ server-side web search tool যোগ করা হয়েছে। গ্রাহক 'এ বছরের Darjeeling first flush-এর বাজারদর' জানতে চাইলে মাঝে মাঝে উত্তর আসে শুধু 'আমি এখন পর্যন্ত যা পেয়েছি:' তারপর কিছু নেই। Log-এ সেই response-গুলোর `stop_reason: \"pause_turn\"`। কোড: `if resp.stop_reason == \"tool_use\": run_tools() else: return resp.content[-1].text`। কোন পরিবর্তন সবচেয়ে সরাসরি সমস্যা ঠিক করে?",
+      "options": [
+        "`pause_turn` এলে assistant-এর content যেমন আছে messages-এ যোগ করে, নতুন user message ছাড়া একই tools দিয়ে আবার পাঠানো, একটা সীমিত সংখ্যা পর্যন্ত",
+        "`max_tokens` বাড়িয়ে দেওয়া, যাতে উত্তর কাটা না পড়ে",
+        "`pause_turn` এলে user message হিসেবে 'please continue' যোগ করে আবার পাঠানো",
+        "Web search tool সরিয়ে Claude-এর নিজের জ্ঞান থেকে দাম বলতে বলা"
       ],
       "answerIndexes": [0],
-      "explanation": "LangGraph-এর docs অনুযায়ী এটি stateful, দীর্ঘ-চলা agent-এর low-level orchestration, durable execution ও human-in-the-loop সহ। PydanticAI-র মূল শক্তি typed/validated output (জটিল flow-এর জন্য আলাদা graph package আছে)। একক call বা সরল loop checkpoint/resume দেয় না। 'framework ক্ষতিকর' বলাটা চরম: সুবিধা আছে, কেবল ভেতরটা বুঝে নিতে হয়।",
+      "explanation": "`pause_turn` মানে server-এর ভেতরের sampling loop iteration সীমায় থেমেছে, কাজ বাকি; docs বলে content অপরিবর্তিত রেখে নতুন user message ছাড়া আবার পাঠাও, bounded loop-এ। কোডের ভুল হলো termination শর্ত: tool_use ছাড়া সব কিছুকে শেষ ধরা। `max_tokens` এখানে কারণ নয় (stop_reason সেটা বলছে না)। নতুন user message যোগ করা docs-এর নির্দেশের উল্টো। Tool সরালে তথ্য পুরোনো বা ভুল হবে।",
       "domain": 1,
-      "skill": "Agent Patterns and Frameworks"
+      "skill": "Agent Pattern Diagnosis"
     },
     {
-      "question": "একজন tech lead agent-এ framework বাছাই নিয়ে নির্দেশনা দিচ্ছেন। Select TWO: Anthropic-এর 'Building effective agents' পরামর্শের সাথে কোন দুটো মেলে?",
+      "question": "Rafi-র loop:\n```python\nwhile resp.stop_reason != \"end_turn\":\n    resp = client.messages.create(model=MODEL, max_tokens=512, messages=messages, tools=TOOLS)\n```\nএকটা লম্বা রিপোর্ট-অনুরোধে log দেখায় `stop_reason: max_tokens` টানা ৪০ বার, প্রতিবার একই জায়গায় কাটা উত্তর, আর bill ৪০ গুণ। কোন দুটো পরিবর্তন loop-কে সবচেয়ে সরাসরি নিরাপদ করে? Select TWO.",
       "options": [
-        "প্রথমে LLM API সরাসরি ব্যবহার করে শুরু করো, কারণ অনেক pattern কয়েক লাইনে হয়",
-        "Framework নিলে তার ভেতরের কাজ বুঝে নাও, কারণ ভুল ধারণা ভুলের সাধারণ উৎস",
-        "Framework সবসময় abstraction বাড়িয়ে debug সহজ করে, তাই সর্বদা নাও",
-        "Agent বানাতে framework বাধ্যতামূলক, নইলে tool use কাজ করে না"
+        "প্রতিটা `stop_reason` আলাদাভাবে handle করা: `tool_use`-এ tool চালানো, `max_tokens`-এ সীমা বাড়ানো বা continue, অন্যগুলোতে থামা",
+        "HTTP timeout বাড়ানো, যাতে প্রতিটা call শেষ হওয়ার সময় পায়",
+        "System prompt-এ লেখা 'সবসময় উত্তর পুরো শেষ করবে'",
+        "Loop-এ একটা hard iteration cap বসানো, সীমায় পৌঁছালে log করে মানুষের কাছে পাঠানো",
+        "আরও বড় context window-এর model-এ বদলানো"
       ],
-      "answerIndexes": [0, 1],
-      "explanation": "লেখাটা সরাসরি API দিয়ে শুরু করতে ও framework-এর ভেতরটা বুঝতে বলে। গ ভুল: বাড়তি abstraction prompt/response ঢেকে debug কঠিন করতে পারে। ঘ ভুল: tool use সরাসরি Messages API-তেই চলে (আমরা এই chapter-এ plain loop বানিয়েছি)।",
+      "answerIndexes": [0, 3],
+      "explanation": "Loop শুধু `end_turn`-এর অপেক্ষা করে, তাই `max_tokens` (বা `refusal`) এলে অন্ধভাবে একই অনুরোধ বারবার যায়: termination pattern ভুলভাবে বসানো। প্রতিটা stop_reason-এর সঠিক handling আর hard cap দুটো মিলে সমস্যা সারায়। Timeout-এর সাথে এর সম্পর্ক নেই। Prompt-এর অনুরোধ output সীমা বদলায় না। Context window বড় করলে output-এর `max_tokens` সীমা বদলায় না।",
       "domain": 1,
-      "skill": "Agent Patterns and Frameworks"
+      "skill": "Agent Pattern Diagnosis"
     },
     {
-      "question": "দীর্ঘ চলা একটা agent-এর window ক্রমে পুরোনো tool result-এ ভরে যাচ্ছে, কিন্তু কিছু সিদ্ধান্ত পরের session-এও লাগবে। কোন সংমিশ্রণ সবচেয়ে মানানসই?",
+      "question": "ChaiCart-এর অভিযোগ-বিশ্লেষণ ব্যবস্থার trace:\n```text\n[lead] delegate worker_A \"সিলেট\"\n[lead] delegate worker_B \"চট্টগ্রাম\"\n[worker_B] \"সিলেটের মতো এখানেও courier X দায়ী\"   (চট্টগ্রামে courier X কাজ করে না)\n[lead] input_tokens: 12k → 96k → 151k\n```\nকোড দেখায় দুই worker একই `messages` list-এ পালাক্রমে চলে, আর প্রতিটা worker-এর সব tool result lead-এর ইতিহাসেও থাকে। কোন pattern নেই, আর কোন পরিবর্তন সবচেয়ে সরাসরি সারায়?",
       "options": [
-        "সব tool result চিরকাল রাখা, কারণ মুছলে তথ্য হারায়",
-        "পুরোনো tool result সরানো/সারাংশ করা (clearing বা compaction) আর স্থায়ী তথ্য memory ফাইলে লেখা",
-        "Temperature বাড়ানো যেন model কম মনে রাখে",
-        "প্রতি tool call-এ নতুন Claude account খোলা"
+        "Memory: worker-দের ফল `/memories`-এ লিখে পরের দিন পড়া",
+        "Loop termination: প্রতিটা worker-এর tool call সংখ্যা ৫-এ সীমিত করা",
+        "Context-window management: lead-এ compaction চালু করা, যাতে ১৫১k-এর আগে সারাংশ হয়",
+        "Subagent isolation: প্রতিটা worker-কে নিজের আলাদা context-এ চালানো আর lead-এ শুধু ছোট structured সারাংশ ফেরত দেওয়া"
       ],
-      "answerIndexes": [1],
-      "explanation": "Context management (পুরোনো অংশ সরানো/সংক্ষিপ্ত করা) window হালকা রাখে, আর memory tool (তোমার নিয়ন্ত্রিত ফাইল) window-র বাইরে স্থায়ী তথ্য রাখে। সবকিছু রেখে দিলে window ভরে (আর context rot হয়)। Temperature-এর সাথে স্মৃতির সম্পর্ক নেই, আর শেষ অপশনটি অর্থহীন।",
+      "answerIndexes": [3],
+      "explanation": "Worker B, Worker A-এর ফল দেখে নকল করছে আর কাঁচা tool result lead-এ জমছে: shared context pollution, অর্থাৎ isolation নেই। আলাদা context + সংক্ষিপ্ত ফেরত দুটো লক্ষণই সারায়। Memory session-এর মাঝের সমস্যার জন্য। Tool call সীমা দূষণ থামায় না। Compaction lead-এর ফোলা কমাতে পারে, কিন্তু worker-দের মধ্যে চুইয়ে পড়া থামায় না; কারণের চেয়ে লক্ষণের চিকিৎসা।",
       "domain": 1,
-      "skill": "Agent Patterns and Frameworks"
+      "skill": "Agent Pattern Diagnosis"
     },
     {
-      "question": "Rafi-র agent loop কখনও কখনও একই tool বারবার ডেকে ১৪ বার ঘোরে এবং বিল বাড়ায়। loop-টা `while True` দিয়ে লেখা, শুধু `stop_reason == \"end_turn\"`-এ বের হয়। কোন সংশোধন সবচেয়ে উপযুক্ত?",
+      "question": "Chai-Bot-এর দুটো session:\n```text\n[2026-12-01] user: আমি ডায়াবেটিক, সবসময় চিনি ছাড়া মশলা চা দেবেন\n[2026-12-01] bot:  অবশ্যই, মনে রাখলাম!\n[2026-12-03] user: গতবারের মতো অর্ডার দিন\n[2026-12-03] bot:  কোন চা? চিনি কতটুকু?\n```\nপ্রতিটা session খালি `messages` দিয়ে শুরু হয়; ৩ তারিখের session-এর input_tokens ২১৪০। কোন পরিবর্তন সবচেয়ে সরাসরি সমস্যা ঠিক করে?",
       "options": [
-        "`while True` রেখে temperature কমানো",
-        "সর্বোচ্চ iteration (এবং বাজেট/সময়) সীমা বসানো, `tool_use` ছাড়া যেকোনো stop reason-এ (`max_tokens`, `refusal` সহ) বের হয়ে সামলানো, আর সদৃশ tool-এর description পরিষ্কার করা",
-        "Tool result পাঠানো বন্ধ করা যাতে model ঘুরতে না পারে",
-        "সব tool সরিয়ে দিয়ে model-কে অনুমান করতে দেওয়া"
-      ],
-      "answerIndexes": [1],
-      "explanation": "Anthropic থামার শর্ত (যেমন max iteration) সুপারিশ করে; docs অনুযায়ী loop `tool_use` ছাড়া যেকোনো stop reason-এ বের হয়, যা কোডকে সামলাতে হয়। অস্পষ্ট tool description-ও ঘোরার কারণ। Temperature এই সমস্যার সমাধান নয় (আর নতুন Opus model-এ (Opus 4.7 থেকে) non-default মান 400 error দেয়)। `tool_result` না পাঠালে conversation বৈধই থাকে না।",
-      "domain": 1,
-      "skill": "Agent Construction with Claude"
-    },
-    {
-      "question": "Chai-Bot-এর refund tool চালানোর আগে প্রতিবার একজন মানুষের অনুমোদন লাগবে এবং প্রতিটা call log হবে। কোন নির্মাণ-পদ্ধতি সবচেয়ে মানানসই?",
-      "options": [
-        "SDK-র tool runner, কারণ সে সব স্বয়ংক্রিয় করে অনুমোদনসহ",
-        "Manual agent loop: `tool_use` পেলে refund tool চালানোর আগে থেমে অনুমোদন নাও, log করো, তারপর `tool_result` পাঠাও",
-        "Server tool `web_search` চালু করা",
-        "System prompt-এ \"অনুমোদন ছাড়া refund করবে না\" লিখে দেওয়া, loop বদল ছাড়াই"
-      ],
-      "answerIndexes": [1],
-      "explanation": "Docs বলে human-in-the-loop অনুমোদন, custom logging বা শর্তসাপেক্ষ চালানোর জন্য manual loop ব্যবহার করো; tool runner এগুলো ছাড়া স্বয়ংক্রিয় loop-এর জন্য। শুধু prompt-এর নির্দেশ কোড-স্তরের গ্যারান্টি নয়। `web_search` অপ্রাসঙ্গিক।",
-      "domain": 1,
-      "skill": "Agent Construction with Claude"
-    },
-    {
-      "question": "Manual tool-use loop-এ Claude `stop_reason: \"tool_use\"` দিয়ে একটা `tool_use` block ফেরত দিয়েছে। Select TWO: পরের request-এ তোমাকে কোন দুটো জিনিস পাঠাতে হবে?",
-      "options": [
-        "আগের assistant response-এর content (tool_use block সহ) conversation ইতিহাসে",
-        "একটা user message যাতে মিলানো `tool_use_id` সহ `tool_result` block আছে",
-        "শুধু tool-এর নাম ও ফলাফল, আগের ইতিহাস ছাড়া (API নিজেই মনে রাখে)",
-        "`stop_reason`-কে `end_turn` লিখে বদলে দেওয়া"
-      ],
-      "answerIndexes": [0, 1],
-      "explanation": "Docs-এর ধাপ: আগের messages + assistant-এর উত্তর + user message-এ `tool_result` (id মিলিয়ে)। Messages API stateless, তাই ইতিহাস ছাড়া পাঠানো ভুল (গ)। `stop_reason` response-এর ক্ষেত্র, তুমি লিখে বদলাও না (ঘ)।",
-      "domain": 1,
-      "skill": "Agent Construction with Claude"
-    },
-    {
-      "question": "একটা agent-এ server tool `web_search` চালু আছে। একটা response `stop_reason: \"pause_turn\"` নিয়ে এল। কী করা উচিত?",
-      "options": [
-        "এটাকে চূড়ান্ত উত্তর ধরে গ্রাহককে দেখানো",
-        "একটা ভুল ধরে loop থামিয়ে error দেখানো",
-        "থেমে-যাওয়া response সহ পুরো conversation আবার পাঠানো, যাতে model যেখানে থেমেছিল সেখান থেকে চালিয়ে যায়",
-        "`web_search`-এর জন্য নিজে `tool_result` বানিয়ে পাঠানো"
+        "Compaction চালু করা, যাতে পুরোনো কথোপকথনের সারাংশ থাকে",
+        "আরও বড় context window-এর model-এ বদলানো",
+        "Memory pattern যোগ করা: memory tool (বা preference store) দিয়ে পছন্দ লিখে রাখা আর প্রতি session-এর শুরুতে পড়া",
+        "System prompt-এ লেখা: 'গ্রাহকের পছন্দ সবসময় মনে রাখবে'"
       ],
       "answerIndexes": [2],
-      "explanation": "Server tool-এর ভেতরের loop-এর iteration সীমা আছে; সীমায় `pause_turn` আসে, মানে কাজ অসম্পূর্ণ, তাই conversation আবার পাঠাতে হয়। Server tool-এর `tool_result` তুমি বানাও না (Anthropic চালায়)। চূড়ান্ত ধরে নিলে অসম্পূর্ণ উত্তর যায়।",
+      "explanation": "সমস্যা session-এর মাঝে: নতুন session-এ আগের কিছুই পাঠানো হয় না, আর 'মনে রাখলাম' কোথাও লেখা হয়নি। Memory tool/preference store তথ্য session-এর বাইরে রাখে আর শুরুতে ফিরিয়ে আনে। Compaction এক session-এর ভেতরের কৌশল। Context window যত বড়ই হোক, নতুন session খালি শুরু হয়। Prompt-এর নির্দেশ Claude-কে স্মৃতি দেয় না।",
       "domain": 1,
-      "skill": "Agent Construction with Claude"
+      "skill": "Agent Pattern Diagnosis"
     },
     {
-      "question": "Agent বারবার ফাইল-সম্পর্কিত tool ভুল path দিয়ে ডাকছে (সে প্রায়ই relative path ব্যবহার করে ভুল ডিরেক্টরিতে চলে যায়)। Anthropic-এর উপদেশের আলোকে কোন সমাধান সবচেয়ে কার্যকর?",
+      "question": "একটা দীর্ঘ support session-এর trace:\n```text\nsystem: ৳২০০০-এর বেশি refund হলে request_human_approval ডাকবে\nturn 1–20  fetch_product_page → প্রতিটা ফল ~৯০০০ token কাঁচা HTML\nturn 21    input_tokens: 188,400\nturn 22    tool_use issue_refund {\"amount\": 3500}\n```\nছোট session-এ Chai-Bot নিয়মটা ঠিকঠাক মানে। এই trace-এ সবচেয়ে সম্ভাব্য missing pattern কোনটা, আর কোন পরিবর্তন সবচেয়ে সরাসরি সারায়?",
       "options": [
-        "আরও বড় model-এ সরে যাওয়া ও tool অপরিবর্তিত রাখা",
-        "Tool-কে এমনভাবে বদলানো যাতে absolute path বাধ্যতামূলক হয় (poka-yoke) এবং description-এ স্পষ্ট ব্যবহার ও edge case লেখা",
-        "Loop-এর max iteration বাড়ানো যাতে ভুল শোধরানোর সুযোগ পায়",
-        "Tool-এর description মুছে দেওয়া যাতে model বিভ্রান্ত না হয়"
+        "Memory: নিয়মটা `/memories`-এ লিখে প্রতি session-এর শুরুতে পড়ানো",
+        "Context-window management: tool-কে শুধু দরকারি field ফেরত দিতে ছাঁটা আর পুরোনো tool result context editing দিয়ে সরানো",
+        "Loop termination: ২০ turn-এ loop থামিয়ে দেওয়া",
+        "Subagent isolation: refund-এর জন্য আলাদা subagent বানানো"
       ],
       "answerIndexes": [1],
-      "explanation": "Anthropic-এর SWE-bench উদাহরণ ঠিক এটাই: tool-কে absolute path বাধ্যতামূলক করার পর model নির্ভুল চলেছে। Tool design (ACI) অনেক সময় model বদলানোর চেয়ে বেশি কাজ দেয়। iteration বাড়ালে শুধু খরচ বাড়ে; description মুছলে অবস্থা খারাপ হয়।",
+      "explanation": "ছোট session-এ নিয়ম মানা হয়, কিন্তু ২০টা কাঁচা HTML জমে context ১৮৮k হওয়ার পরে ভাঙে: এক session-এর ভেতরের context bloat, যা নিয়মকে চাপা দেয়। ছোট tool output আর পুরোনো result সরানো কারণটাই সারায় (এছাড়া টাকার নিয়মের জন্য কোডের gate রাখা উচিত)। নিয়মটা ইতিমধ্যে system prompt-এ আছে; memory session-এর মাঝের সমস্যা সারায়। Turn সীমা কাজ অর্ধেকে থামায়, কারণ নয়। আলাদা subagent এখানে মূল ভার (product page) সরায় না।",
       "domain": 1,
-      "skill": "Agent Construction with Claude"
+      "skill": "Agent Pattern Diagnosis"
+    },
+    {
+      "question": "ChaiCart-এর রাতের catalog-audit agent deploy-এর কারণে মাঝপথে restart হয়। Trace:\n```text\n[run 1] পাতা ১–২৩০০ পরীক্ষা, ১৪টা ভুল দামের ticket খোলা\n[run 1] container restart\n[run 2] \"audit শুরু করছি, পাতা ১ থেকে\" → একই ১৪টা ticket আবার খোলা\n```\nকোন দুটো পরিবর্তন এই আচরণ সবচেয়ে সরাসরি ঠিক করে? Select TWO.",
+      "options": [
+        "Compaction চালু করা, যাতে run 1-এর কথোপকথনের সারাংশ থাকে",
+        "Agent memory-তে progress log রাখবে (কোন পাতা পর্যন্ত, কোন ticket খোলা) আর প্রতিটা run-এর শুরুতে সেটা পড়বে",
+        "আরও বড় context window-এর model নেওয়া, যাতে পুরো catalog একবারে আঁটে",
+        "Audit-কে ২০টা subagent-এ ভাগ করা, যাতে কাজ দ্রুত শেষ হয়",
+        "Ticket খোলার tool-কে idempotent করা: একই পাতা ও সমস্যার ticket আগে থাকলে নতুন না খুলে পুরোনোটা ফেরত দেওয়া"
+      ],
+      "answerIndexes": [1, 4],
+      "explanation": "Restart-এর পরে নতুন run কিছুই জানে না: memory/progress-log pattern নেই (docs-এর multisession pattern: শুরুতে পড়ো, শেষে হালনাগাদ করো)। আর idempotent ticket tool নিশ্চিত করে যে কোনো কারণে একই কাজ দুবার হলেও duplicate হবে না। Compaction এক session-এর ভেতরে কাজ করে, restart-এর পরে নতুন session-এ বাঁচে না। বড় context window session-এর মাঝে কিছু রাখে না। Subagent গতি বাড়ায়, অগ্রগতি মনে রাখে না।",
+      "domain": 1,
+      "skill": "Agent Pattern Diagnosis"
     }
   ]
 }

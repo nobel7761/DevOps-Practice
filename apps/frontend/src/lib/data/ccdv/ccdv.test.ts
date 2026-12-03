@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { SKILLS, TOTAL_DOMAIN_COUNTS, examDomainCounts } from "./blueprint";
+import {
+  EXAM_ITEMS,
+  SKILLS,
+  TOTAL_DOMAIN_COUNTS,
+  examDomainCounts,
+} from "./blueprint";
 import { CHAPTERS, parseExamContentId, parseLessonContentId } from "./schedule";
 import type { CcdvChapterContent, CcdvExam } from "./types";
 import {
@@ -26,19 +31,20 @@ describe("CCDV blueprint and schedule", () => {
     for (const s of SKILLS) sums[s.domain] = (sums[s.domain] ?? 0) + s.target;
     expect(sums).toEqual(TOTAL_DOMAIN_COUNTS);
   });
-  it("every exam has 53 items and the 10 exams sum to the domain totals", () => {
+  it("every exam has 70 items (v1.1) and the 10 exams sum to the domain totals", () => {
     const sums: Record<number, number> = {};
     for (let n = 1; n <= 10; n++) {
       const c = examDomainCounts(n);
-      expect(Object.values(c).reduce((a, b) => a + b, 0)).toBe(53);
+      expect(EXAM_ITEMS).toBe(70);
+      expect(Object.values(c).reduce((a, b) => a + b, 0)).toBe(EXAM_ITEMS);
       for (const [d, v] of Object.entries(c))
         sums[Number(d)] = (sums[Number(d)] ?? 0) + v;
     }
     expect(sums).toEqual(TOTAL_DOMAIN_COUNTS);
   });
-  it("covers days 1-14 with 15 chapters and parses content ids", () => {
-    expect(CHAPTERS).toHaveLength(15);
-    expect(new Set(CHAPTERS.map((c) => c.day)).size).toBe(14);
+  it("covers days 1-15 with 16 chapters and parses content ids", () => {
+    expect(CHAPTERS).toHaveLength(16);
+    expect(new Set(CHAPTERS.map((c) => c.day)).size).toBe(15);
     expect(parseLessonContentId("ccdv-ch03-lab")).toEqual({
       chapterId: "ch03",
       part: "lab",

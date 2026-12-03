@@ -12,7 +12,7 @@ export interface CcdvMcqBase {
   /** Indexes of the correct option(s). One entry = single-answer, more = "select N". */
   answerIndexes: number[];
   explanation: string;
-  /** Blueprint skill name, e.g. "Claude API Mechanics". */
+  /** Blueprint skill name (v1.1), e.g. "Messages API Mechanics". */
   skill: string;
 }
 

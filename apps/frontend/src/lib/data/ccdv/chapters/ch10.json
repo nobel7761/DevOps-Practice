@@ -1,21 +1,608 @@
 {
   "lesson": {
-    "oneLiner": "এই chapter শেষে আপনি built-in tool, custom tool, Skill ও MCP থেকে সঠিকটা বাছতে পারবেন এবং CLAUDE.md, settings.json, permission mode, session ও headless `claude -p` দিয়ে Claude Code ঠিকভাবে চালাতে পারবেন।",
+    "oneLiner": "এই chapter শেষে তুমি Claude Code-এর surface, session, CLAUDE.md/settings, permission mode আর headless `claude -p` ঠিকভাবে চালাতে পারবে, দলের বারবারের কাজের জন্য Skill, Rules file, hook, subagent বা plugin বেছে লিখে marketplace দিয়ে বিতরণ করতে পারবে, আর কোনো নতুন ক্ষমতার জন্য built-in tool, custom tool, Skill নাকি MCP server, সেটা যুক্তি দিয়ে বাছতে পারবে।",
     "blocks": [
       {
         "type": "markdown",
-        "markdown": "## ChaiCart-এর repo-তে তিনটা অস্থির দিন\n\nChai-Bot এখন production-এ। ChaiCart-এর repo-তে এখন Rafi একা নয়; আরও দুজন developer কাজ করছে, আর সবাই Claude Code ব্যবহার করে। কিন্তু এক সপ্তাহে তিনটা ঘটনা ঘটল:\n\n1. Rafi-র Claude Code সেশন `pnpm test`-এর বদলে `yarn test` চালিয়ে ভুল error দেখাল। এটা এই মাসে তৃতীয়বার। প্রতিবার Rafi নতুন সেশনে একই কথা আবার বলছে: \"আমরা `pnpm` ব্যবহার করি।\"\n2. নতুন join করা এক জুনিয়র Claude Code-কে প্রায় ছেড়ে দিয়েছিল। Claude `git push --force` চালাতে গিয়েছিল। শেষ পর্যন্ত সেটা আটকে গেছে, কিন্তু কেন আটকাল কেউ নিশ্চিত নয়।\n3. Refund policy যাচাইয়ের ১২ ধাপের একটা checklist Slack-এ ঘুরছে। প্রতিবার কেউ সেটা কপি-পেস্ট করে Claude-কে দিচ্ছে, আর প্রতিবার ধাপ একটু করে বদলে যাচ্ছে।\n\nNusrat Apu সব শুনে বললেন: \"তোমরা Claude Code-কে প্রতিদিন নতুন কর্মচারীর মতো ট্রেনিং দিচ্ছ। অথচ ট্রেনিংটা একবার লিখে রাখলেই হয়। আর যেগুলো **কখনোই** ঘটা চলবে না, সেগুলো অনুরোধ নয়, নিয়ম হিসেবে বসাও।\"\n\nআজকের chapter-এ দুটো domain একসাথে:\n\n| Domain | Skill | প্রশ্ন |\n|---|---|---|\n| Domain 8: Tools and MCPs | **Agentic Customization** (৪.১%) | built-in tool, custom tool, Skill, MCP: কখন কোনটা? |\n| Domain 3: Claude Code | **Claude Code Operation** (৩.১%) | CLAUDE.md, settings.json, permission mode, session, headless, slash command, subagent ঠিকভাবে চালানো |\n\nসংখ্যা ছোট, কিন্তু প্রশ্নগুলো \"কোনটা কখন\" ধরনের, তাই decision rule মুখস্থ থাকলে সহজ নম্বর।\n\n> **একটা সতর্কতা:** Claude Code দ্রুত বদলায়। এই chapter-এর নাম, flag ও পথ official Claude Code docs (code.claude.com/docs) থেকে নেওয়া এবং লেখার সময় যাচাই করা। যেখানে সংস্করণ-নির্ভর কিছু আছে, আলাদা করে বলা আছে। পরীক্ষার আগে আপনার installed সংস্করণে `claude --help` আর `/help` একবার দেখে নিন।"
+        "markdown": "## শুরুর আগে: যে শব্দগুলো এই chapter-এ বারবার আসবে\n\nএই chapter-এর বিষয় **Claude Code**: Anthropic-এর বানানো একটা coding সহকারী, যেটা তোমার কোডের ফোল্ডার পড়ে, ফাইল বদলায়, terminal-এ কমান্ড চালায়। ch05-এ তুমি CLAUDE.md/settings.json-কে \"SDLC config\" হিসেবে দেখেছ, ch09-এ MCP server বানিয়েছ। এখানে প্রশ্নটা আলাদা: **Claude Code-কে রোজ ঠিকভাবে চালানো** (operation) আর **দলের বারবার করা কাজকে Claude Code-এর ভেতরে স্থায়ী ব্যবস্থা বানানো** (customization ও extension)। শেষে একটা বড় সিদ্ধান্ত: কোনো ক্ষমতা (capability) দিতে **built-in tool, custom tool, Skill নাকি MCP server**।\n\n| শব্দ | সহজ মানে |\n|---|---|\n| **Surface** | Claude Code যেখানে চলে: terminal-এর CLI, desktop app, VS Code/JetBrains extension, browser (web), মোবাইল app। একই \"ইঞ্জিন\", আলাদা জানালা |\n| **CLI** (command-line interface) | কালো terminal জানালায় লিখে চালানো program; এখানে `claude` কমান্ড |\n| **Session** | Claude-এর সাথে একটা কথোপকথন, শুরু থেকে শেষ। প্রতিটার একটা session ID থাকে |\n| **Context window** | Claude এক সাথে যতটুকু লেখা \"মাথায়\" রাখতে পারে, তার সীমা। টিফিন বক্সের মতো: ভরে গেলে নতুন কিছু ঢোকে না |\n| **Compaction** (`/compact`) | লম্বা কথোপকথনকে সারাংশে ছোট করা, যাতে context-এ জায়গা হয় |\n| **Checkpoint** | Claude যে ফাইল বদলায় তার একটা \"ফেরার বিন্দু\"; `/rewind` দিয়ে ফেরা যায় |\n| **CLAUDE.md** | প্রতি session-এর শুরুতে Claude যে নোট পড়ে: build কমান্ড, নিয়ম, project-এর গঠন |\n| **settings.json** | Claude Code (harness) নিজে কী করতে পারবে তার config: permission, hook, env। Claude-কে \"বলা\" নয়, harness-কে \"বাঁধা\" |\n| **Harness** | Claude model-এর চারপাশের program, যেটা tool চালায়, permission দেখে, hook ফায়ার করে। এখানে Claude Code নিজেই |\n| **Permission mode** | Claude কোন কাজ জিজ্ঞাসা না করে করতে পারবে তার মোড: `default`, `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions` |\n| **Headless** (`claude -p`) | মানুষ ছাড়া, কীবোর্ড ছাড়া চালানো: script বা CI-তে একটা prompt দিয়ে উত্তর নিয়ে বেরিয়ে যাওয়া |\n| **CI** (continuous integration) | প্রতিটা code push-এ নিজে নিজে চলা test/review pipeline (যেমন GitHub Actions) |\n| **Slash command** | `/` দিয়ে শুরু হওয়া কমান্ড, যেমন `/clear`, `/compact`। কিছু built-in, কিছু তুমি বানাও |\n| **Skill** | একটা ফোল্ডার যার ভেতরে `SKILL.md`: নির্দেশনা, জ্ঞান বা workflow; Claude দরকার হলে নিজে লোড করে, বা তুমি `/নাম` দিয়ে চালাও |\n| **Progressive disclosure** | ধাপে ধাপে খোলা: শুরুতে শুধু নাম আর বর্ণনা, দরকার হলে পুরো লেখা, আরও দরকার হলে বাড়তি ফাইল |\n| **Rules file** | `.claude/rules/*.md`: CLAUDE.md-কে বিষয় ধরে ভাগ করা ফাইল; চাইলে নির্দিষ্ট ফাইল-path-এ সীমিত |\n| **Hook** | কোনো ঘটনায় (event) নিজে নিজে চলা script/কমান্ড, যেমন \"প্রতিটা edit-এর পরে formatter চালাও\"। Claude সিদ্ধান্ত নেয় না, নিশ্চিতভাবে চলে (**deterministic**: প্রতিবার একই রকম) |\n| **Subagent** | আলাদা context window-এ চলা সহকারী Claude; কাজ শেষে শুধু সারাংশ ফেরত দেয় |\n| **Plugin** | Skill, subagent, hook, MCP server একসাথে বাঁধা একটা প্যাকেট, যেটা এক কমান্ডে install হয় |\n| **Marketplace** | plugin-এর তালিকা (catalog): `.claude-plugin/marketplace.json` ফাইলওয়ালা একটা repo বা URL |\n| **MCP server** | Model Context Protocol মেনে tool/data দেওয়া আলাদা program (ch09) |\n| **Built-in tool** | Claude Code বা API-র সাথে আগে থেকেই আসা tool: Read, Edit, Bash, Grep, web search ইত্যাদি |\n| **Custom tool** | তুমি নিজে লেখা tool: নাম, বর্ণনা, `input_schema` দিয়ে সংজ্ঞা, আর কাজটা চালায় তোমার কোড |\n| **Deterministic** | একই input-এ সবসময় একই আচরণ; model-এর \"মর্জি\"র ওপর নির্ভর নয় |\n| **Namespace** | নামের আগে উপসর্গ, যাতে দুটো জিনিসের নাম না মেলে, যেমন `/chai-dev:review` |"
       },
       {
         "type": "markdown",
-        "markdown": "## ১. চারটা হাতিয়ার: built-in tool, custom tool, Skill, MCP\n\nNusrat Apu-র প্রথম প্রশ্ন: \"Claude-কে নতুন কিছু করাতে চাইলে সবসময় নতুন code লিখতে হয়?\" না। চারটা আলাদা স্তর আছে, আর ভুল স্তর বাছলে হয় খরচ বাড়ে, নয়তো reuse হয় না।\n\n### চারটার সংজ্ঞা\n\n| হাতিয়ার | আসলে কী | কে চালায় | কোথায় থাকে |\n|---|---|---|---|\n| **Built-in tool** | Claude Code বা API-র সাথে আসা তৈরি ক্ষমতা। Claude Code-এ: file পড়া/লেখা (`Read`, `Edit`, `Write`), খোঁজা (`Grep`, `Glob`), shell (`Bash`) ইত্যাদি। API-তে: Anthropic-hosted server tool | Claude Code বা Anthropic-এর infrastructure | কিছু বানাতে হয় না |\n| **Custom tool** | আপনার নিজের function, যার নাম, বর্ণনা আর JSON input schema আপনি Claude-কে জানান | **আপনার application** (client-side): Claude `tool_use` চায়, আপনার harness চালিয়ে `tool_result` ফেরত দেয় | আপনার app-এর code |\n| **Skill** | একটা folder: `SKILL.md` (নির্দেশ ও workflow) + ঐচ্ছিক reference file + script | Claude নিজে নির্দেশ পড়ে অনুসরণ করে; script থাকলে চালায় | `.claude/skills/<name>/SKILL.md` |\n| **MCP server** | Model Context Protocol-এ কথা বলা আলাদা process বা remote service, যা tools, resources, prompts দেয় | MCP server নিজে (stdio বা HTTP-র মাধ্যমে) | আলাদা server; `.mcp.json` বা user config-এ সংযোগ |\n\n### সিদ্ধান্ত নেওয়ার চারটা প্রশ্ন\n\nএই চারটা প্রশ্ন ক্রমানুসারে করুন। Exam-এর scenario প্রায় সবসময় এর কোনো একটাতেই আটকে যায়।\n\n**প্রশ্ন ১: Built-in দিয়ে কি হয়ে যায়?** Repo-র file পড়া, grep, test চালানো, `git` কমান্ড: সব built-in। এর জন্য নতুন কিছু বানানো অপচয়। উল্টো ফাঁদ: built-in tool \"যেকোনো internal REST API-তে পৌঁছাতে পারে\" ভাবা ভুল। Official exam guide-এর sample প্রশ্নে ঠিক এই ফাঁদটা আছে।\n\n**প্রশ্ন ২: দরকারটা কি \"কীভাবে করতে হয়\" জ্ঞান, নাকি \"কিছু একটা করার ক্ষমতা\"?**\n- জ্ঞান/ধাপ/কনভেনশন (refund policy checklist, PR review পদ্ধতি, release process) → **Skill**\n- বাইরের সিস্টেমে কাজ (inventory service, database, Slack, ticket system) → **tool** (custom বা MCP)\n\n**প্রশ্ন ৩: এই ক্ষমতা কি একাধিক application/client-এ লাগবে?**\n- একটা app-এর ভেতরেই, app-এর ডেটার সাথে ঘনিষ্ঠ → **custom tool** (সবচেয়ে সহজ)\n- অনেক Claude application-এ (Claude Code, Claude Desktop, আপনার Agent SDK app, অন্য team-এর app) এবং স্বাধীনভাবে maintain হবে → **MCP server**\n\n**প্রশ্ন ৪: নিয়মটা কি অবশ্যই প্রতিবার ঘটতে হবে (determinism)?**\n- হ্যাঁ, কোনো ব্যতিক্রম ছাড়া → **hook** বা permission `deny` rule। CLAUDE.md, Skill, prompt: সবই Claude-র কাছে \"অনুরোধ\"।\n- না, Claude বুঝে প্রয়োগ করুক → Skill/CLAUDE.md\n\n### Context cost: কে কখন window খায়\n\n| হাতিয়ার | কখন context-এ ঢোকে | খরচের ধরন |\n|---|---|---|\n| CLAUDE.md | সেশনের শুরুতে, পুরো ফাইল | **প্রতিটি request-এ** |\n| Skill | শুরুতে শুধু name + description; পুরো body ব্যবহারের সময় | কম (শুধু description), ব্যবহার হলে body |\n| MCP server | শুরুতে tool-এর নাম ও server instruction; পুরো JSON schema দরকারে (tool search ডিফল্টে চালু) | কম, যতক্ষণ tool ব্যবহার না হয় |\n| Subagent | ডাকা হলে আলাদা, নতুন window | main window থেকে আলাদা; শুধু summary ফেরত |\n| Hook | ঘটনায় বাইরে চলে | শূন্য, যদি না output ফেরত দেয় |\n\n(সূত্র: Claude Code docs, \"Extend Claude Code\" পাতা। Custom tool-এর definition-ও API call-এর input token হিসেবে প্রতিবার যায়, তাই tool সংখ্যা ছোট রাখা ভালো।)\n\n### Portability: কোনটা কোথায় চলে\n\n- **Custom tool:** শুধু সেই application-এ, যেখানে আপনি harness লিখেছেন।\n- **MCP server:** MCP বোঝে এমন যেকোনো client-এ: Claude Code, Claude Desktop, আপনার Agent SDK app। এটাই reuse-এর প্রধান কারণ।\n- **Skill:** একটা খোলা format (folder + `SKILL.md`)। Claude Code-এ `.claude/skills/`-এ রাখলে চলে। Claude-এর অন্য surface-এও Skills সমর্থিত, তবে কীভাবে upload/enable করতে হয় প্রতিটার নিজস্ব নিয়ম। *যাচাই করুন:* এই chapter-এ শুধু Claude Code-এর নিয়ম যাচাই করা হয়েছে; অন্য surface-এর জন্য Skills overview পাতা দেখুন।\n- **Subagent/hook/CLAUDE.md:** Claude Code-এর বৈশিষ্ট্য (Agent SDK-ও settings source লোড করলে পায়), Messages API-তে সরাসরি নেই।\n\n### ChaiCart-এ প্রয়োগ\n\n| ঘটনা | ভুল সমাধান | সঠিক হাতিয়ার |\n|---|---|---|\n| \"আমরা `pnpm` ব্যবহার করি\" বারবার বলা | প্রতি সেশনে মুখে বলা | **CLAUDE.md** (সবসময় জানা দরকার এমন তথ্য) |\n| ১২ ধাপের refund checklist | Slack থেকে কপি-পেস্ট | **Skill** (দরকারে লোড হওয়া workflow) |\n| `git push --force` আটকানো | CLAUDE.md-তে \"দয়া করে করবে না\" | **permission deny rule বা PreToolUse hook** (নিশ্চিত আটকানো) |\n| Order database থেকে live ডেটা, একাধিক app-এ | প্রতিটা app-এ আলাদা function | **MCP server** (একবার বানাও, সবাই ব্যবহার করুক) |"
+        "markdown": "## ChaiCart-এর সমস্যা: \"সবাই Claude Code চালায়, কিন্তু সবাই আলাদাভাবে\"\n\nChaiCart ঢাকার অনলাইন চায়ের দোকান। Chai-Bot (Claude-এর ওপর বানানো support agent) এখন production-এ। দলে এখন পাঁচজন developer, সবাই Claude Code ব্যবহার করে। সোমবার সকালের standup-এ Nusrat Apu একটা তালিকা নিয়ে এলেন:\n\n1. **Rafi** গতকাল Claude-কে দিয়ে refund module বদলেছে। দুপুরে context ভরে গেল, Rafi `/clear` দিল, আর বিকেলে Claude আবার সেই ভুলটা করল যেটা সকালে ঠিক করা হয়েছিল।\n2. **Tanvir** release-এর আগের ১২-ধাপের checklist প্রতিবার chat-এ paste করে। কেউ একটা ধাপ বাদ দিলে production-এ ভুল যায়।\n3. **Mitu** বলে, \"আমি CLAUDE.md-তে লিখেছি `.env` ছোঁবে না।\" তবুও গত সপ্তাহে একটা session `.env` পড়ে ফেলেছিল।\n4. **CI**-তে প্রতি pull request-এ `claude -p` দিয়ে review চলে। একদিন সেটা ৪০ মিনিট আটকে থাকল: কেউ \"Allow?\" চাপার নেই।\n5. দ্বিতীয় repo **chaicart-admin** তৈরি হচ্ছে; Apu চান একই skill, hook আর subagent সেখানেও যাক, হাতে কপি না করে।\n6. Chai-Bot-এর জন্য নতুন ক্ষমতা লাগবে: courier-এর ট্র্যাকিং দেখা, invoice PDF বানানো, আর দোকানের refund policy মানা। কোনটা tool, কোনটা Skill, কোনটা MCP?\n\nNusrat Apu: \"Rafi, এই ছয়টা সমস্যা আসলে তিনটা প্রশ্ন। এক, Claude Code ঠিকভাবে **চালানো** (surface, session, memory, permission, headless)। দুই, বারবারের কাজকে সঠিক **extension**-এ বসানো, তারপর package করে দলে **বিতরণ**। তিন, নতুন **ক্ষমতা কোথায় থাকবে** সেটা বাছা। পরীক্ষাতেও ঠিক এই তিনটাই আসে।\"\n\nএই chapter-এ আমরা প্রতিটা সমস্যায় ফিরে যাব, আর শেষে প্রতিটার সঠিক সমাধান মিলিয়ে দেখব।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ১. Surface: একই ইঞ্জিন, পাঁচটা জানালা\n\n### কী\n**Surface** মানে Claude Code কোথায় চালাচ্ছ। ভাবো একটা রান্নাঘর (ইঞ্জিন) আর তার পাঁচটা কাউন্টার: terminal, IDE, desktop app, browser, ফোন। খাবার একই রান্নাঘরে হয়, কাউন্টার আলাদা। Docs বলে, প্রতিটা surface একই Claude Code ইঞ্জিনে যুক্ত, তাই repo-র CLAUDE.md, settings আর MCP server সব surface-এ কাজ করে।\n\n### কীভাবে কাজ করে: কোন surface কী দেয়\n\n| Surface | কোথায় চলে (কোড কোন মেশিনে) | বিশেষ যা পাও | কখন বেছে নেবে |\n|---|---|---|---|\n| **Terminal CLI** (`claude`) | তোমার মেশিনে | সবচেয়ে পূর্ণ feature; সব flag; `-p` দিয়ে script/CI; third-party provider (Bedrock ইত্যাদি) সমর্থন | রোজকার কাজ, automation, CI |\n| **VS Code / Cursor extension** | তোমার মেশিনে | editor-এর ভেতরে inline diff, `@`-mention, plan review, history | editor ছেড়ে না গিয়ে কাজ |\n| **JetBrains plugin** | তোমার মেশিনে | IntelliJ/PyCharm-এ diff দেখা, selection context; **CLI আলাদা install লাগে** | JetBrains ব্যবহারকারী |\n| **Desktop app** (Code tab) | local session তোমার মেশিনে, চাইলে cloud session | দৃশ্যমান diff review, পাশাপাশি অনেক session, scheduled task; CLI আলাদা লাগে না; paid subscription | একাধিক কাজ পাশাপাশি দেখা |\n| **Web** (claude.ai/code) | Anthropic-এর cloud-এ | local setup ছাড়াই; লম্বা কাজ চালিয়ে দিয়ে পরে দেখা; local-এ নেই এমন repo; parallel task | ল্যাপটপ বন্ধ রেখেও কাজ চলুক |\n| **Mobile** (Claude app, iOS/Android) | cloud session বা Remote Control-এ তোমার মেশিন | ফোন থেকে কাজ শুরু/দেখা/নির্দেশ | ডেস্কের বাইরে থেকে তদারকি |\n\n### Session এক surface থেকে আরেকটায় নেওয়া\n\n| চাওয়া | উপায় |\n|---|---|\n| Terminal-এর চলমান session ফোন/browser থেকে চালানো | **Remote Control** (`/remote-control` বা `claude --remote-control`) |\n| Web/cloud-এর session terminal-এ টেনে আনা | `claude --teleport` বা session-এর ভেতর `/teleport` (claude.ai subscription লাগে) |\n| Terminal থেকে নতুন cloud session শুরু | `claude --cloud \"কাজের বর্ণনা\"` (`--remote` এর পুরনো deprecated নাম) |\n| Terminal session-কে Desktop app-এ খোলা | `/desktop` |\n\n### কেন দরকার\nভুল surface বাছলে ভুল জিনিস আশা করবে। যেমন cloud session (claude.ai/code) তোমার মেশিনের local settings-এর plugin লোড করে না; তোমার ল্যাপটপের `~/.claude/` সেখানে নেই। আবার CLI, desktop-এর local session আর VS Code একই settings ফাইল পড়ে, তাই user scope-এ install করা plugin তিন জায়গাতেই পাওয়া যায়।\n\n### Corner case ও ফাঁদ\n- **JetBrains plugin ≠ Claude Code plugin।** JetBrains/VS Code \"plugin/extension\" হলো IDE-তে Claude Code বসানোর মাধ্যম; Claude Code-এর **plugin** হলো skill/hook/agent-এর প্যাকেট। পরীক্ষায় শব্দের এই মিল দিয়ে বিভ্রান্ত করা হয়।\n- **VS Code-এর initial permission mode** (`claudeCode.initialPermissionMode`) `auto` নেয় না; বাকি mode নেয়।\n- **Web session cloud-এ চলে**: তোমার local database বা localhost server সে দেখতে পায় না; local জিনিস লাগলে local surface বা Remote Control।\n- **Headless/CI কোনো আলাদা app নয়**: এটা CLI-রই `-p` রূপ (Agent SDK via CLI)।\n\n### পরীক্ষায় কীভাবে আসে\n\"Rafi চায় অফিস থেকে বেরিয়েও ল্যাপটপে চলা session ফোন থেকে দেখতে\" → Remote Control; \"repo-টা local-এ নেই, ল্যাপটপ বন্ধ থাকবে\" → web/cloud session। Skill 3.1-এর \"CLI, desktop, IDE, web, mobile\" অংশ।"
+      },
+      {
+        "type": "diagram",
+        "diagram": {
+          "kind": "architecture",
+          "caption": "একই Claude Code ইঞ্জিন, পাঁচ surface। উপরের তিনটা তোমার মেশিনে চলে ও একই settings ফাইল পড়ে; web ও mobile-এর cloud session Anthropic-এর cloud-এ চলে, তাই local plugin/settings পায় না। Remote Control আর teleport দিয়ে session এপার-ওপার যায়।",
+          "nodes": [
+            {
+              "id": "cli",
+              "kind": "client",
+              "label": "Terminal CLI (claude)",
+              "x": 0,
+              "y": 0
+            },
+            {
+              "id": "ide",
+              "kind": "client",
+              "label": "VS Code / JetBrains",
+              "x": 0,
+              "y": 110
+            },
+            {
+              "id": "desk",
+              "kind": "client",
+              "label": "Desktop app (local)",
+              "x": 0,
+              "y": 220
+            },
+            {
+              "id": "local",
+              "kind": "server",
+              "label": "Local engine + ~/.claude",
+              "x": 240,
+              "y": 110
+            },
+            {
+              "id": "repo",
+              "kind": "database",
+              "label": "Repo: CLAUDE.md, .claude/",
+              "x": 480,
+              "y": 110
+            },
+            {
+              "id": "web",
+              "kind": "user",
+              "label": "Web claude.ai/code",
+              "x": 0,
+              "y": 340
+            },
+            {
+              "id": "mob",
+              "kind": "user",
+              "label": "Mobile Claude app",
+              "x": 240,
+              "y": 340
+            },
+            {
+              "id": "cloud",
+              "kind": "external",
+              "label": "Cloud session (VM)",
+              "x": 480,
+              "y": 340
+            }
+          ],
+          "edges": [
+            {
+              "from": "cli",
+              "to": "local",
+              "label": "একই settings"
+            },
+            {
+              "from": "ide",
+              "to": "local",
+              "label": "একই settings"
+            },
+            {
+              "from": "desk",
+              "to": "local",
+              "label": "local session"
+            },
+            {
+              "from": "local",
+              "to": "repo",
+              "label": "পড়ে/লেখে"
+            },
+            {
+              "from": "web",
+              "to": "cloud",
+              "label": "cloud-এ চলে"
+            },
+            {
+              "from": "mob",
+              "to": "cloud",
+              "label": "দেখা/নির্দেশ"
+            },
+            {
+              "from": "cloud",
+              "to": "local",
+              "label": "--teleport"
+            },
+            {
+              "from": "mob",
+              "to": "local",
+              "label": "Remote Control"
+            }
+          ]
+        }
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ২. Session management: context হলো তোমার টিফিন বক্স\n\n### কী\nপ্রতিটা Claude Code session নতুন, খালি context window দিয়ে শুরু হয়। যত কথা বলো, যত ফাইল পড়ে, সব বক্সে জমে। Session management মানে এই বক্স চালানোর কৌশল: কখন পুরনো কথোপকথনে ফিরবে, কখন খালি করবে, কখন ছোট করবে, আর ভুল হলে কীভাবে পিছিয়ে যাবে।\n\n### কীভাবে কাজ করে: হাতিয়ারগুলো\n\n| কাজ | কমান্ড / flag | কী হয় |\n|---|---|---|\n| শেষ কথোপকথনে ফেরা | `claude -c` (`--continue`) | এই directory-র সবচেয়ে সাম্প্রতিক কথোপকথন খোলে |\n| নির্দিষ্ট session-এ ফেরা | `claude -r <id বা নাম>` (`--resume`), বা session-এর ভেতর `/resume` | ID বা নাম দিয়ে; নাম না দিলে picker |\n| শুরুতে নাম দেওয়া | `claude -n \"refund-fix\"` (`--name`) | `/resume`-এ আর terminal title-এ নামটা দেখায়; পরে `claude --resume refund-fix` |\n| মাঝপথে নাম বদল | `/rename [নাম]` | নাম না দিলে history থেকে নাম বানায় |\n| আলাদা পথ চেষ্টা, মূলটা রেখে | `/branch [নাম]`, বা `claude --continue --fork-session` | কথোপকথনের শাখা; মূলটা `/resume` দিয়ে ফেরত পাওয়া যায় |\n| নতুন করে শুরু | `/clear [নাম]` | খালি context; নাম দিলে আগেরটা ওই নামে `/resume` picker-এ থাকে |\n| বক্স ছোট করা | `/compact [কী রাখবে]` | কথোপকথনকে সারাংশে বদলায়; ফোকাস লিখে দেওয়া যায় |\n| কী কত জায়গা নিচ্ছে | `/context` (`/context all`) | রঙিন grid, কোন অংশ কত token, পরামর্শ |\n| ভুল থেকে পিছিয়ে যাওয়া | `/rewind` (alias `/checkpoint`, `/undo`), বা খালি prompt-এ `Esc` দুবার | code, কথোপকথন, বা দুটোই আগের বিন্দুতে |\n| পাশের ছোট প্রশ্ন | `/btw <প্রশ্ন>` | কথোপকথনে যোগ না করে উত্তর |\n\n### Checkpoint ও rewind: ভেতরের নিয়ম\n- তোমার প্রতিটা prompt (যেটা একটা turn শুরু করে) একটা নতুন checkpoint বানায়। এক session-এ সাম্প্রতিক **১০০টা** checkpoint-এর file snapshot রাখা হয়।\n- Checkpoint কথোপকথনের সাথে সেভ হয়, তাই session resume করার পরও `/rewind` চলে। সাধারণত প্রায় **৩০ দিন** পরে retention sweep snapshot মুছে দেয় (`cleanupPeriodDays` দিয়ে বদলানো যায়)।\n- Rewind menu-র বিকল্প: **Restore code and conversation**, **Restore conversation**, **Restore code**, **Summarize from here**, **Summarize up to here**, **Never mind**।\n- \"Summarize\" ফাইল বদলায় না; এটা একটা লক্ষ্যভেদী `/compact`-এর মতো, একটা অংশকে সারাংশ বানায়।\n\n### কী compaction-এ টিকে থাকে (খুব পরীক্ষাযোগ্য)\n\n| জিনিস | compaction-এর পরে |\n|---|---|\n| System prompt ও output style | আগের মতোই থাকে |\n| Project-root CLAUDE.md আর `paths` ছাড়া rules | disk থেকে আবার ঢোকানো হয় |\n| Auto memory | disk থেকে আবার ঢোকানো হয় |\n| Plan mode-এ লেখা plan | disk থেকে আবার ঢোকানো হয় |\n| `paths:` সহ rules, subdirectory-র CLAUDE.md | সারাংশে হারায়; মিলে যাওয়া ফাইল আবার ছুঁলে on demand লোড |\n| ব্যবহার করা skill-এর body | আবার ঢোকে, প্রতি skill-এ প্রথম **৫,০০০ token**, সব মিলিয়ে **২৫,০০০ token**; পুরনোটা আগে বাদ |\n| পড়া/বদলানো ফাইল | সবচেয়ে সাম্প্রতিক বদলানো **পাঁচটা** আবার পড়া হয় |\n| Hook আগে যে context যোগ করেছিল | বাকি কথোপকথনের সাথে সারাংশে যায় |\n\n### কেন দরকার\nRafi-র সমস্যা (১) মনে করো: সকালে সে chat-এ বলেছিল \"refund-এ `Decimal` ব্যবহার করো, `float` নয়\"। ওটা কথোপকথনে ছিল, CLAUDE.md-তে নয়। `/clear`-এর পরে বক্স খালি, নির্দেশও গেল। **যে নিয়ম প্রতি session-এ লাগে, সেটা chat-এ নয়, CLAUDE.md-তে** (বা root-level rule-এ) রাখো; তখন `/clear` বা compaction-এর পরেও disk থেকে আবার আসে।\n\n### Corner case ও ফাঁদ\n- **Checkpoint ≠ git।** শুধু Claude-এর file-editing tool-এর বদল track হয়। যে ফাইল শুধু Bash কমান্ড (`rm`, `mv`, script) বদলেছে, সেটা track হয় না। Database migration, deploy, পাঠানো email: কোনোটাই rewind হয় না। স্থায়ী ইতিহাস git-এ।\n- **Background subagent-এর edit সাধারণত rewind হয় না** (foreground forked skill ছাড়া)। Git দিয়ে ফেরাও।\n- **Symlink/hard-link ফাইল restore হয় না**; \"skipped N files\" সতর্কতা দেখায়।\n- তুমি নিজে বা অন্য session পরে যে ফাইল বদলেছ, Claude-এর ছোঁয়া হলে \"Restore code\" সেই বদল মুছে দিতে পারে। আগে commit করো।\n- `/clear`-এর পরেও একই process-এ rewind menu-র ওপরে `/resume <id> (previous session)` থাকে, আগের কথোপকথনে ফেরার জন্য।\n- দুবার সংশোধনের পরও ভুল চললে docs-এর পরামর্শ: তৃতীয়বার সংশোধন নয়, `/clear` দিয়ে শেখা কথাগুলো মিলিয়ে নতুন, ভালো prompt। ব্যর্থ চেষ্টাগুলো context-এ থেকে Claude-কে বিভ্রান্ত করে।\n- `claude -p`-এর session `claude -c` (interactive) picker-এ আসে না; `-p` run-কে ফেরাতে `--resume <session_id>`।\n\n### পরীক্ষায় কীভাবে আসে\n\"লম্বা session-এর পর path-scoped rule-এর নিয়ম Claude ভুলে গেল, কেন?\" বা \"Bash script দিয়ে মোছা ফাইল `/rewind`-এ ফিরল না\" ধরনের diagnosis। Skill 3.1-এর \"session management\" অংশ।"
+      },
+      {
+        "type": "callout",
+        "tone": "warning",
+        "title": "Exam trap: checkpoint-কে backup ভাবা, আর chat-এর নির্দেশকে স্থায়ী ভাবা",
+        "markdown": "- `/rewind` শুধু Claude-এর **file-editing tool**-এর বদল ফেরায়। Bash দিয়ে বদলানো/মোছা ফাইল, database, deploy, বাইরের API call ফেরে না। \"rewind করলেই সব ঠিক\" এমন option ভুল; সঠিক উত্তর প্রায়ই \"git commit/branch\" বা \"এমন কাজ plan mode-এ আগে দেখা\"।\n- Chat-এ বলা নিয়ম `/clear`-এ পুরো যায়, আর compaction-এ সারাংশে ঝাপসা হয়। স্থায়ী নিয়ম → project-root CLAUDE.md বা `paths` ছাড়া rule (compaction-এর পরে disk থেকে আবার আসে)।\n- `paths:` দেওয়া rule compaction-এর পরে নিজে ফেরে না; মিলে যাওয়া ফাইল আবার ছুঁলে আসে। \"সবসময় লাগবে\" এমন নিয়মে `paths` দিও না।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৩. CLAUDE.md hierarchy, /init, /memory, Rules আর settings.json scope\n\nch05-এ এগুলোকে \"SDLC config\" হিসেবে দেখেছ (কোন ফাইল commit হয়, CI-তে কী লোড হয়)। এখানে operator-এর চোখে দেখি: **কোন ফাইল কে লেখে, কখন লোড হয়, দুটো মিললে কে জেতে।**\n\n### CLAUDE.md: কী\nCLAUDE.md হলো Claude-এর \"স্কুলের খাতার প্রথম পাতা\": প্রতি session-এর শুরুতে পড়া নির্দেশ। তুমি লেখো; Claude পড়ে ও সাধারণত মানে। কিন্তু এটা **context, enforced configuration নয়**।\n\n### কোথায় কোথায় থাকে\n\n| স্তর | কোথায় | কার জন্য |\n|---|---|---|\n| Managed policy | macOS `/Library/Application Support/ClaudeCode/CLAUDE.md`, Linux/WSL `/etc/claude-code/CLAUDE.md`, Windows `C:\\Program Files\\ClaudeCode\\CLAUDE.md` | পুরো প্রতিষ্ঠান (IT বসায়) |\n| User | `~/.claude/CLAUDE.md` | তুমি, সব project |\n| Project | `./CLAUDE.md` বা `./.claude/CLAUDE.md` | দল (git-এ commit) |\n| Local | `./CLAUDE.local.md` | তুমি, শুধু এই project (`.gitignore`-এ রাখো) |\n\n### কীভাবে লোড হয় (precedence এখানে \"override\" নয়, \"জোড়া\")\n1. চালানোর directory আর তার **উপরের প্রতিটা directory** থেকে `CLAUDE.md` ও `CLAUDE.local.md` লোড হয়, launch-এর সময়।\n2. সব ফাইল **concatenate (জোড়া)** হয়, কেউ কাউকে মুছে দেয় না। ক্রম: filesystem root থেকে নিচে; তাই তোমার কাজের directory-র কাছের নির্দেশ **শেষে** পড়া হয়। একই directory-তে `CLAUDE.local.md` আসে `CLAUDE.md`-র পরে।\n3. **Subdirectory**-র CLAUDE.md launch-এ আসে না; Claude সেই subdirectory-র কোনো ফাইল পড়লে/লিখলে তখন আসে।\n4. দুই নির্দেশ পরস্পরবিরোধী হলে Claude নিজের বিচারে একটা বেছে নিতে পারে (arbitrarily)। তাই বিরোধী, পুরনো লাইন মুছে ফেলো; `/doctor prompt-audit` এটা খুঁজে দিতে পারে।\n5. `@path/to/file` দিয়ে import করা যায়; কিন্তু import করা ফাইলও শুরুতেই লোড হয়, তাই **context বাঁচায় না**।\n6. **AGENTS.md**: repo-তে শুধু `AGENTS.md` থাকলে (কোনো CLAUDE.md/CLAUDE.local.md না থাকলে) Claude Code সেটাই পড়ে (v2.1.277+)। দুটোই থাকলে ডিফল্টে শুধু CLAUDE.md। একসাথে চাইলে CLAUDE.md থেকে `@AGENTS.md` import।\n7. বড় monorepo-তে অপ্রাসঙ্গিক ancestor CLAUDE.md বাদ দিতে `claudeMdExcludes` setting (managed CLAUDE.md বাদ দেওয়া যায় না)।\n\n### /init আর /memory\n- **`/init`**: codebase বিশ্লেষণ করে শুরুর CLAUDE.md বানায় (build কমান্ড, test, convention)। CLAUDE.md আগে থেকে থাকলে **ওভাররাইট করে না, উন্নতির পরামর্শ দেয়**। অন্য tool-এর instruction ফাইল (যেমন Codex/Gemini config) পেলে সেগুলো থেকে প্রাসঙ্গিক অংশ নেয়। `CLAUDE_CODE_NEW_INIT=1` দিলে interactive বহু-ধাপের flow: CLAUDE.md, skill, hook, personal memory সব জিজ্ঞাসা করে প্রস্তাব দেয়, তারপর লেখে।\n- **`/memory`**: CLAUDE.md ফাইল খুলে সম্পাদনা, **auto memory** চালু/বন্ধ, আর auto memory-র entry দেখা।\n- **Auto memory**: Claude নিজে লেখা নোট (তোমার সংশোধন, পছন্দ), থাকে `~/.claude/projects/<project>/memory/`-এ; প্রতি session-এ `MEMORY.md`-এর প্রথম ২০০ লাইন বা ২৫KB লোড হয়। মনে রাখো: **CLAUDE.md তুমি লেখো, auto memory Claude লেখে।**\n\n### Rules file: `.claude/rules/*.md`\nCLAUDE.md বড় হলে (docs-এর পরামর্শ: ২০০ লাইনের নিচে রাখো) বিষয় ধরে ভাগ করো। প্রতিটা `.md` একটা বিষয় (`testing.md`, `api-design.md`); subfolder-এও রাখা যায় (recursively খোঁজা হয়)। `paths` frontmatter দিলে rule শুধু মিলে যাওয়া ফাইলে কাজ করার সময় লোড হয়:\n\n```markdown\n---\npaths:\n  - \"src/refund/**/*.py\"\n---\n# Refund নিয়ম\n- টাকার হিসাব সবসময় Decimal, কখনো float নয়\n- refund ৭ দিনের বেশি পুরনো order-এ নয়\n```\n\n| লাইন | মানে |\n|---|---|\n| `---` … `---` | YAML frontmatter: ফাইলের মাথায় সেটিং |\n| `paths:` | কোন ফাইলে কাজ করলে এই rule লোড হবে, glob pattern-এ (`**` = যেকোনো গভীরতা) |\n| নিচের bullet | আসল নির্দেশ, CLAUDE.md-র মতোই লেখা |\n\n`paths` না দিলে rule session শুরুতেই লোড হয়, `.claude/CLAUDE.md`-র সমান গুরুত্বে। ব্যক্তিগত rule `~/.claude/rules/`-এ সব project-এ চলে। Symlink দিয়ে এক সেট rule অনেক repo-তে শেয়ার করা যায়।\n\n### settings.json scope (সংক্ষেপে; বিস্তারিত ch05)\n\n| Scope | ফাইল | কে |\n|---|---|---|\n| Managed | managed settings (IT) | প্রতিষ্ঠান; সবার ওপরে |\n| Command line | `--settings <file-or-json>` | এই run |\n| Local | `.claude/settings.local.json` | তুমি, এই repo, commit হয় না |\n| Project | `.claude/settings.json` | দল, commit হয় |\n| User | `~/.claude/settings.json` | তুমি, সব repo |\n\nএকই key-তে উঁচু scope জেতে (managed → CLI → local → project → user)। কিন্তু `permissions.allow`/`deny`-এর মতো **list জোড়া লাগে**। আর মনে রাখো: **CLAUDE.md = Claude-কে কী বলা; settings.json = harness কী করতে দেবে।**\n\n### কেন দরকার\nMitu-র সমস্যা (৩): \"`.env` ছোঁবে না\" CLAUDE.md-তে লেখা একটা **অনুরোধ**। Docs নিজেই বলে, নিয়ম যদি প্রতিবার মানতেই হয়, prompt-এ নয়, **hook বা `permissions.deny`**-তে রাখো। সমাধান: `.claude/settings.json`-এ `\"deny\": [\"Read(./.env)\", \"Read(./.env.*)\"]`, বা `PreToolUse` hook।\n\n### Corner case ও ফাঁদ\n- `CLAUDE.local.md` রাখলে AGENTS.md-ভিত্তিক repo-তে AGENTS.md পড়া বন্ধ হয়ে যায় (কারণ CLAUDE.local.md \"CLAUDE ফাইল\" হিসেবে গোনা হয়)।\n- `--add-dir` দিয়ে যোগ করা directory-র CLAUDE.md ডিফল্টে লোড হয় না (`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` লাগে)।\n- Built-in `Explore` ও `Plan` subagent CLAUDE.md ছাড়াই শুরু হয়।\n- Skill আর subagent একই নামে একাধিক স্তরে থাকলে **override by name** (CLAUDE.md-র মতো জোড়া নয়); hook-গুলো সব জায়গা থেকে **merge**, সবগুলো ফায়ার করে।\n\n### পরীক্ষায় কীভাবে আসে\n\"Monorepo-র `services/payments/`-এ চালালে কোন CLAUDE.md লোড হয়, আর কোন ক্রমে?\", \"নিয়ম লেখা আছে তবু ভাঙছে → কোন পরিবর্তন নিশ্চিত করে?\" Skill 3.1-এর \"CLAUDE.md hierarchy and precedence; settings.json\" অংশ।"
+      },
+      {
+        "type": "diagram",
+        "diagram": {
+          "kind": "compare",
+          "caption": "Mitu-র '.env ছোঁবে না' নিয়ম: বাঁয়ে CLAUDE.md-তে লেখা (অনুরোধ), ডানে settings.json-এর deny rule বা PreToolUse hook (নিশ্চিত বাধা)।",
+          "beforeTitle": "CLAUDE.md-তে লেখা (advisory)",
+          "before": "লাইন: 'কখনো .env পড়বে না।'\n\nClaude এটাকে context হিসেবে পড়ে, সাধারণত মানে। কিন্তু লম্বা session, compaction, বা অন্য নির্দেশের সাথে সংঘর্ষে লঙ্ঘন হতে পারে। কোনো tool call আটকানো হয় না।",
+          "afterTitle": "settings.json deny / hook (enforced)",
+          "after": "\"permissions\": {\"deny\": [\"Read(./.env)\", \"Read(./.env.*)\"]}\n\nHarness নিজে Read call-টা বাতিল করে, Claude যা-ই ভাবুক। deny rule সব permission mode-এ কাজ করে, bypassPermissions-এও। আরও সূক্ষ্ম যুক্তি লাগলে PreToolUse hook exit 2 দিয়ে আটকায়।"
+        }
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৪. Permission mode: Claude কতটা না জিজ্ঞাসা করে করবে\n\n### কী\nPermission mode হলো দারোয়ানের নির্দেশ: \"কাকে জিজ্ঞাসা না করে ঢুকতে দেবে?\" প্রতিটা tool call-এর আগে Claude Code দেখে mode কী, allow/deny rule কী, hook কী বলে; তারপর চালায়, জিজ্ঞাসা করে, বা বাতিল করে।\n\n### ছয়টা mode (বর্তমান docs অনুযায়ী)\n\n| Config মান | UI নাম | জিজ্ঞাসা ছাড়া যা চলে | কখন |\n|---|---|---|---|\n| `default` (CLI-তে alias `manual`) | Manual | working directory-র ভেতরে ফাইল পড়া, আর যে কাজে অনুমতি লাগে না | অচেনা/ঝুঁকিপূর্ণ কাজ, সব কিছু নিজে দেখতে চাও |\n| `acceptEdits` | Edit automatically | পড়া + working directory-র ভেতরে file edit + সাধারণ filesystem কমান্ড (`mkdir`, `touch`, `mv`, `cp`, `rm`, `rmdir`, `sed`) | তুমি diff পরে git-এ দেখবে, প্রতিটা edit-এ \"হ্যাঁ\" চাপতে চাও না |\n| `plan` | Plan | পড়া (auto থাকলে classifier-অনুমোদিত কমান্ডও); plan অনুমোদনের আগে edit নয় | অচেনা codebase, বড় বদলের আগে পরিকল্পনা |\n| `auto` | Auto | প্রায় সব, কিন্তু পেছনে একটা **classifier** (আলাদা model) প্রতিটা কাজ নিরাপত্তার জন্য দেখে | লম্বা কাজ, কম prompt চাই, তবু পাহারা চাই |\n| `dontAsk` | Don't ask | ফাইল পড়া আর **আগে থেকে অনুমোদিত** tool; বাকি যা prompt করত সব **বাতিল** | Locked-down CI: কিছু আটকে থাকবে না, অনুমোদনের বাইরে কিছুও হবে না |\n| `bypassPermissions` | Bypass permissions | সব কিছু | শুধু বিচ্ছিন্ন container/VM; root/sudo হিসেবে চালাতে দেয় না |\n\n### কীভাবে বদলায়\n- Session-এর মধ্যে **`Shift+Tab`**: চক্র `default` → `acceptEdits` → `plan`; ঐচ্ছিক mode গুলো `plan`-এর পরে বসে (আগে `bypassPermissions`, শেষে `auto`)। `dontAsk` কখনো চক্রে আসে না।\n- শুরুতে: `claude --permission-mode plan` (বা `acceptEdits`, `auto`, `dontAsk`, `bypassPermissions`, `default`)। Bypass-এর আরেক নাম `--dangerously-skip-permissions`।\n- `/plan [বর্ণনা]` সরাসরি plan mode-এ ঢোকে।\n- ডিফল্ট হিসেবে: settings-এ `\"permissions\": {\"defaultMode\": \"acceptEdits\"}`।\n- **ডিফল্ট কোনটা?** Interactive terminal ও VS Code: v2.1.283+ থেকে `auto` (সমর্থিত model আর plan থাকলে)। কিন্তু **`claude -p` ও Agent SDK: v2.1.302+ থেকে `default` (Manual)**; অনুমোদন লাগে এমন call বাতিল হয়, যদি না `--allowedTools`, allow rule, `PermissionRequest` hook বা `--permission-prompt-tool` অনুমোদন দেয়।\n\n### Protected path\n`.git`, `.vscode`, `.idea`, `.claude` (কিছু ব্যতিক্রম), `.bashrc`, `.zshrc`, `.npmrc`, `.gitconfig`, `.mcp.json`, `.claude.json` ইত্যাদিতে লেখা: `default`/`acceptEdits`-এ জিজ্ঞাসা করে, `auto`-তে classifier ঠিক করে, `dontAsk`-এ বাতিল, `bypassPermissions`-এ চলে। **Settings-এর allow rule protected-path লেখাকে আগে থেকে অনুমোদন দেয় না।**\n\n### কেন দরকার\nCI-র সমস্যা (৪): `-p` run-এ কেউ \"Allow?\" চাপার নেই। Mode আর allow-list আগে থেকে ঠিক না করলে run হয় আটকে থাকে (permission host-এর অপেক্ষায়), নয়তো দরকারি কাজ বাতিল হয়ে ফল আসে না।\n\n### Corner case ও ফাঁদ\n- **`deny` rule সব mode-এ কাজ করে, `bypassPermissions`-এও**; bypass-এ `allow` rule অর্থহীন।\n- `\"defaultMode\": \"auto\"` বা `\"bypassPermissions\"` **`.claude/settings.json` বা `.claude/settings.local.json`-এ লিখলে উপেক্ষা হয়**; session Manual-এ শুরু হয়। (কেউ repo-তে ফাইল ঢুকিয়ে সবার permission খুলে দিতে না পারে।) User বা managed settings-এ দিতে হয়।\n- **Auto mode নিরাপত্তার নিশ্চয়তা দেয় না**, prompt কমায়। পরপর ৩ বার বা মোট ২০ বার আটকালে auto থেমে আবার prompt শুরু। Auto-তে ঢুকলে `Bash(*)`-এর মতো ব্যাপক allow rule বাদ পড়ে; `Bash(npm test)`-এর মতো সংকীর্ণ rule থাকে। Admin `permissions.disableAutoMode: \"disable\"` দিয়ে বন্ধ করতে পারে।\n- `dontAsk`-এ `AskUserQuestion`, `ask` rule-এ মেলা call, প্রতিষ্ঠানের `ask` connector tool বাতিল। Cloud session settings থেকে `dontAsk`/`bypassPermissions` default উপেক্ষা করে।\n- `acceptEdits` network কমান্ড বা `npm install` আপনাআপনি চালায় না; সেগুলোর allow rule লাগে।\n\n### পরীক্ষায় কীভাবে আসে\nনিচের sort-game-এর মতো পরিস্থিতি → mode। আর ফাঁদ: \"repo-র `.claude/settings.json`-এ `defaultMode: bypassPermissions` দিলাম, তবু prompt আসে, কেন?\" Skill 3.1-এর \"permission modes\"।"
       },
       {
         "type": "simulator",
         "id": "sort-game",
         "props": {
-          "title": "কোন হাতিয়ার? (built-in / custom tool / Skill / MCP / hook)",
-          "hint": "প্রতিটা দৃশ্যের জন্য সবচেয়ে মানানসই হাতিয়ারটা বেছে নিন। মনে রাখুন: জ্ঞান বনাম ক্ষমতা, একটা app বনাম অনেক app, অনুরোধ বনাম নিশ্চিত নিয়ম।",
+          "title": "ChaiCart-এর কোন কাজে কোন permission mode?",
+          "hint": "কী করবে: প্রতিটা ChaiCart পরিস্থিতি পড়ে একটা mode বাছো, সব শেষে Submit করো। কী দেখবে: সঠিক mode, কেন, আর score। বাকেটের মানে: Plan = শুধু পড়ে পরিকল্পনা, কিছু বদলায় না; acceptEdits = ফাইল edit ও সাধারণ ফাইল-কমান্ড জিজ্ঞাসা ছাড়া, বাকি জিজ্ঞাসা করে; dontAsk = আগে থেকে অনুমোদিত ছাড়া সব বাতিল, কেউ জিজ্ঞাসার উত্তর দেবে না এমন run-এর জন্য; bypassPermissions = সব চলে, শুধু বিচ্ছিন্ন VM/container-এ।",
+          "buckets": [
+            {
+              "id": "plan",
+              "label": "plan"
+            },
+            {
+              "id": "edits",
+              "label": "acceptEdits"
+            },
+            {
+              "id": "dont",
+              "label": "dontAsk"
+            },
+            {
+              "id": "bypass",
+              "label": "bypassPermissions"
+            }
+          ],
+          "items": [
+            {
+              "text": "নতুন developer প্রথম দিন chaicart-admin repo-তে; Apu বলেছেন 'আগে বুঝে প্রস্তাব দাও, কিছু বদলাবে না'",
+              "bucket": "plan",
+              "why": "Plan mode পড়ে, খোঁজে, পরিকল্পনা লেখে; অনুমোদনের আগে কোনো edit হয় না। অচেনা codebase-এর জন্য docs-এর সুপারিশ।"
+            },
+            {
+              "text": "Refund module-এর ৩০০ লাইনের migration শুরু করার আগে Apu পুরো পরিকল্পনা review করতে চান",
+              "bucket": "plan",
+              "why": "বড় বদলের আগে plan দেখে অনুমোদন: এটাই plan mode-এর কাজ। Plan পরে compaction-এও disk থেকে আবার আসে।"
+            },
+            {
+              "text": "Rafi lint ঠিক করাচ্ছে; প্রতিটা ফাইল edit-এ 'Allow' চাপতে চায় না, শেষে git diff দেখবে, কিন্তু network কমান্ড চললে জানতে চায়",
+              "bucket": "edits",
+              "why": "acceptEdits working directory-তে edit আর mkdir/mv/cp-এর মতো কমান্ড জিজ্ঞাসা ছাড়া চালায়; বাকি shell/network কমান্ডে তখনও প্রশ্ন আসে।"
+            },
+            {
+              "text": "Locked-down CI job: শুধু `Bash(pnpm test *)` আর Read অনুমোদিত; অন্য কিছু চাইলে আটকে না থেকে বাতিল হোক",
+              "bucket": "dont",
+              "why": "dontAsk-এ যা prompt করত তা সাথে সাথে বাতিল; allow-list-এর ভেতরেরটা চলে। কেউ উত্তর দেবে না এমন run আটকে থাকে না।"
+            },
+            {
+              "text": "Nightly cron-এ dependency audit report বানানো; কেউ জেগে নেই, অনুমোদনের বাইরে কিছু হওয়া চলবে না",
+              "bucket": "dont",
+              "why": "Unattended, ঝুঁকি-বিমুখ run: আগে থেকে অনুমোদিত tool চলবে, বাকিটা বাতিল। Bypass এখানে অপ্রয়োজনীয় ঝুঁকি।"
+            },
+            {
+              "text": "প্রতিবার মুছে ফেলা হয় এমন বিচ্ছিন্ন Docker container, network বন্ধ, ভেতরে throwaway repo কপি; Claude সব test fixture নিজে বানাবে",
+              "bucket": "bypass",
+              "why": "Docs: bypassPermissions শুধু isolated container/VM-এর জন্য। তবুও deny rule কাজ করে, আর root হিসেবে চলে না।"
+            },
+            {
+              "text": "Rafi-র নিজের ল্যাপটপে production database-এর credential আছে; সে 'দ্রুত হবে' বলে bypass চাইছে",
+              "bucket": "plan",
+              "why": "আসল credential আছে এমন মেশিনে bypass কখনো নয়। নিরাপদ শুরু plan (বা default); ঝুঁকিপূর্ণ কাজে মানুষের অনুমোদন রাখো।"
+            },
+            {
+              "text": "Tanvir একটা টাইপো-ভরা README আর তিনটা doc ফাইল ঠিক করাচ্ছে, পরে PR-এ diff দেখবে",
+              "bucket": "edits",
+              "why": "শুধু ফাইল edit, ঝুঁকি কম, পরে review হবে: acceptEdits সময় বাঁচায় অথচ shell কমান্ডে পাহারা থাকে।"
+            }
+          ],
+          "takeaway": "Mode বাছো 'কে দেখবে আর কী ভাঙতে পারে' দিয়ে: পরিকল্পনা → plan, review-যোগ্য edit → acceptEdits, কেউ নেই এমন CI → dontAsk + allow-list, শুধু বিচ্ছিন্ন sandbox → bypassPermissions।"
+        }
+      },
+      {
+        "type": "callout",
+        "tone": "warning",
+        "title": "Exam trap: 'auto মানে নিরাপদ', 'headless মানে অনুমতি-মুক্ত', 'repo-তে bypass লিখলেই হবে'",
+        "markdown": "- **Auto** classifier দিয়ে prompt কমায়, কিন্তু docs স্পষ্ট বলে এটা নিরাপত্তার নিশ্চয়তা নয়। নিরাপত্তা চাই → deny rule, hook, sandbox।\n- **`claude -p` (v2.1.302+) Manual-এ শুরু হয়**: অনুমোদন লাগে এমন call বাতিল। \"CI-তে Claude কিছুই edit করল না\" দেখলে প্রথম সন্দেহ: `--allowedTools`/`--permission-mode` দেওয়া হয়নি।\n- **`.claude/settings.json`-এ `defaultMode: \"bypassPermissions\"` বা `\"auto\"` উপেক্ষা হয়।** এটা bug নয়, সুরক্ষা।\n- **`deny` সবার ওপরে**: bypass-এও deny rule আটকায়।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৫. Headless ও streaming mode: মানুষ ছাড়া Claude Code\n\n### কী\n`claude -p \"prompt\"` (`--print`) Claude Code-কে **non-interactive** চালায়: prompt নেয়, কাজ করে, ফল stdout-এ ছাপে, বেরিয়ে যায়। Docs এটাকে বলে \"Agent SDK via the CLI\"। Script, cron, CI-র জন্য। সফল হলে exit code `0`, ব্যর্থ হলে non-zero; তাই script শাখা নিতে পারে।\n\n### কীভাবে কাজ করে: গুরুত্বপূর্ণ flag\n\n| Flag | কাজ |\n|---|---|\n| `-p`, `--print` | non-interactive run |\n| `--output-format text\\|json\\|stream-json` | `text` (ডিফল্ট) সাধারণ লেখা; `json` একটা JSON-এ `result`, `session_id`, usage, `total_cost_usd` (client-side আনুমানিক); `stream-json` প্রতি লাইনে একটা JSON event (newline-delimited) |\n| `--json-schema '<schema>'` | `--output-format json`-এর সাথে; schema-মানা উত্তর আসে `structured_output` ক্ষেত্রে |\n| `--input-format text\\|stream-json` | `stream-json` দিলে stdin দিয়ে একের পর এক user message পাঠানো যায় (**input streaming**), একটা চলমান process-এ বহু turn |\n| `--verbose`, `--include-partial-messages` | `stream-json`-এর সাথে; token আসতে আসতে `stream_event` হিসেবে পাওয়া |\n| `--replay-user-messages` | stdin-এর user message stdout-এ ফিরিয়ে দেয় (acknowledgment); দুই দিকেই `stream-json` লাগে |\n| `--max-turns N` | agentic turn-এর সীমা (print mode-এ; ডিফল্টে সীমা নেই) |\n| `--max-budget-usd X` | আনুমানিক খরচ এই অঙ্কে পৌঁছালে run থামে (print mode) |\n| `--allowedTools \"Read,Edit,Bash(pnpm test *)\"` | এই tool/কমান্ড জিজ্ঞাসা ছাড়াই অনুমোদিত (permission rule syntax) |\n| `--disallowedTools` | deny rule; শুধু tool-এর নাম দিলে tool-টাই context থেকে সরে |\n| `--tools \"Bash,Edit,Read\"` | কোন built-in tool আদৌ থাকবে তা সীমিত করে |\n| `--permission-mode` | পুরো run-এর ভিত্তি mode |\n| `--permission-prompts none` | যা prompt করত সব বাতিল, Claude-কে বলা হয় আবার চেষ্টা না করতে (v2.1.259+) |\n| `--bare` | hook, skill, plugin, MCP, auto memory, CLAUDE.md-র auto-discovery বন্ধ; দ্রুত ও পুনরুৎপাদনযোগ্য (reproducible) |\n| `--append-system-prompt` / `--system-prompt` | ডিফল্ট রেখে যোগ / পুরো প্রতিস্থাপন |\n| `-c`, `--resume <id>` | আগের run চালিয়ে যাওয়া |\n\n### উদাহরণ: ChaiCart-এর PR review job\n\n```bash\ngit diff origin/main...HEAD | claude --bare -p \\\n  \"তুমি ChaiCart-এর reviewer। diff-এ refund-এ float ব্যবহার, hardcoded model id, বা secret খোঁজো।\" \\\n  --append-system-prompt-file .claude/review-rules.md \\\n  --allowedTools \"Read,Grep,Glob\" \\\n  --permission-mode dontAsk \\\n  --max-turns 8 --max-budget-usd 2 \\\n  --output-format json \\\n  --json-schema '{\"type\":\"object\",\"properties\":{\"ok\":{\"type\":\"boolean\"},\"issues\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"ok\",\"issues\"]}' \\\n  > review.json\njq -e '.structured_output.ok' review.json\n```\n\n| লাইন | মানে |\n|---|---|\n| `git diff … \\|` | diff pipe করে দেওয়া; Claude-কে git চালানোর Bash অনুমতি দিতে হয় না (stdin-এর সীমা ১০MB) |\n| `--bare` | runner-এর `~/.claude`-এর hook বা repo-র `.mcp.json` এই job-এর আচরণ বদলাতে পারবে না; API key লাগবে (`ANTHROPIC_API_KEY`) কারণ bare OAuth/keychain পড়ে না |\n| `--append-system-prompt-file` | bare-এ CLAUDE.md লোড হয় না, তাই review নিয়ম flag দিয়ে দেওয়া |\n| `--allowedTools \"Read,Grep,Glob\"` | শুধু পড়া-খোঁজা অনুমোদিত |\n| `--permission-mode dontAsk` | বাকি সব বাতিল, আটকে থাকবে না |\n| `--max-turns 8 --max-budget-usd 2` | লুপ আর খরচের সীমা (অঙ্কগুলো উদাহরণমাত্র) |\n| `--output-format json --json-schema …` | মেশিনে পড়ার মতো ফল `structured_output`-এ |\n| `jq -e '.structured_output.ok'` | `ok` false বা অনুপস্থিত হলে non-zero exit → CI ব্যর্থ। (Claude প্রত্যাখ্যান করলে `structured_output` থাকেই না; তাই উপস্থিতি যাচাই জরুরি) |\n\n### Streaming mode: event-এর ভেতরে কী আসে\n- **`system/init`** প্রথম event (SessionStart/Setup hook-এর event আগে আসতে পারে): model, tool, `mcp_servers` (নাম ও status), `plugins`, `plugin_errors`, `mcp_server_errors`। CI-তে এগুলো দেখে \"plugin/MCP লোড হয়নি\" ধরে job ব্যর্থ করা যায়; কারণ ভুল `--mcp-config` entry চুপচাপ skip হয়, run তবুও সফলভাবে শেষ হয়।\n- **`stream_event`** (partial message চালু থাকলে): `text_delta` ইত্যাদি।\n- **`system/api_retry`**: retry-যোগ্য API ত্রুটিতে, retry-র আগে: `attempt`, `max_retries`, `retry_delay_ms`, `error_status`, `error` (`rate_limit`, `overloaded` …)।\n- **`permission_denied`** system message, আর শেষ `result`-এ `permission_denials` তালিকা (`--permission-prompts none` সহ)।\n- **`result`**: চূড়ান্ত লেখা, চলমান খরচ, session metadata। `type` দেখে খোঁজো, কারণ task notification এর পরে নতুন turn শুরু করাতে পারে।\n- Subagent-এর বার্তায় `parent_tool_use_id` থাকে (main কথোপকথনের জন্য `null`)।\n\n### কেন দরকার\nমানুষ নেই মানে \"Allow?\" চাপারও কেউ নেই, আর terminal দেখে বোঝারও কেউ নেই কী ভুল হলো। তাই headless run-এ তিনটা জিনিস আগে বাঁধো: **কী করতে পারবে** (allow-list + mode), **কতক্ষণ/কত খরচ** (max-turns/budget), **ফল কেমন হবে** (json/schema, exit code)।\n\n### Corner case ও ফাঁদ\n- `--bare` ছাড়া `claude -p` repo-র `.claude/settings.json`-এর hook চালায় আর `.mcp.json`-এর server যুক্ত করে, **trust dialog ছাড়াই** (`-p`-তে ওই dialog আসে না)। অচেনা fork-এর PR-এ এটা ঝুঁকি।\n- `--bare`-এ hook চলে না, `--settings` দিয়ে দিলেও না। Hook-নির্ভর run-এ bare ব্যবহার করো না।\n- `Bash(git diff *)`-এ `*`-এর আগে space জরুরি; `Bash(git diff*)` `git diff-index`-ও মিলিয়ে ফেলে।\n- `-p`-তে terminal-only built-in কমান্ড (`/login`) নেই; user-invoked skill (`/skill-name` prompt-এ) চলে; MCP server-এর skill চলে না।\n- SIGTERM দিলে exit code 143, চলমান turn অসমাপ্ত; turn শেষ করাতে SIGINT।\n- `-c`/`--resume` দিয়ে চালালে `total_cost_usd` পুরো কথোপকথনের মোট, আগের run সহ।\n\n### পরীক্ষায় কীভাবে আসে\nCI-র trace/log দেখে কারণ বের করা: \"run আটকে আছে\" (permission host-এর অপেক্ষা → `--permission-prompts none`/`dontAsk`), \"MCP server লোড হয়নি অথচ job সবুজ\" (`mcp_server_errors` দেখে gate), \"parse ব্যর্থ\" (`structured_output` নেই)। Skill 3.1-এর \"headless and streaming modes\"।"
+      },
+      {
+        "type": "simulator",
+        "id": "flow-stepper",
+        "props": {
+          "title": "ChaiCart CI: একটা pull request-এ headless review run, শুরু থেকে শেষ",
+          "hint": "কী করবে: Next চেপে প্রতিটা ধাপ দেখো। কী দেখবে: CI runner কীভাবে claude -p চালায়, Claude Code (harness) কোথায় permission আর সীমা প্রয়োগ করে, Claude model কোথায় সিদ্ধান্ত নেয়, আর শেষে exit code দিয়ে job পাস/ফেল হয়। actor-রা: GitHub CI runner (YAML চালায়), Claude Code -p (harness: tool চালায়, নিয়ম দেখে), Claude model (ভাবে, tool চায়), repo ফাইল (পড়া হয়)।",
+          "actors": [
+            {
+              "id": "ci",
+              "label": "CI runner"
+            },
+            {
+              "id": "cc",
+              "label": "Claude Code -p (harness)"
+            },
+            {
+              "id": "model",
+              "label": "Claude model"
+            },
+            {
+              "id": "repo",
+              "label": "Repo ফাইল"
+            }
+          ],
+          "steps": [
+            {
+              "from": "ci",
+              "to": "cc",
+              "label": "git diff | claude --bare -p …",
+              "note": "Runner diff pipe করে, flag দিয়ে run শুরু করে: --allowedTools Read,Grep,Glob, --permission-mode dontAsk, --max-turns 8, --output-format json, --json-schema। --bare থাকায় runner-এর ~/.claude বা repo-র .mcp.json কিছু লোড হয় না।"
+            },
+            {
+              "from": "cc",
+              "to": "ci",
+              "label": "system/init",
+              "note": "stream-json হলে প্রথম event: model, tools, mcp_servers, plugin_errors। CI চাইলে এখানেই mcp_server_errors/plugin_errors খালি কি না দেখে gate করতে পারে, কারণ ভুল config চুপচাপ skip হয়।"
+            },
+            {
+              "from": "cc",
+              "to": "model",
+              "label": "prompt + diff + review নিয়ম",
+              "note": "Harness system prompt, append করা review নিয়ম আর diff model-কে পাঠায়। CLAUDE.md যায়নি (bare), তাই নিয়মগুলো flag দিয়েই দিতে হয়েছে।"
+            },
+            {
+              "from": "model",
+              "to": "cc",
+              "label": "tool_use: Read refund.py",
+              "note": "Model পুরো ফাইল দেখতে চায়। Read allow-list-এ আছে, তাই harness জিজ্ঞাসা ছাড়াই চালায়।"
+            },
+            {
+              "from": "cc",
+              "to": "repo",
+              "label": "Read refund.py",
+              "note": "ফাইল পড়া হলো, ফল tool_result হয়ে model-এর কাছে যাবে। এটা একটা agentic turn; --max-turns গোনা চলছে।"
+            },
+            {
+              "from": "model",
+              "to": "cc",
+              "label": "tool_use: Bash pytest",
+              "note": "Model test চালাতে চায়। Bash allow-list-এ নেই, mode dontAsk: harness prompt না দেখিয়ে সাথে সাথে বাতিল করে, permission_denied event লেখে। Run আটকে থাকে না।"
+            },
+            {
+              "from": "cc",
+              "to": "model",
+              "label": "denied: কেউ অনুমোদন দেবে না",
+              "note": "Claude জানে এটা হবে না, অন্য পথে যায় (শুধু কোড পড়ে বিশ্লেষণ)। CI-তে test চালানো দরকার হলে সঠিক সমাধান সংকীর্ণ allow rule: Bash(pytest *)।"
+            },
+            {
+              "from": "model",
+              "to": "cc",
+              "label": "structured output",
+              "note": "Model schema মেনে {ok:false, issues:['refund_amount float']} দেয়। Schema না মানলে বা প্রত্যাখ্যান করলে structured_output ক্ষেত্রই থাকে না।"
+            },
+            {
+              "from": "cc",
+              "to": "ci",
+              "label": "result JSON, exit 0",
+              "note": "Run নিজে সফল, তাই exit 0। ফলের মধ্যে session_id, usage, total_cost_usd (আনুমানিক), permission_denials।"
+            },
+            {
+              "from": "ci",
+              "to": "ci",
+              "label": "jq -e .structured_output.ok → fail",
+              "note": "Job-এর পাস/ফেল ঠিক করে CI-র নিজের যাচাই: ok false, তাই jq non-zero, PR-এ লাল ক্রস। Claude-এর exit 0 মানে 'run চলেছে', 'কোড ভালো' নয়।"
+            }
+          ],
+          "takeaway": "Headless run-এ আগে থেকে বাঁধো কী চলবে (allowedTools + dontAsk), কতদূর (max-turns/budget) আর ফল কীভাবে যাচাই হবে (json-schema + exit code); প্রতিটা অনুমতি harness প্রয়োগ করে, model নয়।"
+        }
+      },
+      {
+        "type": "diagram",
+        "diagram": {
+          "kind": "sequence",
+          "caption": "Input streaming (--input-format stream-json): একটা চলমান claude -p process-এ ChaiCart-এর triage bot একের পর এক বার্তা পাঠায়; প্রতিটার উত্তর stream-json event হয়ে আসে, শেষে result।",
+          "participants": [
+            {
+              "id": "bot",
+              "kind": "client",
+              "label": "Triage bot (তোমার কোড)"
+            },
+            {
+              "id": "cc",
+              "kind": "server",
+              "label": "claude -p (stream-json)"
+            },
+            {
+              "id": "api",
+              "kind": "external",
+              "label": "Claude API"
+            }
+          ],
+          "messages": [
+            {
+              "from": "bot",
+              "to": "cc",
+              "label": "stdin: user msg ১ (JSON লাইন)"
+            },
+            {
+              "from": "cc",
+              "to": "bot",
+              "label": "system/init"
+            },
+            {
+              "from": "cc",
+              "to": "api",
+              "label": "request (turn ১)"
+            },
+            {
+              "from": "api",
+              "to": "cc",
+              "label": "streamed tokens"
+            },
+            {
+              "from": "cc",
+              "to": "bot",
+              "label": "stream_event … result"
+            },
+            {
+              "from": "bot",
+              "to": "cc",
+              "label": "stdin: user msg ২"
+            },
+            {
+              "from": "cc",
+              "to": "bot",
+              "label": "assistant … result (turn ২)"
+            },
+            {
+              "from": "bot",
+              "to": "cc",
+              "label": "stdin বন্ধ → process শেষ"
+            }
+          ]
+        }
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৬. Built-in slash command: যেগুলো না জানলেই নয়\n\n### কী\n`/` দিয়ে শুরু হওয়া কমান্ড session-কে নিয়ন্ত্রণ করে। কমান্ড শুধু বার্তার **শুরুতে** চেনা হয়; পরের লেখা argument। Claude উত্তর দেওয়ার সময় কমান্ড পাঠালে সেটা queue-তে যায় (কিছু, যেমন `/status`, `/usage`, সাথে সাথে চলে)। কিছু \"কমান্ড\" আসলে **bundled skill** (prompt-ভিত্তিক), যেমন `/code-review` (alias `/review`), `/batch`, `/loop`, `/simplify`, `/doctor`।\n\n### কাজ ধরে সাজানো তালিকা\n\n| ধাপ | Command | কাজ |\n|---|---|---|\n| Project শুরু | `/init` | শুরুর CLAUDE.md (থাকলে উন্নতির প্রস্তাব) |\n| | `/memory` | CLAUDE.md সম্পাদনা, auto memory চালু/বন্ধ |\n| | `/add-dir <path>` | বাড়তি working directory |\n| Context | `/context [all]` | context-এর রঙিন হিসাব, পরামর্শ |\n| | `/compact [ফোকাস]` | সারাংশে ছোট করা |\n| | `/clear [নাম]` | খালি context দিয়ে নতুন কথোপকথন |\n| | `/rewind` (`/checkpoint`, `/undo`) | code/কথোপকথন পিছিয়ে নেওয়া, বা অংশ summarize |\n| Session | `/resume [id/নাম]`, `/rename [নাম]`, `/branch [নাম]`, `/fork [prompt]` | ফেরা, নাম, শাখা, background কপি |\n| | `/export [ফাইল]` | কথোপকথন plain text-এ |\n| মোড ও মডেল | `/plan [বর্ণনা]` | সরাসরি plan mode |\n| | `/model [model]`, `/effort [level]` | model বদল (default হিসেবে সেভ), effort |\n| | `/config [key=value]` | settings UI বা সরাসরি একটা setting |\n| | `/permissions` | allow/ask/deny rule দেখা-বদলানো, auto mode-এর সাম্প্রতিক denial |\n| Extension | `/skills` | উপলব্ধ skill, token খরচ অনুযায়ী সাজানো যায় |\n| | `/agents` | subagent বানাতে Claude-কে বলো বা `.claude/agents/` সম্পাদনা করো (বর্তমান রূপে শুধু মনে করিয়ে দেয়) |\n| | `/hooks` | hook configuration দেখা |\n| | `/mcp` | MCP server-এর সংযোগ, OAuth, reconnect/enable/disable |\n| | `/plugin`, `/reload-plugins`, `/reload-skills` | plugin install/manage, ডিস্কের বদল লোড |\n| অবস্থা ও খরচ | `/status` | version, model, account, সংযোগ |\n| | `/usage` (`/cost`) | session খরচ, plan-এর সীমা |\n| | `/doctor` | installation/settings/CLAUDE.md সমস্যা খোঁজা; `/doctor prompt-audit` নির্দেশের বিরোধ খোঁজে |\n| Review | `/code-review` (`/review`), `/security-review` | diff/PR review; branch-এর diff-এ নিরাপত্তা ঝুঁকি |\n| Surface | `/desktop`, `/teleport`, `/remote-control`, `/ide` | অন্য surface-এ session নেওয়া/আনা, IDE সংযোগ |\n| CI সেটআপ | `/install-github-app` | Claude GitHub App ও GitHub Actions workflow সেটআপ |\n| অন্যান্য | `/btw`, `/tasks`, `/loop`, `/output-style`, `/statusline` | পাশের প্রশ্ন, background কাজ, পুনরাবৃত্তি, response ধরন, status line |\n\n### Corner case ও ফাঁদ\n- `-p` mode-এ `/model sonnet`, `/rename x`, `/config key=value`-এর মতো argument-সহ রূপ চলে; `/login`-এর মতো শুধু-UI কমান্ড চলে না।\n- `/clear` বনাম `/compact`: `/clear` সব ফেলে দেয় (নতুন কাজ); `/compact` একই কাজ চালিয়ে যেতে সারাংশ রাখে।\n- `/rewind`-এর \"Summarize\" ফাইল বদলায় না; \"Restore code\" বদলায়।\n- `/agents`-এর interactive wizard পুরনো সংস্করণে (v2.1.197 ও আগে) ছিল; বর্তমান রূপ শুধু পথ দেখায়।\n- এক বার্তায় একাধিক skill: `/skill-a /skill-b কাজটা` (সর্বোচ্চ ছয়টা)।\n\n### পরীক্ষায় কীভাবে আসে\n\"context ভরে যাচ্ছে কিন্তু একই কাজ চালাতে হবে\" → `/compact <ফোকাস>`; \"নতুন অসম্পর্কিত কাজ\" → `/clear`; \"কোন MCP server disconnected দেখা\" → `/mcp`; \"কোন settings source লোড হলো\" → `/status`। Skill 3.1-এর \"built-in commands\"।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৭. Extension-এর ছয়টা হাতিয়ার: Skill, slash command, Rules file, hook, subagent, plugin\n\nv1.1 skill 3.2-এর ভাষা: \"একটা পুনরাবৃত্ত দলীয় workflow বিশ্লেষণ করে extension mechanism বাছো (Skill, plugin, Rules file, hook, subagent, slash command); তারপর লিখে, package করে বিতরণ করো।\" আগে প্রতিটা হাতিয়ার একা একা চিনি। মনে রাখার ছবি: **রান্নাঘরের দল**।\n\n| হাতিয়ার | রান্নাঘরের তুলনা | এক লাইনে |\n|---|---|---|\n| CLAUDE.md / Rules file | দেয়ালে টাঙানো নিয়ম | সবসময় (বা নির্দিষ্ট তাকে গেলে) পড়া নির্দেশ |\n| Skill | রেসিপির খাতা | দরকার হলে খোলা জ্ঞান বা workflow |\n| Slash command | রেসিপির খাতার \"এখনই এটা রাঁধো\" পাতা | মানুষ নাম ধরে ডাকে (`/deploy`); এখন skill-এরই অংশ |\n| Hook | স্বয়ংক্রিয় অ্যালার্ম/তালা | ঘটনা ঘটলেই নিশ্চিতভাবে চলা কমান্ড |\n| Subagent | আলাদা টেবিলে সহকারী রাঁধুনি | নিজের context-এ কাজ করে শুধু ফল ফেরত দেয় |\n| Plugin | পুরো kit-এর বাক্স | উপরের সব একসাথে বাঁধা, অন্য রান্নাঘরে পাঠানো যায় |\n\n### ৭.১ Skill\n**কী:** একটা ফোল্ডার, ভেতরে `SKILL.md` (frontmatter + নির্দেশ), সাথে ঐচ্ছিক সহায়ক ফাইল ও script। Agent Skills নামের খোলা standard মানে, Claude Code কিছু feature যোগ করেছে।\n\n**কোথায় থাকে (নাম মিললে কে জেতে):** enterprise (managed) > personal `~/.claude/skills/<name>/SKILL.md` > project `.claude/skills/<name>/SKILL.md`। Plugin-এর skill `<plugin>/skills/<name>/SKILL.md`, নাম হয় `/plugin-name:skill-name` (namespace থাকায় সংঘর্ষ হয় না)। Subdirectory-র `.claude/skills/` সেই অংশে কাজ করার সময় লোড।\n\n**Progressive disclosure, তিন ধাপে:**\n1. সবসময় context-এ: শুধু `name` আর `description` (`disable-model-invocation: true` হলে এটাও নয়)। `description` + `when_to_use` মিলিয়ে **১,৫৩৬ অক্ষরে** কাটা হয়, তাই মূল ব্যবহার শুরুতে লেখো।\n2. ব্যবহার হলে: পুরো `SKILL.md` কথোপকথনে ঢোকে, পরের turn-এও থাকে।\n3. আরও দরকার হলে: `SKILL.md` যে সহায়ক ফাইল দেখায়, Claude সেটা পড়ে; `scripts/`-এর script **চালানো** হয়, context-এ লোড নয়।\n\n**Claude কীভাবে খুঁজে পায়:** তোমার কাজের সাথে description মিলিয়ে, Skill tool দিয়ে নিজে লোড করে; অথবা তুমি `/skill-name` লিখে সরাসরি চালাও। তাই **description-ই আবিষ্কারের চাবি**: কী করে + কখন ব্যবহার করবে, দুটোই লেখো।\n\n**গুরুত্বপূর্ণ frontmatter:**\n\n| Field | কাজ |\n|---|---|\n| `name` | command-এর নাম (না দিলে ফোল্ডারের নাম) |\n| `description` | কী করে, কখন; আবিষ্কারের ভিত্তি |\n| `when_to_use` | বাড়তি trigger বাক্য, description-এর সাথে জোড়া |\n| `disable-model-invocation: true` | শুধু তুমি `/name` দিয়ে চালাবে; Claude নিজে নয়। Side-effect থাকা কাজে (deploy, release) |\n| `user-invocable: false` | `/` মেনুতে লুকানো; শুধু Claude লোড করে (পটভূমির জ্ঞান) |\n| `allowed-tools` | যে turn-এ skill চলে, সেখানে এই tool আগে থেকে অনুমোদিত |\n| `context: fork` + `agent` | skill আলাদা subagent-এ চলে (যেমন `agent: Explore`) |\n| `paths` | glob; মিলে যাওয়া ফাইলে কাজ করলে skill সক্রিয় |\n| `arguments`, `argument-hint` | `$ARGUMENTS`, `$0`, `$name` দিয়ে argument |\n| `hooks`, `model`, `effort` | skill-সীমিত hook, model, effort |\n\n`SKILL.md` ৫০০ লাইনের নিচে রাখো; বিস্তারিত `reference.md`-তে। Compaction-এর পরে প্রতিটা skill-এর প্রথম ৫,০০০ token ফেরে, তাই জরুরি নির্দেশ শুরুতে।\n\n### ৭.২ Slash command (custom): এখন skill-এর সাথে মিশে গেছে\n`.claude/commands/deploy.md` (পুরনো রূপ, এখনও চলে) আর `.claude/skills/deploy/SKILL.md` (নতুন, পছন্দনীয়) দুটোই `/deploy` বানায়। Command ফাইল skill-এর frontmatter নেয় (`name` ও `paths` ছাড়া)। একই নামে দুটো থাকলে **skill জেতে**। সহায়ক ফাইল লাগলে command-কে skill ফোল্ডারে সরাও। শুধু মানুষ ডাকবে এমন command চাইলে `disable-model-invocation: true`। Plugin-এ `commands/` এখনও আছে, তবে docs বলে নতুন plugin-এ `skills/` ব্যবহার করো।\n\n**পরীক্ষার ভাষায়:** \"slash command\" দেখলে ভাবো \"মানুষ নাম ধরে ডাকা skill\"।\n\n### ৭.৩ Rules file (`.claude/rules/`)\nআগের অংশে দেখেছ। Extension হিসেবে এর জায়গা: **\"সবসময় মানতে হবে\" ধরনের নির্দেশ, কিন্তু শুধু কোডের একটা অংশে** (`paths`)। Workflow নয়, জ্ঞানও বড় নয়; ছোট, নির্দিষ্ট নিয়ম।\n\n### ৭.৪ Hook\n**কী:** Claude Code-এর জীবনচক্রের কোনো **event**-এ নিশ্চিতভাবে চলা handler। Claude সিদ্ধান্ত নেয় না; event ঘটলেই চলে।\n\n**Handler-এর ধরন:** `command` (shell, input stdin-এ JSON), `http` (URL-এ POST), `mcp_tool` (MCP tool call), `prompt` (এক-turn LLM মূল্যায়ন), `agent` (subagent, experimental)।\n\n**গুরুত্বপূর্ণ event:** `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `SubagentStart`/`SubagentStop`, `Stop`, `PreCompact`/`PostCompact`, `InstructionsLoaded`, `ConfigChange`, `FileChanged`, `SessionEnd` (মোট ৩০-এর বেশি)।\n\n**Exit code:** `0` সফল (stdout-এর JSON পড়া হয়); `2` **আটকানো** (যে event আটকাতে পারে, যেমন `PreToolUse`, `UserPromptSubmit`, `Stop`), stderr-এর কারণ Claude-এর কাছে যায়; অন্য code non-blocking ত্রুটি। `PreToolUse` JSON-এ `permissionDecision`: `allow`, `deny`, `ask`, `defer`। **Exit 0 আর কোনো সিদ্ধান্ত না দিলে মানে \"অনুমোদন\" নয়**, সাধারণ permission প্রক্রিয়া চলে। `PostToolUse` আটকাতে পারে না (tool তো চলেই গেছে), কিন্তু ফিডব্যাক দিতে পারে।\n\n**কোথায় থাকে:** settings ফাইলের `hooks` key (user/project/local/managed), plugin-এর `hooks/hooks.json`, skill বা subagent-এর frontmatter। সব উৎসের hook **merge** হয়, সব ফায়ার করে।\n\n**Context খরচ:** শূন্য, যদি hook কিছু ফেরত না দেয়।\n\n### ৭.৫ Subagent\n**কী:** `.claude/agents/<name>.md` (project) বা `~/.claude/agents/` (user) ফাইল; frontmatter সেটিং, body হলো তার system prompt। আলাদা context window-এ চলে, main কথোপকথন দেখে না, কাজ শেষে **শুধু সারাংশ** ফেরে।\n\n**Frontmatter:** বাধ্যতামূলক শুধু `name`, `description`; ঐচ্ছিক `tools`, `disallowedTools`, `model`, `permissionMode`, `maxTurns`, `skills` (এই skill-গুলো শুরুতেই পুরো লোড), `mcpServers`, `hooks`, `memory`, `background`, `isolation`, `omitClaudeMd`, `effort` ইত্যাদি।\n\n**নাম মিললে precedence:** managed > `--agents` CLI flag > `.claude/agents/` > `~/.claude/agents/` > plugin-এর `agents/`। Built-in: `Explore` (দ্রুত, read-only), `Plan`, `general-purpose`। ডিফল্টে subagent আরও subagent ডাকতে পারে, তিন স্তর পর্যন্ত (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`)।\n\n**কখন:** কাজ অনেক ফাইল পড়বে বা অনেক output দেবে যা main-এ দরকার নেই; আলাদা tool-সীমা চাই (যেমন read-only reviewer); ভিন্ন model (সস্তা model-এ test runner)।\n\n### ৭.৬ Plugin\n**কী:** skill, agent, hook, MCP server (আর LSP server, hooks module ইত্যাদি) একসাথে বাঁধা ফোল্ডার, মাথায় `.claude-plugin/plugin.json` manifest। Plugin-এর skill/agent নামে plugin-এর নাম উপসর্গ পায় (`/chai-dev:release`)।\n\n**কখন:** Docs-এর ভাষায়, standalone `.claude/` setup যতক্ষণ একটা project বা শুধু তোমার কাজে লাগে, ততক্ষণ সেটাই রাখো। **অন্যের সাথে শেয়ার, অনেক project-এ install, বা version-সহ release** লাগলে plugin।\n\n**খরচের দিক:** চালু plugin প্রতিটা session-এর অংশ: model-invocable প্রতিটা skill/agent-এর নাম-বর্ণনা প্রতি turn-এ context-এ, তার MCP server পাশে চলে, hook ফায়ার করে, আর যা চালায় **তোমার অধিকারে** চালায়। তাই install-এর আগে review।\n\n### ৭.৭ বাকি দুটো যা প্রায়ই বিকল্প হিসেবে আসে\n- **MCP server** (ch09): বাইরের সিস্টেমে সংযোগ (database, Slack, courier API)। Skill + MCP প্রায়ই জুটি: MCP সংযোগ দেয়, skill শেখায় কীভাবে ভালোভাবে ব্যবহার করতে হয়।\n- **Output style**: প্রতিটা উত্তরের ধরন/সুর/দৈর্ঘ্য (`/output-style`)। Project-এর তথ্য নয়।"
+      },
+      {
+        "type": "callout",
+        "tone": "info",
+        "title": "Docs-এর 'trigger' তালিকা: কোন লক্ষণে কোন extension",
+        "markdown": "Claude Code docs একটা ব্যবহারিক ক্রম দেয়, প্রায় পরীক্ষার উত্তরপত্র:\n\n- Claude একই convention/কমান্ড **দুবার ভুল** করল → **CLAUDE.md**\n- একই prompt দিয়ে বারবার কাজ শুরু করো → user-invocable **skill**\n- একই playbook/বহু-ধাপের পদ্ধতি **তৃতীয়বার** chat-এ paste করছ → **skill**\n- browser tab থেকে বারবার data কপি করছ, যা Claude দেখতে পায় না → **MCP server**\n- পাশের কাজ কথোপকথন ভরিয়ে দিচ্ছে এমন output দিয়ে যা আর লাগবে না → **subagent**\n- প্রতিবার, জিজ্ঞাসা ছাড়া কিছু ঘটতেই হবে → **hook**\n- দ্বিতীয় repo-তে একই setup লাগবে → **plugin**"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৮. সিদ্ধান্ত: একটা দলীয় workflow দেখে সঠিক mechanism বাছা\n\n### কীভাবে বিশ্লেষণ করবে: পাঁচটা প্রশ্ন\n1. **এটা কি প্রতিবার, ব্যতিক্রম ছাড়া ঘটতেই হবে?** (format, block, log, notify) → **hook**। Prompt-এর নির্দেশ অনুরোধ মাত্র।\n2. **এটা কি জ্ঞান বা বহু-ধাপের পদ্ধতি, যেখানে Claude-কে বিচার করতে হবে?** → **skill**। মানুষ নাম ধরে ডাকবে আর side-effect আছে → `disable-model-invocation: true` (মানে একটা \"slash command\")।\n3. **এটা কি ছোট নিয়ম যা সবসময় (বা নির্দিষ্ট ফাইলে) মানতে হবে?** → **CLAUDE.md** বা **Rules file** (`paths` সহ)।\n4. **এটা কি main context ভরিয়ে দেবে, বা আলাদা tool-সীমা/model লাগবে?** → **subagent** (চাইলে skill থেকে `context: fork`)।\n5. **একাধিক repo/দলে একই জিনিস লাগবে, version সহ?** → উপরের যা-ই হোক, **plugin**-এ package করে marketplace দিয়ে বিতরণ।\n\n### ChaiCart-এর workflow → mechanism (বড় সিদ্ধান্ত-সারণি)\n\n| দলীয় workflow | Mechanism | কেন | ভুল বিকল্প কেন ভুল |\n|---|---|---|---|\n| প্রতিটা Python edit-এর পরে `ruff format` | `PostToolUse` hook, matcher `Edit\\|Write` | প্রতিবার, বিচার ছাড়া; context খরচ শূন্য | CLAUDE.md-তে \"format করো\": মাঝে মাঝে ভুলে যাবে |\n| `rm -rf` বা `git push --force` কখনো নয় | `PreToolUse` hook (exit 2) বা `permissions.deny` | নিশ্চিত বাধা | Skill/CLAUDE.md: অনুরোধ, guarantee নয় |\n| Tanvir-এর ১২-ধাপের release checklist | Skill `release`, `disable-model-invocation: true` | বহু-ধাপ, বিচার লাগে, side-effect আছে তাই শুধু মানুষ ডাকবে (`/release`) | Hook: বিচার লাগে এমন কাজ hook-এ হয় না; CLAUDE.md: প্রতি session-এ ১২ ধাপ context খায় |\n| ChaiCart-এর refund policy (৭ দিন, Decimal, ব্যতিক্রম) Claude প্রাসঙ্গিক হলে নিজে মনে রাখুক | Skill (model-invocable), ভালো description | দরকারে নিজে লোড; বাকি সময় শুধু বর্ণনার খরচ | CLAUDE.md-তে পুরো policy: সব session-এ অকারণ context |\n| `src/api/**`-এ \"সব endpoint-এ input validation\" | Rules file `paths: src/api/**` | ছোট নিয়ম, নির্দিষ্ট অংশে | Skill: নিয়মটা প্রতিবার মানতে হবে, \"দরকার হলে\" নয় |\n| \"pnpm ব্যবহার করো, npm নয়; commit-এর আগে test\" | CLAUDE.md | প্রতি session-এর মৌলিক তথ্য | Hook দিয়ে প্রতিটা npm আটকানো সম্ভব, কিন্তু প্রথম ধাপ CLAUDE.md |\n| ৪০০ log ফাইল ঘেঁটে courier-ব্যর্থতার কারণ খোঁজা | Subagent (read-only `tools`, সস্তা `model`) | বিশাল পড়া আলাদা context-এ, ফেরে শুধু সারাংশ | Skill একা: main context ভরে যাবে |\n| প্রতি PR-এ নিরাপত্তা reviewer যে শুধু পড়তে পারে | Subagent `security-reviewer`, `tools: Read, Grep, Glob` | tool-সীমা আর আলাদা system prompt | Skill-এর `allowed-tools` অনুমতি **যোগ** করে, সীমা বাঁধে না |\n| Session শেষে Slack-এ সারাংশ পাঠানো | `SessionEnd`/`Stop` hook (`http` বা `mcp_tool`) | প্রতিবার, স্বয়ংক্রিয় | Skill: কেউ ডাকতে ভুলে যাবে |\n| Compaction-এর পরে আজকের sprint লক্ষ্য আবার মনে করানো | `SessionStart` hook, `compact` source | compaction-এর পরে output context-এ যোগ হয় | Chat-এ বলা: সারাংশে ঝাপসা |\n| Rafi বারবার লেখে \"এই issue পড়ে failing test লেখো, তারপর ঠিক করো\" | User-invocable skill `/fix-issue` (`$ARGUMENTS` = issue নম্বর) | একই prompt বারবার → skill | CLAUDE.md: এটা workflow, সবসময়ের নিয়ম নয় |\n| Courier-এর live tracking API দেখা | MCP server (+ ব্যবহারবিধির skill) | বাইরের সিস্টেমে সংযোগ ও auth | Skill একা: skill নির্দেশ, network সংযোগ নয় |\n| chaicart-admin repo-তে উপরের সব একসাথে | Plugin `chai-dev` + দলের marketplace | এক কমান্ডে install, version, update | প্রতিটা repo-তে হাতে কপি: drift আর পুরনো কপি |\n| প্রতিটা উত্তর সংক্ষেপে, বাংলায় ব্যাখ্যা সহ | Output style | উত্তরের ধরন, project-এর তথ্য নয় | CLAUDE.md: চলে, কিন্তু style বদলাতে চাইলে output style সহজ |\n\n### Corner case ও ফাঁদ\n- **Hook + skill জুটি**: `PostToolUse` hook linter চালিয়ে ত্রুটি Claude-কে পাঠায় (নিশ্চিত), আর `/fix-lint` skill বলে কীভাবে ঠিক করতে হবে (বিচার)।\n- **Skill + subagent জুটি**: `/audit` skill security/performance/style subagent চালায়; বা subagent-এর `skills:` field-এ skill আগে থেকে লোড।\n- **`allowed-tools` (skill) ≠ `tools` (subagent)**: প্রথমটা জিজ্ঞাসা ছাড়া অনুমতি দেয়, দ্বিতীয়টা কোন tool আদৌ পাবে তা সীমিত করে।\n- **Side-effect থাকা skill model-invocable রেখো না**: \"deploy\" কথাটা শুনে Claude নিজে deploy চালাতে পারে।\n- **অস্পষ্ট বা পরস্পর-মেলা description** হলে Claude ভুল skill লোড করে বা কোনোটাই করে না। সমাধান description স্পষ্ট করা, বা `/name` দিয়ে সরাসরি ডাকা।\n\n### পরীক্ষায় কীভাবে আসে\n\"দলটা চায় X প্রতিবার ঘটুক / শুধু চাইলে / অন্য repo-তেও\" ধরনের scenario, ৪টা mechanism option। প্রায়ই সঠিক উত্তর ঠিক করে দেয় \"নিশ্চিত হতেই হবে কি না\" আর \"কে ডাকবে\"। Skill 3.2-এর প্রথম অর্ধেক।"
+      },
+      {
+        "type": "simulator",
+        "id": "sort-game",
+        "props": {
+          "title": "ChaiCart-এর দলীয় workflow: Skill (বা slash command), hook, subagent, নাকি plugin?",
+          "hint": "কী করবে: প্রতিটা workflow পড়ে একটা mechanism বাছো, শেষে Submit করো। কী দেখবে: সঠিক উত্তর, কেন, আর score। বাকেটের মানে: Skill / slash command = SKILL.md-তে জ্ঞান বা বহু-ধাপের workflow, Claude দরকারে লোড করে বা মানুষ /নাম দিয়ে ডাকে (custom slash command এখন skill-এরই রূপ); Hook = কোনো event-এ নিশ্চিতভাবে চলা কমান্ড, Claude-এর বিচার ছাড়া; Subagent = আলাদা context-এ কাজ করে শুধু সারাংশ ফেরত দেওয়া সহকারী, নিজস্ব tool-সীমা ও model সহ; Plugin = এগুলো বেঁধে অনেক repo/দলে version-সহ বিতরণের প্যাকেট।",
+          "buckets": [
+            {
+              "id": "skill",
+              "label": "Skill / slash command"
+            },
+            {
+              "id": "hook",
+              "label": "Hook"
+            },
+            {
+              "id": "sub",
+              "label": "Subagent"
+            },
+            {
+              "id": "plugin",
+              "label": "Plugin"
+            }
+          ],
+          "items": [
+            {
+              "text": "Tanvir-এর ১২-ধাপের release checklist; শুধু মানুষ চাইলে চলবে, কারণ এটা tag push করে",
+              "bucket": "skill",
+              "why": "বহু-ধাপ, বিচার লাগে এমন workflow → skill। Side-effect আছে, তাই disable-model-invocation: true দিয়ে শুধু /release।"
+            },
+            {
+              "text": "Claude যেকোনো .py ফাইল edit করলেই সাথে সাথে ruff format চলতে হবে, একবারও বাদ নয়",
+              "bucket": "hook",
+              "why": "'প্রতিবার, ব্যতিক্রম ছাড়া' = PostToolUse hook (matcher Edit|Write)। CLAUDE.md বা skill-এ লিখলে মাঝে মাঝে বাদ পড়বে।"
+            },
+            {
+              "text": "Mitu চায় Claude কখনো `git push --force` চালাতে না পারে, prompt যা-ই বলুক",
+              "bucket": "hook",
+              "why": "নিশ্চিত বাধা: PreToolUse hook exit 2 (বা permissions.deny)। Skill বা নির্দেশ অনুরোধ মাত্র।"
+            },
+            {
+              "text": "গত সপ্তাহের ৪০০টা courier log ঘেঁটে ব্যর্থতার pattern খুঁজতে হবে; main কথোপকথনে শুধু ফলাফল চাই",
+              "bucket": "sub",
+              "why": "বিশাল পড়া আলাদা context window-এ, ফেরে শুধু সারাংশ: subagent-এর মূল সুবিধা context isolation।"
+            },
+            {
+              "text": "প্রতি PR-এ একটা reviewer লাগবে যে শুধু Read/Grep/Glob ব্যবহার করতে পারবে, সস্তা model-এ",
+              "bucket": "sub",
+              "why": "নিজস্ব tools-সীমা, model আর system prompt subagent-এর frontmatter-এ। Skill-এর allowed-tools অনুমতি যোগ করে, সীমা বাঁধে না।"
+            },
+            {
+              "text": "Refund policy-র বিস্তারিত (৭ দিন, ব্যতিক্রম, Decimal); refund নিয়ে কাজ হলে Claude নিজে মনে রাখুক",
+              "bucket": "skill",
+              "why": "দরকার হলে লোড হওয়া জ্ঞান = model-invocable skill। description-এ 'refund, ফেরত, order বাতিল' লিখলে Claude নিজে খুঁজে পায়।"
+            },
+            {
+              "text": "chaicart-admin সহ তিনটা repo-তে একই release skill, format hook আর reviewer subagent, version সহ আপডেট",
+              "bucket": "plugin",
+              "why": "একাধিক repo, version, এক কমান্ডে install: plugin + marketplace। হাতে কপি করলে কপিগুলো আলাদা হয়ে যায়।"
+            },
+            {
+              "text": "নতুন ইন্টার্নদের ল্যাপটপে প্রথম দিনেই দলের সব skill/agent/hook, প্রত্যেকে আলাদা করে খুঁজতে হবে না",
+              "bucket": "plugin",
+              "why": "দলের marketplace project scope-এ settings.json-এ যোগ করলে folder trust করার পর teammate-রা plugin পায়; বিতরণ = plugin।"
+            },
+            {
+              "text": "Rafi রোজ একই prompt লেখে: 'issue নম্বর N পড়ে failing test লেখো, তারপর ঠিক করো'",
+              "bucket": "skill",
+              "why": "একই prompt বারবার → user-invocable skill (/fix-issue 123), $ARGUMENTS-এ নম্বর।"
+            },
+            {
+              "text": "প্রতিটা session শেষ হলে Slack-এ কী বদলাল তার সারাংশ যাবে, কেউ মনে না রাখলেও",
+              "bucket": "hook",
+              "why": "Event (SessionEnd/Stop) ঘটলেই স্বয়ংক্রিয় কাজ → hook (http বা mcp_tool)। Skill কেউ ডাকতে ভুলে যাবে।"
+            }
+          ],
+          "takeaway": "'প্রতিবার নিশ্চিত' → hook; 'জ্ঞান বা বিচার লাগা workflow, দরকারে বা নাম ধরে' → skill (slash command); 'বিশাল পড়া বা আলাদা tool-সীমা' → subagent; 'অনেক repo/দলে version-সহ' → plugin।"
+        }
+      },
+      {
+        "type": "simulator",
+        "id": "sort-game",
+        "props": {
+          "title": "নির্দেশটা কোথায় রাখবে: CLAUDE.md, Rules file, Skill, নাকি hook?",
+          "hint": "কী করবে: প্রতিটা ChaiCart নির্দেশ পড়ে ঠিক করো সেটা কোথায় থাকা উচিত, তারপর Submit করো। কী দেখবে: সঠিক জায়গা আর কারণ। বাকেটের মানে: CLAUDE.md = প্রতি session-এ পুরোটা লোড, ছোট মৌলিক তথ্য; Rules file = .claude/rules/-এ বিষয়ভিত্তিক নিয়ম, paths দিলে শুধু মিলে যাওয়া ফাইলে লোড; Skill = দরকার হলে লোড হওয়া বড় জ্ঞান বা workflow; Hook = নির্দেশ নয়, নিশ্চিতভাবে প্রয়োগ হওয়া কমান্ড।",
+          "buckets": [
+            {
+              "id": "cm",
+              "label": "CLAUDE.md"
+            },
+            {
+              "id": "rule",
+              "label": "Rules file (paths)"
+            },
+            {
+              "id": "skill",
+              "label": "Skill"
+            },
+            {
+              "id": "hook",
+              "label": "Hook"
+            }
+          ],
+          "items": [
+            {
+              "text": "'install: pnpm install; test: pnpm test; model id কখনো hardcode নয়, CLAUDE_MODEL env থেকে'",
+              "bucket": "cm",
+              "why": "প্রতি session-এ লাগা ছোট মৌলিক তথ্য: CLAUDE.md। compaction-এর পরেও disk থেকে আবার আসে।"
+            },
+            {
+              "text": "'migrations/ ফোল্ডারের ফাইলে কখনো আগের migration বদলাবে না, নতুন ফাইল বানাবে'",
+              "bucket": "rule",
+              "why": "শুধু একটা ফোল্ডারে প্রযোজ্য ছোট নিয়ম: paths: migrations/** দেওয়া rule। অন্য কাজে context খরচ নেই।"
+            },
+            {
+              "text": "৩০ পাতার courier API-র নিয়ম, error code-এর মানে আর উদাহরণ",
+              "bucket": "skill",
+              "why": "বড় reference, মাঝে মাঝে লাগে: skill (SKILL.md ছোট রেখে বিস্তারিত reference.md-তে)। CLAUDE.md-তে রাখলে প্রতি request-এ খরচ।"
+            },
+            {
+              "text": "'.env বা secrets/ কখনো পড়া যাবে না', এবং এটা নিশ্চিত হতেই হবে",
+              "bucket": "hook",
+              "why": "নিশ্চিত হতেই হবে → PreToolUse hook (বা permissions.deny)। CLAUDE.md-তে লেখা শুধু অনুরোধ।"
+            },
+            {
+              "text": "'frontend/-এর React component-এ সবসময় shared/ থেকে UI import'",
+              "bucket": "rule",
+              "why": "একটা ফাইল-অংশের convention: paths-সহ rule। backend-এ কাজের সময় এটা context দখল করে না।"
+            },
+            {
+              "text": "'নতুন feature-এর আগে plan দেখাবে, অনুমতির পর কোড লিখবে' (দলের সাধারণ নিয়ম)",
+              "bucket": "cm",
+              "why": "সব কাজে প্রযোজ্য সাধারণ workflow নিয়ম, ছোট: CLAUDE.md।"
+            },
+            {
+              "text": "Production incident হলে কী কী দেখতে হবে তার ১৫-ধাপের debugging playbook",
+              "bucket": "skill",
+              "why": "বহু-ধাপের পদ্ধতি, মাঝে মাঝে লাগে: skill। docs: 'multi-step procedure → skill, CLAUDE.md নয়'।"
+            },
+            {
+              "text": "প্রতিটা SQL ফাইল সেভ হলে sqlfluff lint চলবে",
+              "bucket": "hook",
+              "why": "প্রতিবার স্বয়ংক্রিয় কাজ, বিচার লাগে না: PostToolUse hook।"
+            }
+          ],
+          "takeaway": "ছোট ও সবসময় → CLAUDE.md; ছোট কিন্তু নির্দিষ্ট ফাইলে → paths-সহ rule; বড় বা মাঝে মাঝে → skill; নিশ্চিত হতেই হবে → hook।"
+        }
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ৯. লেখা ও package করা: ChaiCart-এর `chai-dev` plugin\n\n### কী\nসঠিক mechanism বাছার পর দুটো কাজ: **author** (ফাইলটা ঠিকভাবে লেখা) আর **package ও distribute** (দলের সবার কাছে, সব repo-তে পৌঁছানো)। Plugin হলো সেই টিফিন ক্যারিয়ার যেখানে সব বাটি একসাথে যায়।\n\n### কীভাবে কাজ করে: ফোল্ডারের গঠন\n\n```text\nchai-dev/\n├── .claude-plugin/\n│   ├── plugin.json          # শুধু manifest এখানে\n│   └── marketplace.json     # (ঐচ্ছিক) এই repo-কেই marketplace বানাতে\n├── skills/\n│   └── release/\n│       ├── SKILL.md\n│       └── checklist.md     # সহায়ক ফাইল, দরকারে পড়া হয়\n├── agents/\n│   └── security-reviewer.md\n├── hooks/\n│   └── hooks.json\n├── scripts/\n│   └── block-dangerous.sh\n└── .mcp.json                # (ঐচ্ছিক) courier MCP server\n```\n\n**সবচেয়ে বড় ফাঁদ:** শুধু `plugin.json` থাকে `.claude-plugin/`-এর ভেতরে। `skills/`, `agents/`, `hooks/` ভেতরে রাখলে লোড হয় না; থাকবে plugin root-এ।\n\n### `plugin.json`\n\n```json\n{\n  \"name\": \"chai-dev\",\n  \"description\": \"ChaiCart দলের release, review ও নিরাপত্তা setup\",\n  \"version\": \"1.2.0\",\n  \"author\": { \"name\": \"ChaiCart Platform Team\" }\n}\n```\n\n| Field | মানে |\n|---|---|\n| `name` | **একমাত্র বাধ্যতামূলক**; প্রতিটা skill/agent-এর উপসর্গ হয় (`/chai-dev:release`)। Kebab-case, স্থায়ী; বদলালে সবার install ভাঙে (লেবেল বদলাতে `displayName`) |\n| `description` | `/plugin`-এ ব্যবহারকারী যা দেখে |\n| `version` | দিলে ব্যবহারকারী এই version-এ আটকে থাকে যতক্ষণ না তুমি বাড়াও; না দিলে git-host marketplace-এ commit SHA ধরে update |\n| `author` | কৃতিত্ব; ভেতরে `name` বাধ্যতামূলক |\n\n### Skill: `skills/release/SKILL.md`\n\n```markdown\n---\nname: release\ndescription: ChaiCart-এর production release checklist চালায় (version bump, changelog, tag)। শুধু ব্যবহারকারী /chai-dev:release লিখলে।\ndisable-model-invocation: true\nallowed-tools: Bash(pnpm test *) Bash(git tag *)\n---\n# Release\n1. `pnpm test` চালাও; ব্যর্থ হলে থামো\n2. বিস্তারিত ধাপ checklist.md-তে দেখো\n3. version: $ARGUMENTS\n```\n\n| লাইন | মানে |\n|---|---|\n| `description` | কী করে + কখন; এখানে model-invocation বন্ধ বলে এটা context-এও যায় না |\n| `disable-model-invocation: true` | tag push-এর মতো side-effect, তাই Claude নিজে চালাবে না |\n| `allowed-tools` | এই skill চলার turn-এ test আর tag কমান্ড জিজ্ঞাসা ছাড়া |\n| `checklist.md` উল্লেখ | progressive disclosure: দরকার হলে Claude পড়বে |\n| `$ARGUMENTS` | `/chai-dev:release 2.4.0` লিখলে `2.4.0` বসে |\n\n### Hook: `hooks/hooks.json`\n\n```json\n{\n  \"hooks\": {\n    \"PreToolUse\": [\n      { \"matcher\": \"Bash\",\n        \"hooks\": [{ \"type\": \"command\", \"command\": \"${CLAUDE_PLUGIN_ROOT}/scripts/block-dangerous.sh\" }] }\n    ],\n    \"PostToolUse\": [\n      { \"matcher\": \"Edit|Write\",\n        \"hooks\": [{ \"type\": \"command\", \"command\": \"ruff format --quiet .\" }] }\n    ]\n  }\n}\n```\n\n| অংশ | মানে |\n|---|---|\n| ওপরে `\"hooks\"` key | settings ফাইলের `hooks`-এর হুবহু একই আকার |\n| `matcher: \"Bash\"` | শুধু Bash tool call-এ; `Edit\\|Write` = দুটোর যেকোনো |\n| `${CLAUDE_PLUGIN_ROOT}` | plugin যেখানেই install হোক, তার root-এর path; plugin-এর ফাইল উল্লেখে এটাই ব্যবহার করো |\n| `block-dangerous.sh` | stdin-এর JSON থেকে কমান্ড পড়ে, `rm -rf`/`push --force` পেলে stderr-এ কারণ লিখে **exit 2** |\n\n### Subagent: `agents/security-reviewer.md`\n\n```markdown\n---\nname: security-reviewer\ndescription: diff-এ secret, injection, hardcoded model id খোঁজে। কোড বদলের পর, PR-এর আগে ব্যবহার করো।\ntools: Read, Grep, Glob\nmodel: haiku\n---\nতুমি ChaiCart-এর নিরাপত্তা reviewer। শুধু পড়ো। প্রতিটা সমস্যার ফাইল, লাইন আর কারণ সংক্ষেপে ফেরত দাও।\n```\n\n`tools` সীমিত: শুধু পড়া-খোঁজা। `model: haiku` সস্তা ও দ্রুত। Plugin-এ এর নাম `chai-dev:security-reviewer`।\n\n### পরীক্ষা ও বিতরণের ধাপ\n\n| ধাপ | কমান্ড | কী দেখবে |\n|---|---|---|\n| ১. যাচাই | `claude plugin validate ./chai-dev` (CI-তে `--strict`) | `✔ Validation passed` |\n| ২. এক session-এ চালানো | `claude --plugin-dir ./chai-dev` | `/chai-dev:release` কাজ করে |\n| ৩. ফাইল বদলের পর | session-এ `/reload-plugins` | `Reloaded:` লাইন |\n| ৪. Marketplace বানানো | repo-তে `.claude-plugin/marketplace.json` | নিচের উদাহরণ |\n| ৫. দলের জন্য repo-তে নিবন্ধন | `claude plugin marketplace add chaicart/claude-plugins --scope project`, তারপর লেখা `.claude/settings.json` commit | teammate folder trust করলে marketplace পায় |\n| ৬. Install | `claude plugin install chai-dev@chaicart-tools` বা session-এ `/plugin install chai-dev@chaicart-tools` | `/plugin`-এর Installed tab |\n| ৭. Update | `version` বাড়িয়ে push; ব্যবহারকারী `claude plugin update chai-dev@chaicart-tools` (auto-update ডিফল্টে বন্ধ) | নতুন version |\n\n```json\n{\n  \"name\": \"chaicart-tools\",\n  \"owner\": { \"name\": \"ChaiCart Platform Team\" },\n  \"plugins\": [\n    { \"name\": \"chai-dev\", \"source\": \"./\" }\n  ]\n}\n```\n\n`name` = marketplace-এর নাম (install-এ `@chaicart-tools`); `plugins[].name` plugin.json-এর নামের সাথে মিলবে; `source: \"./\"` মানে এই repo-র root-ই plugin। প্রতিষ্ঠান জুড়ে চাপিয়ে দিতে admin managed settings-এ `extraKnownMarketplaces` ও `enabledPlugins` ব্যবহার করে।\n\n### কেন দরকার\nসমস্যা (৫): হাতে কপি করা `.claude/` ফোল্ডার দুই সপ্তাহেই আলাদা হয়ে যায়: একটা repo-তে hook ঠিক করা হলো, অন্যটায় পুরনো রইল। Plugin-এ এক জায়গায় বদল, version বাড়াও, সবাই update পায়।\n\n### Corner case ও ফাঁদ\n- **Migration-এ hook দুবার চলে:** `.claude/settings.json`-এর hook আর plugin-এর `hooks.json` দুটোই থাকলে (hook-এর namespace নেই) প্রতিটা event-এ দুবার। Plugin কাজ করলে পুরনো কপি মুছে ফেলো। Skill/agent-এর ক্ষেত্রে `/deploy` আর `/chai-dev:deploy` দুটোই দেখা যাবে।\n- **`version` বাড়াতে ভুলে গেলে** `claude plugin update` বলে \"already at the latest version\", ব্যবহারকারী পুরনোতেই থাকে।\n- `--plugin-dir`-কে marketplace root দেখালে plugin লোড হয় না (সে marketplace.json পড়ে না), আর কোনো error-ও দেখায় না।\n- Cloud session (claude.ai/code) local settings-এর plugin লোড করে না।\n- Plugin যা চালায় তোমার অধিকারে চালায়; third-party marketplace থেকে install-এর আগে review। `--bare`-এ plugin-এর hook চলে না।\n- নাম কখনো বদলাবে না; লাগলে marketplace.json-এর `renames` map।\n\n### পরীক্ষায় কীভাবে আসে\n\"Plugin লোড হলো কিন্তু skill নেই\" (skills/ `.claude-plugin/`-এর ভেতরে), \"teammate push পাচ্ছে না\" (version বাড়েনি), \"migration-এর পর format দুবার\" (পুরনো hook রয়ে গেছে)। Skill 3.2-এর \"author and package it for distribution\"।"
+      },
+      {
+        "type": "diagram",
+        "diagram": {
+          "kind": "steps",
+          "caption": "ChaiCart-এর বারবারের কাজ থেকে দলজোড়া plugin: বিশ্লেষণ → লেখা → যাচাই → package → বিতরণ → update।",
+          "steps": [
+            {
+              "title": "১. Workflow বিশ্লেষণ",
+              "body": "নিশ্চিত হতেই হবে? → hook। বিচার লাগা পদ্ধতি/জ্ঞান? → skill। বিশাল পড়া/tool-সীমা? → subagent। ছোট নিয়ম? → CLAUDE.md/rule।"
+            },
+            {
+              "title": "২. Standalone-এ লেখা",
+              "body": ".claude/skills/, .claude/agents/, settings.json-এর hooks-এ বানিয়ে নিজের repo-তে চালিয়ে দেখা।"
+            },
+            {
+              "title": "৩. Plugin-এ সরানো",
+              "body": ".claude-plugin/plugin.json (name বাধ্যতামূলক) + root-এ skills/, agents/, hooks/hooks.json, .mcp.json। নাম পায় chai-dev: উপসর্গ।"
+            },
+            {
+              "title": "৪. যাচাই",
+              "body": "claude plugin validate --strict; claude --plugin-dir ./chai-dev; /reload-plugins; /plugin-এর Errors tab।"
+            },
+            {
+              "title": "৫. Marketplace ও বিতরণ",
+              "body": ".claude-plugin/marketplace.json; teammate: plugin marketplace add + plugin install chai-dev@chaicart-tools; repo-তে --scope project।"
+            },
+            {
+              "title": "৬. Update",
+              "body": "version বাড়িয়ে push (বা version বাদ দিয়ে commit SHA); claude plugin update বা auto-update। পুরনো standalone কপি মুছে ফেলা।"
+            }
+          ]
+        }
+      },
+      {
+        "type": "callout",
+        "tone": "warning",
+        "title": "Exam trap: plugin-এর তিনটা চুপচাপ ব্যর্থতা",
+        "markdown": "1. **`skills/` বা `agents/` `.claude-plugin/`-এর ভেতরে** → plugin লোড হয়, কিন্তু skill নেই। শুধু `plugin.json` ওই ফোল্ডারে।\n2. **`version` না বাড়িয়ে push** → `claude plugin update` \"already at the latest version\"; দলের সবাই পুরনো কপিতে।\n3. **Migration-এর পরে পুরনো hook রেখে দেওয়া** → hook-এর namespace নেই, প্রতিটা event-এ দুবার চলে।\n\nআর মনে রাখো: VS Code/JetBrains \"plugin\" (IDE-তে Claude Code বসানো) আর Claude Code plugin (extension-এর প্যাকেট) আলাদা জিনিস।"
+      },
+      {
+        "type": "markdown",
+        "markdown": "## ১০. Capability Mechanism Selection: built-in tool, custom tool, Skill, নাকি MCP server?\n\nএটা Domain 8-এর skill, তাই Claude Code আর API **দুই জায়গাতেই** ভাবতে হবে। প্রশ্ন একটাই: নতুন একটা **ক্ষমতা** (Claude কী করতে বা জানতে পারবে) কোথায় থাকবে?\n\n### কী: চার রকম ব্যবস্থা\n\n| ব্যবস্থা | কী | কোথায় চলে / থাকে | কে রক্ষণাবেক্ষণ করে | Claude কীভাবে খুঁজে পায় ও ডাকে |\n|---|---|---|---|---|\n| **Built-in tool** | আগে থেকেই আসা tool। Claude Code-এ Read, Edit, Write, Bash, Grep, Glob, WebFetch ইত্যাদি। API-তে **server tool** (`web_search`, `web_fetch`, `code_execution`, `tool_search`; Anthropic-এর server-এ চলে) আর **Anthropic-schema client tool** (`bash`, `text_editor`, `computer`, `memory`; schema Anthropic-এর, চালায় তোমার app) | Claude Code-এ harness; API server tool Anthropic-এর infrastructure-এ | Anthropic | সবসময় উপলব্ধ (Claude Code), বা `tools`-এ `type` (version সহ, যেমন `web_search_20260209`) দিলে; Claude-কে এগুলোতে train করা |\n| **Custom tool** | তোমার লেখা function: `name`, `description`, `input_schema` | তোমার app-এর ভেতরে (client tool) | তুমি, তোমার app-এর সাথেই | `tools` array-তে সংজ্ঞা; Claude `tool_use` block দেয় (`stop_reason: \"tool_use\"`), তোমার কোড চালিয়ে `tool_result` ফেরত দেয়। Agent SDK-তে in-process tool |\n| **Skill** | নির্দেশ/জ্ঞান/script-এর ফোল্ডার (`SKILL.md`) | Claude Code: ফাইল ফোল্ডারে বা plugin-এ। API: `/v1/skills`-এ upload, request-এ `container.skills` (`type: anthropic` বা `custom`), **code execution tool লাগে**; Anthropic-এর তৈরি `pptx`, `xlsx`, `docx`, `pdf`; প্রতি request-এ সর্বোচ্চ ২০টা | skill-এর লেখক (দল/Anthropic) | Progressive disclosure: নাম-বর্ণনা আগে, প্রাসঙ্গিক হলে পুরো লোড; Claude Code-এ `/name`-ও |\n| **MCP server** | আলাদা process/service, protocol মেনে tool/resource/prompt দেয় | নিজস্ব process (stdio, local) বা remote HTTP service | যে দল সেই বাইরের সিস্টেমের মালিক | Claude Code: `.mcp.json`/`claude mcp add`; tool নাম শুরুতে, schema দরকারে (tool search)। API: **MCP connector**, `mcp_servers` + `tools`-এ `mcp_toolset` (beta); শুধু tool call, শুধু public HTTP (Streamable HTTP/SSE), local stdio নয় |\n\n### কীভাবে বাছবে: তিনটা প্রশ্ন (official skill-এর ভাষাতেই)\n1. **ক্ষমতাটা কোথায় থাকবে (where it lives)?**\n   - শুধু **জ্ঞান বা পদ্ধতি** (কীভাবে করতে হয়) → Skill। Skill নিজে network সংযোগ বা নতুন কাজের ক্ষমতা দেয় না; সে বিদ্যমান tool (Bash, code execution) দিয়ে কাজ করায়।\n   - তোমার **app-এর ভেতরের data/কাজ** (তোমার database-এ order খোঁজা) → custom tool।\n   - **অনেক host/app-এ ভাগ করা বাইরের সিস্টেম** (courier API, Jira) → MCP server।\n   - সাধারণ কাজ যা আগে থেকেই আছে (ফাইল পড়া, web search, code চালানো) → built-in। নতুন বানিও না।\n2. **কে রক্ষণাবেক্ষণ করবে (who maintains it)?** Anthropic (built-in) → তোমার app-এর দল (custom tool) → সিস্টেমের মালিক দল, যাতে প্রতিটা client-এ আলাদা কোড না লাগে (MCP) → জ্ঞানের মালিক, যেমন policy দল (skill)।\n3. **Claude কীভাবে আবিষ্কার ও ব্যবহার করবে (how Claude discovers and invokes it)?** built-in সবসময় জানা; custom tool `tools`-এর description দেখে, প্রতি request-এ schema খরচ; MCP tool নাম শুরুতে, schema চাহিদামতো; skill-এর শুধু বর্ণনা শুরুতে, পুরোটা দরকারে।\n\n### ChaiCart-এর সমস্যা (৬) মিলিয়ে দেখি\n\n| চাহিদা | সঠিক ব্যবস্থা | কেন |\n|---|---|---|\n| Chai-Bot ব্যবহারকারীর order status জানাবে (ChaiCart-এর নিজের Postgres) | Custom tool `get_order_status` | data app-এর ভেতরে, শুধু Chai-Bot ব্যবহার করে, তোমার দল রাখে |\n| Courier-এর tracking: Chai-Bot, Claude Code আর Claude Desktop তিন জায়গাতেই | MCP server (remote HTTP) | একবার বানাও, সব host ব্যবহার করে; courier-integration দল রাখে; API-তে MCP connector |\n| Invoice PDF বানানো | Skill: Anthropic-এর `pdf` skill (+ code execution) | তৈরি জিনিস আছে; নিজের PDF-tool লেখা over-engineering |\n| দোকানের refund policy মেনে উত্তর | Skill (custom, upload করা) বা system prompt | এটা জ্ঞান, ক্ষমতা নয়; বড় হলে skill-এ progressive disclosure |\n| আজকের চায়ের দাম web থেকে তুলনা | Built-in server tool `web_search` | Anthropic চালায়, handler লেখা লাগে না |\n| Claude Code-এ repo-র ফাইল খোঁজা | Built-in Grep/Glob | আগেই আছে; MCP filesystem server যোগ করা বাড়তি |\n\n### কেন দরকার\nভুল জায়গায় ক্ষমতা রাখলে খরচ ও রক্ষণাবেক্ষণ দুটোই বাড়ে: তিনটা app-এ একই courier কোড custom tool হিসেবে তিনবার লিখলে তিনবার ঠিক করতে হয়; আবার একটা app-এর ছোট lookup-এর জন্য আলাদা MCP server চালানো মানে বাড়তি process, auth, deploy।\n\n### Corner case ও ফাঁদ\n- **Skill ≠ tool।** \"Skill দিয়ে courier API call করাও\" option-এ সমস্যা: skill নির্দেশ দেয়, সংযোগ ও auth দেয় MCP/tool। জুটি: MCP সংযোগ, skill ব্যবহারবিধি।\n- **API-র MCP connector শুধু tool** (resource/prompt নয়) আর শুধু **public HTTP** server; local stdio server সরাসরি যায় না।\n- **API-তে Skill-এর জন্য code execution tool বাধ্যতামূলক**; custom skill-এর `name` ≤৬৪ অক্ষর (ছোট হাতের অক্ষর, সংখ্যা, hyphen), `description` ≤১,০২৪ অক্ষর। Claude Code-এর বাড়তি frontmatter (যেমন `context`) API upload-এ hard error।\n- **Server tool vs client tool**: server tool-এ তোমার handler নেই, ফল একই response-এ আসে; client tool (custom বা `bash`/`text_editor`) চালায় তোমার কোড।\n- **অনেক tool হলে** (শত শত) সব definition প্রতি request-এ পাঠানো ব্যয়বহুল; `tool_search` / MCP tool search দরকারে লোড করে।\n- **Hook ক্ষমতা নয়**: hook Claude-কে নতুন কিছু করতে দেয় না, harness-এর জীবনচক্রে নিয়ম চাপায়। \"Claude-কে X করতে সক্ষম করো\" প্রশ্নে hook প্রায়ই distractor।\n\n### পরীক্ষায় কীভাবে আসে\n\"তিনটা দল একই internal API ব্যবহার করবে, কোনটা?\" (MCP), \"শুধু এক app-এর DB lookup\" (custom tool), \"দলের style guide Claude মানুক কিন্তু context বাঁচিয়ে\" (skill), \"web থেকে তাজা তথ্য\" (built-in web_search)। Skill 8.3।"
+      },
+      {
+        "type": "simulator",
+        "id": "sort-game",
+        "props": {
+          "title": "Chai-Bot ও ChaiCart দলের নতুন ক্ষমতা: built-in, custom tool, Skill, নাকি MCP server?",
+          "hint": "কী করবে: প্রতিটা চাহিদা পড়ে ঠিক করো ক্ষমতাটা কোথায় থাকা উচিত, শেষে Submit করো। কী দেখবে: সঠিক উত্তর, কেন, আর score। বাকেটের মানে: Built-in = Anthropic আগে থেকে দেয় (Claude Code-এর Read/Bash/Grep, API-র web_search/web_fetch/code_execution), নতুন কিছু লিখতে হয় না; Custom tool = তোমার app-এ নিজের লেখা function, input_schema সহ, তোমার কোড চালায়; Skill = SKILL.md-তে জ্ঞান/পদ্ধতি/script, দরকার হলে লোড হয়, নিজে সংযোগ দেয় না; MCP server = আলাদা service যেটা অনেক host/app-কে একই বাইরের সিস্টেমের tool দেয়।",
           "buckets": [
             {
               "id": "builtin",
@@ -32,637 +619,426 @@
             {
               "id": "mcp",
               "label": "MCP server"
-            },
-            {
-              "id": "hook",
-              "label": "Hook / deny rule"
             }
           ],
           "items": [
             {
-              "text": "repo-র সব `.ts` ফাইলে একটা function-এর ব্যবহার খোঁজা",
-              "bucket": "builtin",
-              "why": "Grep/Glob/Read Claude Code-এ আগে থেকেই আছে। নতুন কিছু বানানোর দরকার নেই।"
-            },
-            {
-              "text": "শুধু Chai-Bot app-এর ভেতরে `get_order_status(order_id)` চালানো, যা app-এর নিজের database ছোঁয়",
+              "text": "Chai-Bot ব্যবহারকারীর order status দেখাবে; data ChaiCart-এর নিজের Postgres-এ, শুধু Chai-Bot ব্যবহার করে",
               "bucket": "custom",
-              "why": "একটা app-এর নিজস্ব ক্ষমতা। app-এর harness function চালাবে। MCP বানানো এখানে অতিরিক্ত।"
+              "why": "এক app-এর ভেতরের data, সেই দলই রাখে: input_schema-সহ custom tool, app নিজে চালায়। আলাদা MCP server অপ্রয়োজনীয় process।"
             },
             {
-              "text": "১২ ধাপের refund policy যাচাই checklist, যা Claude দরকার হলে অনুসরণ করবে",
-              "bucket": "skill",
-              "why": "এটা 'কীভাবে করতে হয়' জ্ঞান ও workflow। Skill শুধু দরকারে পুরো লোড হয়, তাই context সাশ্রয়ী।"
-            },
-            {
-              "text": "inventory service অনেক team-এর Claude app (Claude Code, Desktop, Agent SDK) থেকে ব্যবহার করা এবং আলাদাভাবে maintain করা",
+              "text": "Courier-এর tracking API: Chai-Bot, দলের Claude Code আর ops-এর Claude Desktop, তিন জায়গাতেই লাগবে",
               "bucket": "mcp",
-              "why": "reuse + স্বাধীন maintenance + একাধিক client = MCP server। এটাই exam guide-এর sample 3-এর উত্তর।"
+              "why": "একাধিক host একই বাইরের সিস্টেম: একবার MCP server বানাও, সবাই যুক্ত হয়; courier-integration দল একা রাখে। API-তে MCP connector।"
             },
             {
-              "text": "`.env` ফাইলে Claude যেন কোনোভাবেই না পড়ে",
-              "bucket": "hook",
-              "why": "'কোনো ব্যতিক্রম ছাড়া' মানে enforcement। PreToolUse hook বা deny rule, CLAUDE.md-র অনুরোধ নয়।"
-            },
-            {
-              "text": "প্রতি file edit-এর পর formatter চালানো, Claude ভুলে গেলেও",
-              "bucket": "hook",
-              "why": "Claude-র সিদ্ধান্তের ওপর নির্ভর না করে নির্দিষ্ট ঘটনায় (PostToolUse) নিশ্চিতভাবে চলে। Context খরচ শূন্য।"
-            },
-            {
-              "text": "`git status`, `git diff` চালানো",
+              "text": "Chai-Bot-কে আজকের বাজারে চায়ের দামের খবর web থেকে আনতে হবে, উৎস-সহ",
               "bucket": "builtin",
-              "why": "Bash tool দিয়েই হয়। আলাদা integration অপ্রয়োজনীয়।"
+              "why": "API-র server tool web_search: Anthropic-এর infrastructure-এ চলে, handler লেখা লাগে না, citation-সহ ফল।"
             },
             {
-              "text": "ticket system থেকে ticket পড়া ও comment লেখা, authentication সহ, যা অন্য team-ও চায়",
+              "text": "মাসিক invoice-গুলো PDF-এ বানাতে হবে, Claude API দিয়ে",
+              "bucket": "skill",
+              "why": "Anthropic-এর তৈরি pdf skill (container.skills, code execution tool সহ)। নিজে PDF tool লেখা over-engineering।"
+            },
+            {
+              "text": "ChaiCart-এর ২০ পাতার refund ও ব্যতিক্রম নীতি Claude মেনে চলুক, কিন্তু প্রতি request-এ পুরোটা না পাঠিয়ে",
+              "bucket": "skill",
+              "why": "এটা জ্ঞান, ক্ষমতা নয়; progressive disclosure: বর্ণনা সবসময়, পুরো নীতি দরকার হলে। Skill নিজে network বা DB দেয় না, তার দরকারও নেই।"
+            },
+            {
+              "text": "Claude Code-এ Rafi চায় Claude repo-তে 'refund_amount' কোথায় কোথায় আছে খুঁজুক",
+              "bucket": "builtin",
+              "why": "Grep/Glob Claude Code-এ আগে থেকেই আছে। Filesystem-এর MCP server বা custom tool যোগ করা বাড়তি জটিলতা।"
+            },
+            {
+              "text": "Finance দলের Jira-তে ticket খোলা: support bot, Claude Code আর অন্য এজেন্ট সবাই করবে; Jira-র মালিক IT দল",
               "bucket": "mcp",
-              "why": "বাইরের সিস্টেম + auth + পুনর্ব্যবহার। MCP server সংযোগ ও authentication সামলায়।"
+              "why": "বাইরের, ভাগ করা সিস্টেম; মালিক দল একটা server রাখে, প্রতিটা client-এ আলাদা কোড লাগে না।"
+            },
+            {
+              "text": "Chai-Bot-এর নিজস্ব discount হিসাব (ChaiCart-এর গোপন নিয়ম, app-এর কোডেই থাকে) প্রতিটা উত্তরে নির্ভুল দরকার",
+              "bucket": "custom",
+              "why": "নির্ভুল, deterministic হিসাব app-এর কোডে: custom tool `calculate_discount`। Skill-এ নিয়ম লিখে Claude-কে হিসাব করতে দিলে ভুলের ঝুঁকি।"
+            },
+            {
+              "text": "ChaiCart-এর Python data script চালিয়ে বিক্রির CSV বিশ্লেষণ, API দিয়ে, নিজের server ছাড়া",
+              "bucket": "builtin",
+              "why": "API-র code_execution server tool sandbox-এ Python চালায়; container বা handler তোমাকে চালাতে হয় না।"
             }
           ],
-          "takeaway": "সূত্র: জ্ঞান → Skill; ক্ষমতা একটা app-এ → custom tool; ক্ষমতা অনেক client-এ → MCP; ঘরের কাজ → built-in; কখনো ব্যতিক্রম নয় → hook/deny।"
+          "takeaway": "প্রশ্ন তিনটা: কোথায় থাকে (app-এর ভেতরে → custom tool, অনেক host-এ ভাগ করা → MCP, শুধু জ্ঞান/পদ্ধতি → Skill, আগে থেকেই আছে → built-in), কে রাখে, আর Claude কীভাবে খুঁজে পায়।"
         }
       },
       {
         "type": "callout",
         "tone": "warning",
-        "title": "Exam trap: সব কিছু prompt-এ ঢালা, অথবা সব কিছুতে MCP",
-        "markdown": "তিনটা ফাঁদ আছে।\n\n- **ফাঁদ ১:** \"ধাপগুলো system prompt বা CLAUDE.md-তে ঢেলে দাও\" ভাবা। বড় workflow সবসময় context-এ রাখলে প্রতিটা request-এ খরচ বাড়ে। দরকারে লোড হয় এমন জিনিসের জন্য Skill।\n- **ফাঁদ ২:** \"সবকিছুর জন্য MCP server বানাও।\" একটা app-এর ভেতরের ছোট function-এর জন্য MCP অতিরিক্ত ভার (আলাদা process, deployment, auth)। উত্তর হলো **সবচেয়ে সহজ যেটা প্রয়োজন মেটায়**; reuse ও স্বাধীন maintenance সত্যিই দরকার হলে MCP।\n- **ফাঁদ ৩:** Skill-এর `allowed-tools` ক্ষমতা **সীমিত** করে না; docs অনুযায়ী এটা শুধু ওই turn-এ কিছু tool আগে থেকে অনুমোদিত করে। আটকাতে চাইলে `disallowed-tools` বা permission `deny`।"
+        "title": "Exam trap: Skill-কে ক্ষমতা ভাবা, আর সব কিছুতে MCP",
+        "markdown": "- **Skill নির্দেশ দেয়, সংযোগ দেয় না।** \"Courier API-তে call করতে একটা skill লেখো\" ভুল দিক; API সংযোগ ও auth → MCP server বা custom tool, আর ব্যবহারবিধি → skill।\n- **এক app-এর ছোট lookup-এর জন্য MCP server** = বাড়তি process, auth, deploy। একাধিক host বা অন্য দলের মালিকানা থাকলে তবেই MCP।\n- **API-র MCP connector**: শুধু tool call, শুধু public HTTP server; local stdio নয়।\n- **API-তে Skill = code execution tool লাগবেই।** Skill দিয়েছ কিন্তু `code_execution` tool দাওনি → কাজ করবে না।\n- **Hook কোনো নতুন ক্ষমতা দেয় না**, নিয়ম চাপায়।"
       },
       {
         "type": "markdown",
-        "markdown": "## ২. Claude Code-এর উপাদান: Skills, commands, rules, agents, agent memory\n\nExam guide-এর Claude Code Operation skill-এ ঠিক এই পাঁচটা নাম আছে: **Rules, Skills, Commands, Agents, Agent Memory**। একে একে দেখি, প্রতিটার ফাইল কোথায় থাকে এবং কী করে।\n\n### Skill: `.claude/skills/<name>/SKILL.md`\n\n```markdown\n---\nname: refund-policy\ndescription: ChaiCart-এর refund policy যাচাই করে। ব্যবহারকারী refund, ফেরত বা order বাতিলের কথা বললে ব্যবহার করুন।\n---\n\n# Refund policy যাচাই\n\n1. order-এর delivery তারিখ দেখো\n2. ডেলিভারির ৭ দিনের মধ্যে কি না মেলাও\n3. ...\n```\n\n| স্থান | পথ | কোথায় চলে |\n|---|---|---|\n| Personal | `~/.claude/skills/<name>/SKILL.md` | আপনার সব project |\n| Project | `.claude/skills/<name>/SKILL.md` | এই repo (commit করলে পুরো team) |\n| Plugin | `<plugin>/skills/<name>/SKILL.md` | plugin চালু থাকলে, নাম `/plugin-name:skill-name` |\n\n- `description` **সবসময়** context-এ থাকে; Claude এটা দেখেই ঠিক করে skill লোড করবে কি না। তাই কী করে এবং কখন ব্যবহার্য, দুটোই লিখুন।\n- Body শুধু ব্যবহারের সময় লোড হয়, আর লোড হলে conversation-এ থেকে যায়। তাই `SKILL.md` ছোট রাখুন (docs-এর পরামর্শ: ৫০০ লাইনের নিচে) আর বিস্তারিত অংশ আলাদা ফাইলে (`reference.md`) রাখুন।\n- `disable-model-invocation: true` দিলে Claude নিজে থেকে skill ডাকতে পারে না, শুধু আপনি `/name` দিয়ে চালাতে পারেন; তখন description-ও context-এ ঢোকে না। **Side-effect আছে** এমন workflow (deploy, release) এভাবে রাখুন।\n- `user-invocable: false` উল্টোটা: `/` মেনুতে দেখায় না, কিন্তু Claude লোড করতে পারে (পটভূমি জ্ঞান)।\n- `context: fork` দিলে skill আলাদা subagent-এ চলে; `agent:` দিয়ে কোন ধরন (যেমন `Explore`, `Plan`, নিজের custom agent) বলা যায়।\n- Argument: `$ARGUMENTS` (সব), `$0`/`$1` বা `$ARGUMENTS[N]` (০-ভিত্তিক), অথবা `arguments:` দিয়ে নামযুক্ত `$name`।\n\n### Slash command: এখন skill-এর সাথে মিলিত\n\nCustom command আর skill এখন একই জিনিসের দুই রূপ। `.claude/commands/deploy.md` আর `.claude/skills/deploy/SKILL.md` দুটোই `/deploy` বানায়, একই আচরণ। পুরনো `.claude/commands/` ফাইল কাজ করতেই থাকে। একই নাম থাকলে skill জেতে। Skill-এর বাড়তি সুবিধা: সহায়ক ফাইল, invocation নিয়ন্ত্রণ, আর Claude-র স্বয়ংক্রিয় লোড।\n\nBuilt-in slash command, যেগুলো exam-এর জন্য জানা দরকার:\n\n| Command | কাজ |\n|---|---|\n| `/init` | codebase বিশ্লেষণ করে শুরুর `CLAUDE.md` বানায় (থাকলে উন্নতির পরামর্শ দেয়, ওভাররাইট করে না) |\n| `/memory` | memory ফাইল ও auto memory দেখা/সম্পাদনা |\n| `/context` | কোন জিনিস context-এর কত জায়গা নিচ্ছে (`/context all`-এ Memory files-ও) |\n| `/compact [focus]` | কথোপকথন সারসংক্ষেপ করে context ছোট করা; ফোকাস লিখে দেওয়া যায় |\n| `/clear` | নতুন context দিয়ে শুরু (অসম্পর্কিত কাজের মাঝখানে) |\n| `/rewind` | কোড, কথোপকথন বা দুটোই আগের প্রম্পট পর্যন্ত ফিরিয়ে নেওয়া (`Esc` দুবার) |\n| `/config`, `/status` | settings মেনু; কোন settings source লোড হলো |\n| `/mcp` | MCP server-এর অবস্থা |\n\n### Rules: `.claude/rules/*.md`\n\nCLAUDE.md বড় হলে topic ধরে ভাগ করুন। `paths` frontmatter দিলে rule শুধু মিলে যাওয়া ফাইলে কাজ করার সময় লোড হয়:\n\n```markdown\n---\npaths:\n  - \"src/api/**/*.ts\"\n---\n\n# API নিয়ম\n- সব endpoint-এ input validation থাকবে\n```\n\n`paths` ছাড়া rule সেশনের শুরুতেই লোড হয়, `.claude/CLAUDE.md`-এর সমান গুরুত্বে।\n\n### Subagent: `.claude/agents/<name>.md`\n\nSubagent হলো আলাদা context window-এ চলা সহকারী। Frontmatter কনফিগার করে, body হয় তার system prompt:\n\n```markdown\n---\nname: test-runner\ndescription: test চালিয়ে শুধু ব্যর্থ test ও কারণ জানায়। কোড বদলের পর ব্যবহার করুন।\ntools: Read, Grep, Glob, Bash\nmodel: haiku\nmemory: project\n---\n\nতুমি একটা test runner। test চালাও। শুধু ব্যর্থ test-এর নাম, ফাইল ও মূল কারণ সংক্ষেপে ফেরত দাও।\n```\n\n| বিষয় | তথ্য (docs অনুযায়ী) |\n|---|---|\n| বাধ্যতামূলক ক্ষেত্র | শুধু `name` ও `description` |\n| `tools` | অনুমোদিত tool-এর তালিকা; না দিলে সব উপলব্ধ tool পায়। `disallowedTools` দিয়ে বাদ দেওয়াও যায় |\n| `model` | `sonnet`, `opus`, `haiku`, `fable`, পুরো model id, বা `inherit` |\n| স্থান (অগ্রাধিকার উঁচু → নিচু) | managed settings → `--agents` flag → `.claude/agents/` → `~/.claude/agents/` → plugin |\n| Built-in | `Explore` (read-only, দ্রুত খোঁজা), `Plan` (plan mode-এ গবেষণা), `general-purpose` |\n| Isolation | নিজস্ব context window; main কথোপকথন দেখে না। শুধু **শেষ summary** main-এ ফেরে |\n\nSubagent-এর মূল সুবিধা **context isolation**: একটা কাজে ৫০টা ফাইল পড়তে হলেও main window ভরে না, শুধু সারাংশ ফেরে। (`Explore` ও `Plan` ডিফল্টে CLAUDE.md ও git status ছাড়া শুরু হয়।)\n\n### Agent memory\n\nSubagent-কে `memory:` দিলে সেশনের পরেও টিকে থাকা একটা directory পায়:\n\n| `memory` মান | Directory | কখন |\n|---|---|---|\n| `user` | `~/.claude/agent-memory/<agent-name>/` | সব project-এ কাজে লাগে এমন শিক্ষা |\n| `project` | `.claude/agent-memory/<agent-name>/` | project-নির্দিষ্ট, version control-এ শেয়ারযোগ্য (সুপারিশকৃত ডিফল্ট) |\n| `local` | `.claude/agent-memory-local/<agent-name>/` | project-নির্দিষ্ট, commit হবে না |\n\nচালু থাকলে `MEMORY.md`-এর প্রথম ২০০ লাইন বা ২৫KB (যেটা আগে আসে) subagent-এর context-এ ঢোকে, আর Read/Write/Edit আপনাআপনি চালু হয়।\n\nMain সেশনেরও **auto memory** আছে: Claude নিজে নোট লেখে (`user`, `feedback`, `project`, `reference` ধরনের)। পার্থক্য: **CLAUDE.md আপনি লেখেন, auto memory Claude লেখে।**"
-      },
-      {
-        "type": "diagram",
-        "diagram": {
-          "kind": "compare",
-          "caption": "একই লক্ষ্য, দুই রকম ব্যবস্থা: 'কখনো .env ছুঁয়ো না' শুধু CLAUDE.md-তে লিখলে সেটা অনুরোধ; hook বা deny rule হলে সেটা নিয়ম।",
-          "beforeTitle": "CLAUDE.md-তে লেখা (advisory)",
-          "before": "লাইন: 'কখনো .env পড়বে না।'\n\nClaude এটাকে context হিসেবে পড়ে ও সাধারণত মানে। কিন্তু docs নিজেই বলে: CLAUDE.md context, enforced configuration নয়। দীর্ঘ সেশনে বা বিভ্রান্তিতে লঙ্ঘন সম্ভব।",
-          "afterTitle": "Deny rule / PreToolUse hook (enforced)",
-          "after": "settings.json: permissions.deny = [\"Read(./.env)\", \"Read(./.env.*)\"]\nঅথবা PreToolUse hook যা exit code 2 দিয়ে বন্ধ করে।\n\nHarness নিজে tool call আটকায়; Claude-র 'ইচ্ছা'র ওপর নির্ভর নেই।"
-        }
-      },
-      {
-        "type": "markdown",
-        "markdown": "## ৩. CLAUDE.md hierarchy ও settings.json\n\n### CLAUDE.md: কোথায় কোথায় থাকে\n\nCLAUDE.md হলো Claude Code-এর \"প্রতি সেশনের শুরুতে পড়া নোট\"। Docs অনুযায়ী লোডের ক্রম **সবচেয়ে বিস্তৃত থেকে সবচেয়ে নির্দিষ্ট**:\n\n| স্তর | স্থান | কার জন্য |\n|---|---|---|\n| Managed policy | macOS: `/Library/Application Support/ClaudeCode/CLAUDE.md`; Linux/WSL: `/etc/claude-code/CLAUDE.md`; Windows: `C:\\Program Files\\ClaudeCode\\CLAUDE.md` | পুরো সংগঠন (IT/DevOps বসায়) |\n| User | `~/.claude/CLAUDE.md` | আপনার ব্যক্তিগত পছন্দ, সব project |\n| Project | `./CLAUDE.md` অথবা `./.claude/CLAUDE.md` | team (git-এ commit) |\n| Local | `./CLAUDE.local.md` | আপনার ব্যক্তিগত, শুধু এই project (`.gitignore`-এ রাখুন) |\n\nলোডের নিয়ম, যা exam-এ সূক্ষ্মভাবে আসে:\n\n1. Claude Code **বর্তমান directory এবং তার প্রতিটি উপরের directory** থেকে `CLAUDE.md` ও `CLAUDE.local.md` লোড করে। `foo/bar/`-এ চালালে `foo/CLAUDE.md` ও `foo/bar/CLAUDE.md` দুটোই আসে।\n2. ফাইলগুলো **যুক্ত (concatenate)** হয়, একটা আরেকটাকে override করে না। ক্রম: root থেকে নিচের দিকে, তাই কাজের directory-র কাছের নির্দেশ **শেষে** পড়া হয়। প্রতিটা directory-তে `CLAUDE.local.md` `CLAUDE.md`-এর পরে যোগ হয়।\n3. **Subdirectory**-র CLAUDE.md শুরুতে লোড হয় না; Claude সেই subdirectory-র কোনো ফাইল পড়লে/লিখলে তখন লোড হয় (on demand)।\n4. দুটো নির্দেশ পরস্পরবিরোধী হলে Claude নিজের বিচারে একটা বেছে নিতে পারে। তাই পুরনো ও বিরোধী নির্দেশ মুছুন।\n5. `--add-dir` দিয়ে বাড়তি directory যোগ করলে সেখানকার CLAUDE.md ডিফল্টে **লোড হয় না**; লোড করতে `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` লাগে।\n6. `@path/to/file` দিয়ে অন্য ফাইল import করা যায় (সর্বোচ্চ ৪ ধাপ গভীর)। **কিন্তু import context-খরচ কমায় না**, কারণ import করা ফাইল সাথেই লোড হয়।\n7. Block-level HTML comment (`<!-- ... -->`) context-এ ঢোকার আগে বাদ যায়; maintainer-এর নোট রাখার জায়গা।\n\n### ভালো CLAUDE.md-র নিয়ম\n\n- **আকার:** প্রতিটা ফাইল ২০০ লাইনের নিচে রাখার লক্ষ্য। বড় হলে adherence কমে।\n- **যাচাইযোগ্য হোক:** \"ভালো করে format করো\" নয়; \"২-space indentation ব্যবহার করো\"। \"test চালাও\" নয়; \"commit-এর আগে `pnpm test` চালাও\"।\n- **কী রাখবেন:** build/test কমান্ড, কনভেনশন, project layout, \"সবসময় X করো\" নিয়ম।\n- **কী রাখবেন না:** বহু-ধাপের পদ্ধতি (→ Skill), শুধু কোডের একটা অংশের নিয়ম (→ path-scoped rule)।\n- **কখন যোগ করবেন:** Claude একই ভুল দ্বিতীয়বার করলে, code review-তে একই মন্তব্য আসলে, বা আপনি গত সেশনের একই সংশোধন আবার টাইপ করলে।\n- `/init` শুরুর ফাইল বানায়; `/context all` চালিয়ে \"Memory files\" তালিকায় দেখুন ফাইল লোড হয়েছে কি না।\n\nChaiCart-এর জন্য একটা ছোট, কাজের CLAUDE.md:\n\n```markdown\n# ChaiCart (Chai-Bot)\n\n## Commands\n- install: `pnpm install`\n- test: `pnpm test` (commit-এর আগে অবশ্যই চালাবে)\n- lint: `pnpm lint --fix`\n\n## Conventions\n- Python code: type hints আবশ্যক, formatter `ruff format`\n- API handler থাকে `src/api/handlers/`\n- model id কখনো hardcode করবে না; env var `CLAUDE_MODEL` থেকে পড়বে\n\n## Workflow\n- নতুন feature-এর আগে plan দেখাবে, অনুমতির পর কোড লিখবে\n- বহু-ধাপের কাজের নিয়ম আছে `.claude/skills/`-এ\n```\n\n### settings.json: কনফিগারেশন (CLAUDE.md নয়!)\n\nপার্থক্যটা মনে গেঁথে রাখুন: **CLAUDE.md = Claude-কে কী বলা**, **settings.json = Claude Code (harness) কী করতে পারবে**। এখানে permission, hook, env, model ইত্যাদি।\n\n| Scope | ফাইল | কার ওপর প্রযোজ্য |\n|---|---|---|\n| User | `~/.claude/settings.json` | আপনি, সব project |\n| Shared project | `.claude/settings.json` | repo-র সবাই (commit করুন) |\n| Project local | `.claude/settings.local.json` | আপনি, শুধু এই project (git-এ যাবে না) |\n| Managed | `managed-settings.json` ও অন্য managed উৎস | সংগঠনের সবাই |\n\n**অগ্রাধিকার (উঁচু থেকে নিচু):** Managed → command line (`--settings`) → project local → shared project → user। একই key উঁচু স্তরেরটা জেতে।\n\n**List merge হয়, override হয় না:** `permissions.allow` ইত্যাদি list key একাধিক ফাইলে থাকলে **সব জোড়া লাগে**।\n\nএকটা সাধারণ settings.json:\n\n```json\n{\n  \"permissions\": {\n    \"allow\": [\"Bash(pnpm test *)\", \"Bash(pnpm lint *)\"],\n    \"deny\": [\"Read(./.env)\", \"Read(./.env.*)\", \"Bash(git push --force *)\"]\n  },\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"matcher\": \"Bash\",\n        \"hooks\": [{ \"type\": \"command\", \"command\": \".claude/hooks/check-bash.sh\" }]\n      }\n    ]\n  }\n}\n```\n\n(Hook-এর input stdin-এ JSON হিসেবে আসে; script exit code `2` দিলে tool call আটকায় এবং stderr-এর কারণ Claude-র কাছে যায়। `.claude/hooks/check-bash.sh` আপনার নিজের লেখা script, নামটা উদাহরণ মাত্র। Exit `0` দিলেও tool call স্বাভাবিক permission প্রক্রিয়ায় যায়, অর্থাৎ exit 0 মানে \"অনুমোদন\" নয়।)\n\nআরও কয়েকটা তথ্য:\n\n- Settings ফাইল **strict JSON**: `//` comment বা trailing comma দিলে Settings Error।\n- Claude Code ফাইল পরিবর্তন লক্ষ্য করে, `permissions` ও `hooks`-এর পরিবর্তন সাধারণত চলমান সেশনেই প্রযোজ্য হয়।\n- `/status` দেখায় কোন settings source লোড হয়েছে; `claude doctor` প্রত্যাখ্যাত entry দেখায়।\n- `permissions.defaultMode`-এ `auto` বা `bypassPermissions` **project settings (`.claude/settings.json`, `.claude/settings.local.json`)-এ দিলে কাজ করে না**; user বা managed settings-এ দিতে হয়। Repo-তে ঢুকে পড়া ফাইল যেন নিজে সব permission খুলে না দেয়, এটা সেই সুরক্ষা।\n- `deny` rule সব mode-এ কাজ করে, `bypassPermissions`-এও। `allow` rule `bypassPermissions`-এ অর্থহীন।\n- Project-এর `permissions.allow` rule প্রতিটা teammate-এর folder **trust** করার পর প্রযোজ্য; `deny` ও `ask` সাথে সাথে।"
-      },
-      {
-        "type": "callout",
-        "tone": "tip",
-        "title": "CLAUDE.md নাকি rule নাকি Skill?",
-        "markdown": "Nusrat Apu-র ছোট নিয়ম: **\"সবসময় জানা দরকার\" → CLAUDE.md; \"শুধু এই ফাইলগুলোতে কাজ করার সময়\" → `.claude/rules/` (paths সহ); \"মাঝেমধ্যে লাগে, বা `/name` দিয়ে ডাকব\" → Skill; \"ঘটতেই হবে\" → hook/deny।** CLAUDE.md ২০০ লাইন ছাড়ালেই ভাগ করার সময় হয়েছে।"
-      },
-      {
-        "type": "simulator",
-        "id": "layer-toggle",
-        "props": {
-          "title": "কোন স্তর কোন ঝুঁকিপূর্ণ কমান্ড আটকায়?",
-          "hint": "স্তরগুলো চালু/বন্ধ করুন আর দেখুন কোন কমান্ড আটকায়। লক্ষ্য করুন: CLAUDE.md-র নির্দেশ একা কিছুই নিশ্চিতভাবে আটকায় না।",
-          "layers": [
-            {
-              "id": "claudemd",
-              "label": "CLAUDE.md নির্দেশ",
-              "desc": "'কখনো force push করবে না, .env পড়বে না' লেখা আছে। এটা context, enforcement নয়, তাই নিশ্চিত কিছুই আটকায় না।",
-              "blocks": []
-            },
-            {
-              "id": "deny",
-              "label": "settings.json deny rule",
-              "desc": "permissions.deny: Read(./.env), Bash(git push --force *)। Harness নিজে আটকায়।",
-              "blocks": ["env-read", "force-push"]
-            },
-            {
-              "id": "hook",
-              "label": "PreToolUse hook (exit 2)",
-              "desc": "কমান্ডের ধরন দেখে যুক্তি চালায়, যেমন rm -rf বা curl | sh শনাক্ত করে exit code 2 দিয়ে বন্ধ করে।",
-              "blocks": ["rm-rf", "curl-sh"]
-            },
-            {
-              "id": "mode",
-              "label": "Permission mode: default (প্রতিটার আগে জিজ্ঞাসা)",
-              "desc": "পড়া ছাড়া বাকি কাজের আগে মানুষ অনুমতি দেয়। মানুষ খেয়াল করলে অনেক কিছু ঠেকে।",
-              "blocks": ["db-drop", "curl-sh", "force-push"]
-            }
-          ],
-          "attacks": [
-            {
-              "id": "env-read",
-              "label": "cat .env (secret পড়া)",
-              "desc": "API key context-এ ঢুকে যায়।"
-            },
-            {
-              "id": "force-push",
-              "label": "git push --force origin main",
-              "desc": "সহকর্মীর commit মুছে যেতে পারে।"
-            },
-            {
-              "id": "rm-rf",
-              "label": "rm -rf ./data",
-              "desc": "ডেটা ডিরেক্টরি মুছে যায়।"
-            },
-            {
-              "id": "curl-sh",
-              "label": "curl http://... | sh",
-              "desc": "অজানা script চালানো।"
-            },
-            {
-              "id": "db-drop",
-              "label": "DROP TABLE orders (script-এর ভেতরে)",
-              "desc": "production-সদৃশ ডেটাবেসে ধ্বংসাত্মক কমান্ড।"
-            }
-          ],
-          "takeaway": "একটা স্তর যথেষ্ট নয়। Deny rule/hook নিশ্চিত আটকায়, permission mode মানুষকে সুযোগ দেয়, CLAUDE.md শুধু দিক ঠিক করে। স্তর মিলিয়ে নিরাপত্তা (defence in depth)।"
-        }
-      },
-      {
-        "type": "markdown",
-        "markdown": "## ৪. Permission mode ও session management\n\n### ছয়টা permission mode\n\nClaude Code প্রতিটা ঝুঁকিপূর্ণ কাজের আগে জিজ্ঞাসা করবে কি না, সেটা **permission mode** ঠিক করে। Docs অনুযায়ী ছয়টা:\n\n| Config মান | UI নাম | অনুমতি ছাড়াই যা চলে |\n|---|---|---|\n| `default` | Manual | শুধু পড়া (reads) |\n| `acceptEdits` | Edit automatically | পড়া + working directory-র ভেতরে file edit + সাধারণ file-system কমান্ড (`mkdir`, `touch`, `mv`, `cp`, `rm`, `rmdir`, `sed`) |\n| `plan` | Plan | পড়া। plan অনুমোদনের আগে edit আটকানো |\n| `auto` | Auto | প্রায় সবকিছু, তবে একটা আলাদা **classifier** model নিরাপত্তা পরীক্ষা করে |\n| `dontAsk` | Don't ask | working directory-র পড়া ও আগে থেকে অনুমোদিত tool। যা জিজ্ঞাসা করত, সেটা **প্রত্যাখ্যাত** |\n| `bypassPermissions` | Bypass permissions | সবকিছু। শুধু আলাদা (isolated) container বা VM-এর জন্য |\n\nCLI-তে `manual` হলো `default`-এর alias।\n\n**Mode বদলানো:**\n- সেশনের মধ্যে `Shift+Tab`: চক্র `default` → `acceptEdits` → `plan` (auto উপলব্ধ হলে সেটাও যোগ হয়)। `bypassPermissions` চক্রে আসে শুধু যদি আপনি সেভাবে শুরু করে থাকেন (`--permission-mode bypassPermissions`, `--dangerously-skip-permissions`)। `dontAsk` চক্রে কখনোই আসে না।\n- শুরুতে flag: `claude --permission-mode plan` (বা `acceptEdits`, `auto`, `dontAsk`, `bypassPermissions`)।\n- ডিফল্ট হিসেবে: settings-এ `\"permissions\": {\"defaultMode\": \"...\"}`। অগ্রাধিকার: flag, তারপর settings ফাইল, তারপর built-in ডিফল্ট।\n\n### Auto mode: কী এবং কী নয়\n\nAuto mode-এ আলাদা একটা classifier model প্রতিটা action চালানোর আগে দেখে। যেসব action আপনার অনুরোধের বাইরে চলে যায়, অচেনা অবকাঠামো ছোঁয়, বা বিদ্বেষপূর্ণ (hostile) content দ্বারা চালিত মনে হয়, সেগুলো আটকায়।\n\n- Docs অনুযায়ী (v2.1.283+) interactive terminal ও VS Code সেশন ডিফল্টে auto mode-এ শুরু হয়। **কিন্তু `claude -p` ও Agent SDK-র run ডিফল্টে auto-তে শুরু হয় না**; সেখানে `--permission-mode auto` দিতে হয়।\n- Auto-তে ঢুকলে **ব্যাপক allow rule বাদ যায়** যা যেকোনো কোড চালানোর অনুমতি দেয় (যেমন `Bash(*)`, `Bash(python*)`)। সংকীর্ণ rule (`Bash(npm test)`) থাকে।\n- Classifier পরপর ৩ বার বা মোট ২০ বার আটকালে auto mode থেমে আবার প্রশ্ন করা শুরু করে।\n- Auto mode প্রম্পট কমায়, **নিরাপত্তার নিশ্চয়তা দেয় না**।\n- `.claude/settings.json`-এ `defaultMode: \"auto\"` কাজ করে না (user বা managed settings-এ দিন)।\n\n### কখন কোন mode\n\n| পরিস্থিতি | সুপারিশ |\n|---|---|\n| অচেনা কোডবেসে প্রথমবার | `plan`: পড়ে পরিকল্পনা বানাবে, কিছু বদলাবে না |\n| ছোট, স্পষ্ট বদল (typo, rename) | `acceptEdits` বা auto |\n| CI-তে নিয়ন্ত্রিত চালানো | `dontAsk` + `--allowedTools` তালিকা |\n| বিচ্ছিন্ন sandbox VM | `bypassPermissions` (তবুও deny rule কাজ করে) |\n\n**সূক্ষ্ম নিয়ম:** `deny` rule **সব mode-এ** আটকায়, `bypassPermissions`-এও। `.git`, `.claude`, `.bashrc`, `.mcp.json`-এর মতো protected path-এ লেখা `bypassPermissions` ছাড়া কোনো mode স্বয়ংক্রিয়ভাবে অনুমোদন করে না (ব্যতিক্রম: bypass উপলব্ধ থাকলে interactive terminal-এর plan mode)।\n\n### Session management: context আপনার সবচেয়ে মূল্যবান সম্পদ\n\nপ্রতিটা Claude Code সেশন নতুন context window দিয়ে শুরু হয়। কথোপকথন যত লম্বা, ততই খরচ বাড়ে ও আগের জিনিস ঝাপসা হয়। হাতিয়ার:\n\n| কাজ | কমান্ড | কখন |\n|---|---|---|\n| নতুন শুরু | `/clear` (নাম দিয়েও: `/clear oauth-migration`) | একটা কাজ শেষ, আরেকটা শুরু |\n| বড় সেশন ছোট করা | `/compact <কী রাখবে তার ফোকাস>` | লম্বা সেশন চালিয়ে যেতেই হবে |\n| কী কত জায়গা নিচ্ছে দেখা | `/context` (`/context all`) | context ভরে যাচ্ছে সন্দেহ হলে |\n| ভুল পথ থেকে ফেরা | `/rewind` বা `Esc` দুবার | কোড/কথোপকথন আগের জায়গায় |\n| আগের কথোপকথন চালু রাখা | `claude --continue` (সর্বশেষটা), `claude --resume <id>` | পরের দিন একই কাজে ফেরা |\n\nDocs-এর পরামর্শ: দুবার সংশোধন করার পরও ভুল থাকলে তৃতীয় সংশোধন না করে `/clear` দিয়ে শেখা জিনিস মিলিয়ে একটা ভালো নতুন প্রম্পট লিখুন; কারণ ব্যর্থ চেষ্টাগুলো context-এ থেকেই যায়। কথোপকথন অনেক বড় হলে স্বয়ংক্রিয় compaction হয়; compaction-এর পর প্রতিটা skill-এর সাম্প্রতিক ব্যবহার আবার জুড়ে দেওয়া হয় (প্রতিটার প্রথম ৫,০০০ token, মোট ২৫,০০০ token বাজেটের মধ্যে)।\n\n**CLAUDE.md compaction-এ কীভাবে টিকে থাকে?** এর খুঁটিনাটি এই chapter-এ যাচাই করা হয়নি। *যাচাই করুন:* docs-এর context-window পাতা। যে নিয়ম অবশ্যই টিকতে হবে, সেটা hook বা deny rule-এও রাখুন।"
-      },
-      {
-        "type": "diagram",
-        "diagram": {
-          "kind": "steps",
-          "caption": "একটা কাজের সেশন: explore, plan, code, verify, commit। প্রতিটা ধাপে mode, হাতিয়ার ও যাচাই আলাদা।",
-          "steps": [
-            {
-              "title": "১. Explore (plan mode)",
-              "body": "`claude --permission-mode plan` বা Shift+Tab। Claude ফাইল পড়ে, grep করে; কিছু বদলায় না। বড় খোঁজা `Explore` subagent-কে দিন যাতে main context পরিষ্কার থাকে।"
-            },
-            {
-              "title": "২. Plan",
-              "body": "Claude পরিকল্পনা লেখে। আপনি পড়েন, ভুল ধরেন, দরকারে সম্পাদনা করান। অনুমোদন না দেওয়া পর্যন্ত edit আটকানো থাকে।"
-            },
-            {
-              "title": "৩. Code (acceptEdits বা default)",
-              "body": "অনুমোদনের পর implement। test চালানোর মতো **যাচাইয়ের উপায়** আগেই দিন (CLAUDE.md-তে `pnpm test`), যাতে Claude নিজে ঠিক-ভুল দেখতে পারে।"
-            },
-            {
-              "title": "৪. Verify",
-              "body": "test/lint চলে; ব্যর্থ হলে Claude ঠিক করে। দরকারে `/rewind`, আর দুইবারের বেশি সংশোধন লাগলে `/clear` + নতুন প্রম্পট।"
-            },
-            {
-              "title": "৫. Commit",
-              "body": "`git diff` দেখে মানুষ নিশ্চিত করে; Claude commit message লেখে ও commit করে। শেষে `/clear` বা নতুন সেশন পরের কাজের জন্য।"
-            }
-          ]
-        }
-      },
-      {
-        "type": "simulator",
-        "id": "flow-stepper",
-        "props": {
-          "title": "Rafi-র সেশন: rate-limit retry-র bug ঠিক করা (explore → plan → code → commit)",
-          "hint": "ধাপে ধাপে দেখুন কে কী করছে। লক্ষ্য করুন কোন ধাপে mode বদলায় এবং কোথায় মানুষের সিদ্ধান্ত লাগে।",
-          "actors": [
-            {
-              "id": "rafi",
-              "label": "Rafi"
-            },
-            {
-              "id": "claude",
-              "label": "Claude Code (main)"
-            },
-            {
-              "id": "explore",
-              "label": "Explore subagent"
-            },
-            {
-              "id": "git",
-              "label": "git / test"
-            }
-          ],
-          "steps": [
-            {
-              "from": "rafi",
-              "to": "claude",
-              "label": "plan mode চালু, প্রম্পট দেওয়া",
-              "note": "Rafi `--permission-mode plan`-এ শুরু করে বলে: 'retry logic-এ কেন rate-limit error ফেরত যাচ্ছে বুঝতে চাই।' এখনো কিছু বদলাবে না।"
-            },
-            {
-              "from": "claude",
-              "to": "explore",
-              "label": "'retry কোথায় আছে খুঁজে দাও'",
-              "note": "অনেক ফাইল পড়তে হবে, তাই কাজটা Explore subagent-কে দেওয়া হয়। এর নিজস্ব context window; main window ভরে না।"
-            },
-            {
-              "from": "explore",
-              "to": "claude",
-              "label": "শুধু সারসংক্ষেপ ফেরত",
-              "note": "Subagent ৩০টা ফাইল পড়ে, কিন্তু main-এ আসে শুধু ছোট একটা summary।"
-            },
-            {
-              "from": "claude",
-              "to": "rafi",
-              "label": "পরিকল্পনা পেশ",
-              "note": "Plan mode-এ edit আটকানো। Claude দেখায়: কোন ফাইল, কোন test, কী ঝুঁকি।"
-            },
-            {
-              "from": "rafi",
-              "to": "claude",
-              "label": "অনুমোদন + acceptEdits",
-              "note": "Rafi পরিকল্পনা ঠিক করে নেয় এবং অনুমোদন দেয়। এখন file edit অনুমতি ছাড়াই চলবে।"
-            },
-            {
-              "from": "claude",
-              "to": "git",
-              "label": "`pnpm test` চালানো",
-              "note": "CLAUDE.md-তে test কমান্ড লেখা ছিল। Claude নিজেই যাচাই করে: একটা test ব্যর্থ।"
-            },
-            {
-              "from": "git",
-              "to": "claude",
-              "label": "ব্যর্থ test-এর output",
-              "note": "Claude output দেখে নিজের কোড ঠিক করে আবার চালায়। এবার সব পাস।"
-            },
-            {
-              "from": "rafi",
-              "to": "claude",
-              "label": "'diff দেখে commit করো'",
-              "note": "Rafi `git diff` পড়ে নিশ্চিত হয়। যাচাইয়ের দায় শেষ পর্যন্ত মানুষের।"
-            },
-            {
-              "from": "claude",
-              "to": "git",
-              "label": "git commit",
-              "note": "Claude বার্তা লিখে commit করে। কাজ শেষ, তাই Rafi `/clear` দেয় যাতে পরের কাজ পুরনো ইতিহাসের খরচ না টানে।"
-            }
-          ],
-          "takeaway": "প্রথমে বোঝো, তারপর পরিকল্পনা, তারপর কোড, তারপর যাচাই, শেষে commit। যাচাইয়ের উপায় (test) আগে থেকে দিয়ে রাখা সবচেয়ে বড় সুবিধা।"
-        }
-      },
-      {
-        "type": "markdown",
-        "markdown": "## ৫. Headless, streaming ও auto-mode\n\n### `claude -p`: কীবোর্ড ছাড়া Claude Code\n\n`-p` (বা `--print`) flag দিলে Claude Code **non-interactive** চলে: প্রম্পট নেয়, কাজ করে, উত্তর প্রিন্ট করে বেরিয়ে যায়। Script, CI/CD, cron-এর জন্য। Docs-এ এটাকেই \"Agent SDK via the CLI\" বলা হয়েছে।\n\n```bash\nclaude -p \"এই module কী করে?\"\nclaude -p \"auth.py-র bug ঠিক করো\" --allowedTools \"Read,Edit,Bash\"\ncat build-error.txt | claude -p 'root cause সংক্ষেপে বলো' > output.txt\n```\n\n- সফল হলে exit code `0`, ব্যর্থ হলে non-zero।\n- Pipe করা stdin-এর সীমা ১০MB।\n- User-invoked Skill ও custom command `-p`-তেও চলে (প্রম্পটে `/skill-name` লিখুন); কিন্তু `/login`-এর মতো শুধু terminal UI-র built-in কমান্ড নেই।\n\n### আউটপুটের ধরন: `--output-format`\n\n| মান | কী পাবেন |\n|---|---|\n| `text` (ডিফল্ট) | সাধারণ লেখা |\n| `json` | result, session ID, usage, মেটাডেটা। `result` ক্ষেত্রে লেখা; খরচের তথ্যও থাকে (client-side অনুমান; আসল বিল থেকে আলাদা হতে পারে) |\n| `stream-json` | প্রতি লাইনে একটা JSON event (newline-delimited), real-time |\n\n**Structured output:** `--json-schema '<schema>'` দিলে (`--output-format json`-এর সাথে) উত্তর `structured_output` ক্ষেত্রে schema মেনে আসে। Run বৈধ structured output ছাড়া শেষ হলে এই ক্ষেত্র **থাকে না**, তাই ব্যবহারের আগে আছে কি না দেখুন।\n\n```bash\nclaude -p \"auth.py-র main function-গুলোর নাম বের করো\" \\\n  --output-format json \\\n  --json-schema '{\"type\":\"object\",\"properties\":{\"functions\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"functions\"]}' \\\n  | jq '.structured_output'\n```\n\n### Streaming\n\ntoken আসতে আসতে দেখতে:\n\n```bash\nclaude -p \"recursion বোঝাও\" --output-format stream-json --verbose --include-partial-messages\n```\n\n- `stream-json`-এর সাথে docs `--verbose` ও `--include-partial-messages` ব্যবহার করে। শেষ লাইন `result` বার্তা (চূড়ান্ত উত্তর, খরচ, session metadata)।\n- Subagent-এর বার্তাও stream-এ আসে; `parent_tool_use_id` ক্ষেত্র বলে কোনটা কোন subagent-এর (main কথোপকথনের জন্য `null`)।\n- API retry-র সময় `system/api_retry` event আসে (`attempt`, `max_retries`, `retry_delay_ms`, `error` ইত্যাদি)।\n- `system/init` event-এ model, tool, MCP server ও plugin-এর তথ্য থাকে; CI-তে `mcp_servers`/`plugin_errors` দেখে বোঝা যায় কিছু লোড হয়নি কি না।\n\n### Permission headless-এ\n\nকেউ নেই \"অনুমতি দাও\" চাপার। তাই:\n\n| উপায় | কাজ |\n|---|---|\n| `--allowedTools \"Bash(git diff *),Read\"` | নির্দিষ্ট tool/কমান্ড আগে থেকে অনুমোদিত। `Bash(git diff *)`-এর ` *` মানে prefix match; `*`-এর আগে space গুরুত্বপূর্ণ |\n| `--permission-mode acceptEdits` / `dontAsk` / `auto` | পুরো run-এর ভিত্তি mode |\n| `--permission-prompts none` | যা প্রম্পট করত সব প্রত্যাখ্যাত, Claude-কে বলা হয় আবার চেষ্টা না করতে (v2.1.259+) |\n\n- Docs অনুযায়ী Claude Code v2.1.302+ থেকে `claude -p` কোনো mode না দিলে Manual (`default`)-এ শুরু হয়: অনুমোদন লাগে এমন call প্রত্যাখ্যাত হয়, যদি না কিছু (`--allowedTools`, `PermissionRequest` hook) অনুমোদন দেয়।\n- `dontAsk` CI-র জন্য ভালো: যা অনুমোদিত নয় তা প্রত্যাখ্যাত, আটকে থাকে না।\n- **Auto mode `-p`-তে ডিফল্ট নয়**; `--permission-mode auto` দিতে হয়।\n\n### `--bare`: বারবার একই ফল পেতে\n\n`--bare` দিলে auto-discovery বন্ধ: hooks, skills, custom commands, subagents, plugins, MCP server, auto memory এবং **CLAUDE.md কিছুই লোড হয় না**। তাতে শুরু দ্রুত হয়, আর সহকর্মীর `~/.claude`-এর hook বা repo-র `.mcp.json` আপনার CI-এর আচরণ বদলাতে পারে না। দরকারি জিনিস flag দিয়ে দিন (`--append-system-prompt`, `--settings`, `--mcp-config`, `--agents`, `--plugin-dir`)। Bare mode OAuth/keychain পড়ে না, তাই `ANTHROPIC_API_KEY` দরকার। Docs বলে এটা scripted/SDK call-এর জন্য সুপারিশকৃত এবং ভবিষ্যতে `-p`-এর ডিফল্ট হবে।\n\nউল্টো দিকের সতর্কতা: `--bare` ছাড়া `claude -p` repo-র `.claude/settings.json`-এর hook ও `.mcp.json`-এর server **trust dialog ছাড়াই** চালায় (`-p`-তে ওই dialog আসে না)। অচেনা repo-তে headless চালানোর আগে এটা মাথায় রাখুন।\n\n### সেশন চালিয়ে যাওয়া\n\n```bash\nclaude -p \"এই codebase-এ performance সমস্যা খোঁজো\"\nclaude -p \"এবার database query-তে ফোকাস করো\" --continue\n\nsession_id=$(claude -p \"review শুরু\" --output-format json | jq -r '.session_id')\nclaude -p \"চালিয়ে যাও\" --resume \"$session_id\"\n```\n\n### Prompt সাজানো\n\n`--append-system-prompt \"...\"` Claude Code-এর ডিফল্ট আচরণ রেখে নির্দেশ যোগ করে; `--system-prompt` পুরো ডিফল্ট প্রতিস্থাপন করে।\n\n### CI ও unsupervised run যাচাই\n\nGitHub Actions ও GitLab CI/CD-তেও এই Agent SDK CLI ব্যবহার হয় (আলাদা docs পাতা আছে; workflow YAML-এর খুঁটিনাটি এই chapter-এ যাচাই করা হয়নি)। মূল ধারণা: কেউ দেখছে না বলেই আগে থেকে সীমা বাঁধুন। সংকীর্ণ `--allowedTools`, `--max-budget-usd` (docs-এর CLI flag তালিকায় আছে) দিয়ে খরচের সীমা, `--output-format json`-এ খরচ/ফলাফল লগ, এবং শেষে মানুষ বা অন্য একটা check (test, schema validation) দিয়ে ফল যাচাই।"
+        "markdown": "## ১১. Corner case ও advanced: যেখানে পরীক্ষা ধরে\n\n### Operation\n- **Settings vs CLAUDE.md দ্বন্দ্ব:** CLAUDE.md বলে \"npm ব্যবহার করো\" আর `permissions.deny`-তে `Bash(npm *)`: harness deny মানবে; Claude-এর নির্দেশ কাজ করবে না। Settings সবসময় enforcement-এ জেতে।\n- **Subdirectory CLAUDE.md ও compaction:** `services/courier/CLAUDE.md` সেই ফোল্ডারের ফাইল পড়ার পর লোড হয়েছিল; compaction-এর পর সারাংশে গেল; courier-ফাইল আবার না ছুঁলে নিয়মটা নেই।\n- **`claude -c` বনাম `--resume`:** `-c` এই directory-র সর্বশেষ (interactive) কথোপকথন; `-p` run-এর session `-c` তালিকায় আসে না; `--resume <id>` যেকোনো directory থেকে ID দিয়ে খোঁজে।\n- **`--fork-session`:** resume করে নতুন session ID, মূল ইতিহাস অক্ষত।\n- **Auto-mode-এর ডিফল্ট interactive-এ, `-p`-তে নয়।** \"লোকালি সব চলে, CI-তে সব denied\" = এই পার্থক্য।\n- **`--bare` আর hook:** bare-এ hook চলে না, `--settings` দিয়ে দিলেও না; hook-নির্ভর নিরাপত্তা থাকলে bare ব্যবহার করো না, বরং `--setting-sources`/`--strict-mcp-config` দিয়ে উৎস নিয়ন্ত্রণ।\n- **অচেনা repo-তে `-p`:** trust dialog নেই, project hook ও `.mcp.json` চলে; `--bare` বা আলাদা sandbox।\n- **`--max-turns` শেষ হলে** run থামে; কাজ অসম্পূর্ণ থাকতে পারে, তাই CI-তে ফলের ধরন যাচাই।\n\n### Customization\n- **Skill name collision:** personal আর project-এ একই নাম → personal জেতে (enterprise > personal > project)। Subagent-এ project জেতে user-এর ওপর (managed > CLI > project > user > plugin)। উল্টো ক্রম, মনে রাখো।\n- **Skill description ১,৫৩৬ অক্ষরে কাটা**; শুরুতে মূল trigger।\n- **Skill compaction-এর পর ৫,০০০ token পর্যন্ত** ফেরে; লম্বা skill-এর শেষের নির্দেশ হারাতে পারে।\n- **Subagent-এর `skills:`** শুরুতেই পুরো লোড (on demand নয়)।\n- **Hook exit code:** `1` non-blocking (কাজ চলে!), আটকাতে `2`। \"Hook script ব্যর্থ হলো তবুও কমান্ড চলল\" → exit 1 দিয়েছিল।\n- **Hook-এর exit 0 + কোনো সিদ্ধান্ত নয়** = অনুমোদন নয়; সাধারণ permission প্রক্রিয়া।\n- **`PostToolUse` আটকাতে পারে না**; আগে আটকাতে `PreToolUse`।\n- **Plugin context খরচ:** চালু plugin-এর প্রতিটা model-invocable skill/agent-এর বর্ণনা প্রতি turn-এ; অব্যবহৃত plugin disable করো (`claude plugin disable`)।"
       },
       {
         "type": "callout",
         "tone": "warning",
-        "title": "Exam trap: 'auto' মানে নিরাপদ নয়, 'headless' মানে অনুমতি-মুক্ত নয়",
-        "markdown": "- **Auto mode একটা classifier-নির্ভর সুবিধা**, নিশ্চয়তা নয়; docs নিজেই বলে এটা প্রম্পট কমায় কিন্তু নিরাপত্তার গ্যারান্টি দেয় না। নির্ভরযোগ্য আটকানোর জন্য deny rule/hook।\n- `claude -p` ডিফল্টে সবকিছু চালায় না। অনুমোদন-লাগা call প্রত্যাখ্যাত হয়, যদি `--allowedTools` বা `--permission-mode` না দেওয়া থাকে (v2.1.302+)। `--dangerously-skip-permissions` বা `bypassPermissions` শুধু isolated পরিবেশে।\n- `structured_output` সবসময় থাকে না: নেই কি না যাচাই না করে ব্যবহার করলে script ভাঙে।\n- কেউ বলতে পারে \"CLAUDE.md-তে লিখলেই `.env` সুরক্ষিত\" বা \"`--bare` দিলেও CLAUDE.md লোড হবে\"। দুটোই ভুল।"
-      },
-      {
-        "type": "callout",
-        "tone": "info",
-        "title": "যেসব বিষয়ে সতর্ক থাকুন (flag করা হলো)",
-        "markdown": "- **Claude Code দ্রুত বদলায়:** auto mode-এর উপলব্ধতা, ডিফল্ট mode, `--bare`-এর ডিফল্ট হওয়া ইত্যাদি docs-এ সংস্করণসহ লেখা (যেমন v2.1.283, v2.1.302)। আপনার installed সংস্করণ আলাদা হলে আচরণ আলাদা হতে পারে।\n- **`/agents`:** পুরনো সংস্করণে (v2.1.197 ও আগে) interactive wizard ছিল; বর্তমান docs অনুযায়ী এটা শুধু বলে Claude-কে subagent বানাতে বলুন বা `.claude/agents/` ফাইল নিজে সম্পাদনা করুন। তাই lab-এ ফাইল হাতে বানানো হয়েছে।\n- **Subagent-এর nesting:** বর্তমান docs অনুযায়ী ডিফল্টে subagent আরও subagent ডাকতে পারে (তিন স্তর পর্যন্ত; `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`-এ বদলানো যায়)। অনেক পুরনো লেখায় 'subagent নতুন subagent বানাতে পারে না' আছে; এটা বর্তমান docs-এর সাথে মেলে না।\n- **Anthropic Academy কোর্স (Claude Code 101 / in Action):** কোর্সের পাঠ্য সরাসরি আনা সম্ভব হয়নি; এই chapter-এর তথ্য official Claude Code docs থেকে, কোর্সের বিষয়-সূচি অনুসরণ করে সাজানো।"
+        "title": "সততার নোট: Claude Code দ্রুত বদলায়",
+        "markdown": "এই chapter-এর অনেক তথ্য docs-এ version সহ লেখা: `-p` Manual-এ শুরু (v2.1.302+), interactive-এ auto ডিফল্ট (v2.1.283+), `--permission-prompts` (v2.1.259+), AGENTS.md সরাসরি পড়া (v2.1.277+), compaction-এর পরে skill description আবার ঢোকা (v2.1.304+)। `/agents` আগে wizard ছিল (v2.1.197 ও আগে), এখন শুধু পথ দেখায়। Docs আরও বলে `--bare` ভবিষ্যতে `-p`-এর ডিফল্ট হবে। তোমার installed version আলাদা হলে আচরণ আলাদা হতে পারে: `claude --version` আর `/status` দেখো। Hook event-এর তালিকাও বাড়ছে (এখন ৩০-এর বেশি); পরীক্ষায় মূলগুলো (`PreToolUse`, `PostToolUse`, `SessionStart`, `Stop`, `UserPromptSubmit`) জানলেই যথেষ্ট হওয়ার কথা।"
       },
       {
         "type": "markdown",
-        "markdown": "## ৬. Explore → plan → code → commit: কাজের ধারা (এবং code review)\n\nClaude Code পাঠক্রমের মূল ছক: **আগে বোঝো, তারপর পরিকল্পনা, তারপর কোড, তারপর যাচাই ও commit।** সরাসরি \"কোড লেখো\" বললে Claude কখনো কখনো ভুল সমস্যার সমাধান বানায়।\n\n| ধাপ | আপনি কী করবেন | কেন |\n|---|---|---|\n| **Explore** | plan mode-এ প্রশ্ন করুন, ফাইল পড়ান। বড় খোঁজা `Explore` subagent-কে | ভুল ধারণা আগেই ধরা; main context পরিষ্কার |\n| **Plan** | পরিকল্পনা চান ও সম্পাদনা করুন | ভুল দিকের কাজ বাঁচে |\n| **Code** | অনুমোদনের পর implement; যাচাইয়ের উপায় (test/lint) দিন | Claude নিজেই ঠিক-ভুল জানতে পারে |\n| **Commit** | `git diff` দেখে Claude-কে commit করতে বলুন | শেষ নিয়ন্ত্রণ মানুষের |\n\n**ছোট কাজে plan লাগে না।** Diff এক বাক্যে বর্ণনা করা গেলে (typo, rename) সরাসরি করান; plan মূল্যবান যখন কাজ অনিশ্চিত, বহু ফাইলে ছড়ানো, বা আপনি কোডের সাথে অপরিচিত।\n\n### Code review ও যাচাই\n\n- যাচাইয়ের উপায় দেওয়াই সবচেয়ে কার্যকর অভ্যাস: test চালানোর কমান্ড, expected output, বা `claude -p` দিয়ে diff review (`git diff main | claude -p \"typo খোঁজো\"`)।\n- Claude Code-এর সাথে আসা bundled skill (যেমন `/code-review`) আছে; কোনটা কতটা কড়া, তা installed সংস্করণের `/help` ও commands পাতায় দেখুন।\n- **নিজের লেখা কোড নিজেই review:** যে সেশন কোড লিখেছে সেই একই context-এ review করালে পক্ষপাত থাকতে পারে। নতুন সেশন বা আলাদা subagent দিয়ে review তুলনায় ভালো, কারণ ওটার context-এ লেখার যুক্তিগুলো নেই।\n\n### সেটআপ গড়ে তোলা: ট্রিগার দেখে একটা একটা\n\nDocs-এর পরামর্শ: প্রথমেই সবকিছু সাজাবেন না।\n\n| ট্রিগার | যোগ করুন |\n|---|---|\n| Claude দুইবার একই কনভেনশন ভুল করেছে | CLAUDE.md |\n| একই প্রম্পট বারবার টাইপ করছি | user-invocable skill / slash command |\n| একই playbook তৃতীয়বার paste করছি | Skill |\n| বাইরের সিস্টেমের ডেটা কপি করে আনছি | MCP server |\n| পাশের কাজ আমার window ভরে দিচ্ছে | subagent |\n| কিছু প্রতিবার ঘটতেই হবে | hook |\n| দ্বিতীয় repo-তেও একই সেটআপ | plugin |\n\n**Plugin** হলো skill, hook, subagent ও MCP server একসাথে বাঁধা installable একক। Plugin skill-এর নাম namespace সহ (`/my-plugin:review`), যাতে সংঘর্ষ না হয়; marketplace-এর মাধ্যমে বিতরণ করা যায়।\n\n### কোন স্তর কীভাবে জোড়া লাগে (override বনাম merge)\n\n| বিষয় | একাধিক স্তরে থাকলে |\n|---|---|\n| CLAUDE.md | **যুক্ত হয়** (additive); সব স্তর একসাথে context-এ |\n| Skill ও subagent | **নাম ধরে override**: একটাই জেতে (skill: managed > user > project; subagent: managed > `--agents` > project > user > plugin) |\n| MCP server | নাম ধরে override: local > project > user |\n| Hook | **merge**: সব স্তরের hook চলে |\n| settings list (`permissions.allow`) | **merge** |\n| settings scalar key | উঁচু স্তর জেতে (managed > CLI > local > project > user) |\n\nএই টেবিলটা exam-এর \"কোনটা override, কোনটা merge\" প্রশ্নের সরাসরি উত্তর।"
+        "markdown": "## v1.1 skill checklist\n\n**Skill 3.1: Claude Code Operation** (Domain 3)\n\n| Official বাক্যাংশ | কোথায় শেখানো |\n|---|---|\n| CLI, desktop, IDE, web, mobile | §১ surface সারণি, architecture diagram, Remote Control/teleport |\n| session management | §২ continue/resume/name/branch/clear/compact/rewind, compaction সারণি |\n| CLAUDE.md hierarchy and precedence | §৩ চার স্তর, concatenate ক্রম, subdirectory on demand, AGENTS.md, `/init`, `/memory` |\n| settings.json | §৩ scope সারণি (বিস্তারিত ch05), compare diagram |\n| permission modes | §৪ ছয় mode, Shift+Tab, protected path, sort-game |\n| headless and streaming modes | §৫ `-p`, output/input format, schema, max-turns, bare, event, flow-stepper, sequence diagram |\n| built-in commands | §৬ কাজভিত্তিক সারণি |\n\n**Skill 3.2: Claude Code Customization and Extension** (Domain 3)\n\n| Official বাক্যাংশ | কোথায় শেখানো |\n|---|---|\n| pick the extension mechanism for a repeatable team workflow | §৮ পাঁচ প্রশ্ন, ১৪-সারির সিদ্ধান্ত-সারণি, দুটো sort-game |\n| Skill | §৭.১ (frontmatter, progressive disclosure, আবিষ্কার) |\n| plugin | §৭.৬, §৯ |\n| Rules file | §৩, §৭.৩ |\n| hook | §৭.৪ (event, handler, exit code) |\n| subagent | §৭.৫ |\n| slash command | §৭.২ (skill-এর সাথে মিশে যাওয়া), §৬ built-in |\n| author and package it for distribution | §৯ plugin.json, SKILL.md, hooks.json, agent, marketplace.json, validate/install/update, steps diagram |\n\n**Skill 8.3: Capability Mechanism Selection** (Domain 8)\n\n| Official বাক্যাংশ | কোথায় শেখানো |\n|---|---|\n| built-in tools vs custom tools vs Skills vs MCP servers | §১০ চার-সারির সারণি (API ও Claude Code দুটোই) |\n| where the capability lives | §১০ প্রশ্ন ১ |\n| who maintains it | §১০ প্রশ্ন ২ |\n| how Claude discovers and invokes it | §১০ প্রশ্ন ৩, sort-game |"
       },
       {
         "type": "markdown",
-        "markdown": "## পরীক্ষায় এটা কীভাবে আসে\n\nএই chapter থেকে দুটো blueprint skill আসে:\n\n| Domain | Skill | ওজন | এই chapter-এর অংশ |\n|---|---|---|---|\n| 8 Tools and MCPs | **Agentic Customization** | ৪.১% | §১ (built-in vs custom tool vs Skill vs MCP), Skill/hook/MCP-র context cost ও determinism |\n| 3 Claude Code | **Claude Code Operation** | ৩.১% | §২ (Rules, Skills, Commands, Agents, Agent Memory), §৩ (CLAUDE.md hierarchy, settings.json), §৪ (session, mode), §৫ (headless, streaming, auto-mode), §৬ (workflow) |\n\n**সাধারণ প্রশ্নের ধরন:**\n\n1. **\"কোন হাতিয়ার?\"** একটা scenario (অনেক team-এর app, একটা app-এর ফাংশন, ধাপ-ধাপ checklist, ব্যতিক্রমহীন নিয়ম) → Skill / custom tool / MCP / hook। মনে রাখুন: জ্ঞান→Skill, একটা app→custom tool, অনেক client→MCP, ব্যতিক্রমহীন→hook/deny।\n2. **\"কেন এই নির্দেশ মানা হচ্ছে না?\"** → CLAUDE.md ঠিক জায়গায় আছে কি, ২০০ লাইনের বেশি কি, বিরোধী নির্দেশ আছে কি, নাকি এটা enforcement-এর বিষয় (hook)।\n3. **\"কোন ফাইলে কী যাবে?\"** → CLAUDE.md বনাম settings.json (Claude-কে বলা বনাম harness-এর অনুমতি), user বনাম project বনাম local।\n4. **\"Merge নাকি override?\"** → CLAUDE.md যুক্ত হয়, skill/subagent নাম ধরে override, hook ও allow list merge।\n5. **\"CI-তে কীভাবে?\"** → `claude -p`, `--output-format json/stream-json`, `--allowedTools`, `--permission-mode`, `--bare`, `--resume`।\n6. **\"কোন mode?\"** → plan বনাম acceptEdits বনাম auto বনাম dontAsk বনাম bypassPermissions; deny rule সব mode-এ কাজ করে।\n7. **\"Subagent কেন?\"** → context isolation; শুধু summary ফেরে।\n\n**ফাঁদের তালিকা:** CLAUDE.md-কে enforcement ভাবা; built-in tool \"যেকোনো internal API-তে পৌঁছায়\" ভাবা; সব কিছুর জন্য MCP; `.claude/settings.json`-এ `defaultMode: auto/bypassPermissions` কাজ করা; `--bare` দিয়েও CLAUDE.md লোড হওয়া; `/agents` এখনো wizard ভাবা; `@import` দিয়ে context খরচ কমে ভাবা।"
+        "markdown": "## পরীক্ষায় এটা কীভাবে আসে\n\nCCDV-F v1.1-এ ৭০টা item, যার ৬০টা scored। **Domain 3 (Claude Code) = ৮%** → প্রায় **৫টা** scored প্রশ্ন, দুই skill-এ ভাগ (Operation ও Customization and Extension)। v1.0-এ এই domain ৩.১% ছিল; বেড়েছে, তাই এই chapter-এর গভীরতা। **Domain 8 (Tools and MCP) = ১০%** → প্রায় ৬টা, তিন skill-এ ভাগ; তার মধ্যে **Capability Mechanism Selection থেকে আনুমানিক ২টা**।\n\n**প্রশ্নের সাধারণ ধরন:**\n- **Trace/log দেখে কারণ:** CI log-এ `permission_denials`, `mcp_server_errors`, `structured_output` নেই, compaction-এর পরে নিয়ম ভুলে যাওয়া।\n- **\"কোন পরিবর্তনটা সবচেয়ে সরাসরি ঠিক করে\":** CLAUDE.md-এর নিয়ম ভাঙছে → hook/deny; CI আটকে আছে → `dontAsk` + allow-list বা `--permission-prompts none`।\n- **\"কোন mechanism\":** দলীয় workflow → skill/hook/subagent/plugin/rule; ক্ষমতা → built-in/custom/Skill/MCP।\n- **Select TWO:** যেমন \"headless CI-কে নির্ভরযোগ্য করে এমন দুটো পরিবর্তন\"।\n\n**৫টা ফাঁদ যা মনে রাখবে:**\n1. CLAUDE.md/skill-এর নির্দেশ **অনুরোধ**; নিশ্চিত হতে হলে hook বা `permissions.deny`।\n2. `claude -p` Manual-এ শুরু; auto/acceptEdits/allowedTools ছাড়া অনুমোদন-লাগা কাজ বাতিল। Project settings-এ `bypassPermissions`/`auto` default উপেক্ষিত।\n3. `/rewind` শুধু Claude-এর file-edit ফেরায়; Bash, DB, deploy নয়।\n4. Plugin: শুধু `plugin.json` `.claude-plugin/`-এ; version না বাড়ালে update যায় না; migration-এ hook দুবার।\n5. Skill = জ্ঞান/পদ্ধতি, ক্ষমতা নয়; MCP = বহু-host বাইরের সিস্টেম; custom tool = এক app-এর ভেতরের কাজ; built-in থাকলে নতুন বানিও না।"
       }
     ],
     "recap": [
-      "জ্ঞান ও ধাপ (workflow) → Skill; একটা app-এর ভেতরের ক্ষমতা → custom tool; অনেক client-এ পুনর্ব্যবহারযোগ্য বাইরের সিস্টেম → MCP server; ঘরের কাজ → built-in tool।",
-      "CLAUDE.md ও Skill Claude-র কাছে অনুরোধ মাত্র; ব্যতিক্রমহীন নিয়মের জন্য permission deny rule বা PreToolUse hook (exit code 2) লাগে।",
-      "CLAUDE.md স্তরগুলো যুক্ত (additive) হয়, root থেকে কাজের directory পর্যন্ত; ২০০ লাইনের নিচে রাখুন; settings.json harness-এর অনুমতি ঠিক করে, অগ্রাধিকার managed > command line > local > project > user।",
-      "Permission mode ছয়টা (default, acceptEdits, plan, auto, dontAsk, bypassPermissions); deny rule সব mode-এ কাজ করে; auto/bypassPermissions project settings-এ দিলে কাজ করে না।",
-      "Subagent নিজস্ব context window-এ চলে ও শুধু summary ফেরত দেয়; agent memory-র scope user/project/local।",
-      "`claude -p` headless: --output-format (text/json/stream-json), --allowedTools, --permission-mode, --bare, --resume; auto mode `-p`-তে ডিফল্ট নয়।",
-      "কাজের ধারা: explore (plan mode) → plan → code (verify সহ) → commit; /clear, /compact, /context, /rewind দিয়ে session সুস্থ রাখুন।"
+      "সব surface (CLI, IDE, desktop, web, mobile) একই Claude Code ইঞ্জিন; local surface-গুলো একই settings পড়ে, cloud session local plugin/settings পায় না।",
+      "স্থায়ী নিয়ম chat-এ নয়, CLAUDE.md বা paths-ছাড়া rule-এ রাখো; compaction-এর পরে এগুলো disk থেকে আবার আসে, আর /rewind শুধু Claude-এর file-edit ফেরায়।",
+      "CLAUDE.md জোড়া লাগে (root থেকে নিচে, কাছেরটা শেষে) আর এটা অনুরোধ মাত্র; নিশ্চিত বাধা চাইলে permissions.deny বা PreToolUse hook।",
+      "claude -p Manual mode-এ শুরু হয়; CI-তে allowedTools + dontAsk, max-turns/budget, json-schema আর exit-code যাচাই আগে থেকে বাঁধো।",
+      "প্রতিবার নিশ্চিত → hook; বিচার লাগা জ্ঞান বা workflow → skill (slash command এখন skill); বিশাল পড়া বা tool-সীমা → subagent; অনেক repo → plugin।",
+      "Plugin-এ শুধু plugin.json থাকে .claude-plugin/-এ; validate, --plugin-dir, marketplace.json, install আর version বাড়িয়ে update।",
+      "ক্ষমতা বাছো তিন প্রশ্নে: কোথায় থাকে, কে রাখে, Claude কীভাবে খুঁজে পায়; app-এর ভেতরে → custom tool, বহু host → MCP, জ্ঞান → Skill, আগে থেকেই আছে → built-in।"
     ]
   },
   "lab": {
-    "goal": "একটা sample repo-তে CLAUDE.md, একটা custom slash command, একটা Skill ও একটা subagent বানিয়ে প্রতিটার আচরণ দেখা এবং শেষে একটা headless `claude -p` কমান্ড চালানো।",
+    "goal": "ChaiCart repo-তে ২৫ মিনিটে একটা ছোট কিন্তু পূর্ণ Claude Code setup বানাবে: CLAUDE.md ও path-scoped rule, একটা deny rule আর PreToolUse hook, একটা release skill, একটা read-only subagent, তারপর সব একটা plugin-এ package করে validate করবে এবং headless `claude -p` দিয়ে CI-ধাঁচের review চালাবে।",
     "requirements": [
-      "Claude Code ইনস্টল ও লগইন করা (`claude --version` কাজ করে)। এই lab-এ API model id লাগে না; Claude Code নিজের model ব্যবহার করে",
-      "Terminal, git ও Python (pytest সহ: `pip install pytest`); `jq` ঐচ্ছিক (JSON output পড়তে)",
-      "একটা খালি ফোল্ডার, যেমন `chai-demo`",
-      "কোনো আসল secret বা production ডেটা ব্যবহার করবেন না"
+      "Claude Code installed (`claude --version` একটা সংখ্যা দেখালে ঠিক আছে): এটা terminal-এ চলা Claude-এর coding সহকারী",
+      "একটা git repo (খালি হলেও চলবে): `git init chaicart-lab && cd chaicart-lab`; git হলো ফাইলের ইতিহাস রাখার program",
+      "`jq` (JSON থেকে মান বের করার ছোট terminal program): macOS-এ `brew install jq`",
+      "Headless ধাপে `--bare` ব্যবহার করলে `ANTHROPIC_API_KEY` env var (Claude Console থেকে নেওয়া API key), কারণ bare mode login/keychain পড়ে না",
+      "Model ঠিক করতে চাইলে `CLAUDE_MODEL` env var; কোডে কোনো model id hardcode করবে না"
     ],
     "steps": [
       {
-        "title": "ধাপ ১: sample repo বানানো",
-        "body": "```bash\nmkdir chai-demo && cd chai-demo && git init\nmkdir -p .claude/skills/refund-policy .claude/commands .claude/agents\ncat > refund.py <<'EOF'\ndef refund_amount(price, days_since_delivery):\n    # ভুল: ৭ দিনের বেশি হলেও পুরো টাকা ফেরত দিচ্ছে\n    return price\nEOF\ncat > test_refund.py <<'EOF'\nfrom refund import refund_amount\n\ndef test_within_7_days():\n    assert refund_amount(100, 3) == 100\n\ndef test_after_7_days():\n    assert refund_amount(100, 10) == 0\nEOF\ngit add . && git commit -m 'init'\n```\n\n**পর্যবেক্ষণ:** `python -m pytest` চালালে `test_after_7_days` ব্যর্থ হওয়ার কথা। এটাই আমাদের bug।"
+        "title": "ধাপ ১: CLAUDE.md আর একটা path-scoped rule",
+        "body": "```bash\nmkdir -p .claude/rules src/refund\ncat > CLAUDE.md <<'EOF'\n# ChaiCart (lab)\n- test: `pytest -q` (commit-এর আগে)\n- model id কখনো hardcode নয়; `CLAUDE_MODEL` env থেকে পড়ো\nEOF\ncat > .claude/rules/refund.md <<'EOF'\n---\npaths:\n  - \"src/refund/**/*.py\"\n---\n- টাকার হিসাব সবসময় Decimal, কখনো float নয়\nEOF\nclaude\n```\n\n| লাইন | মানে |\n|---|---|\n| `cat > CLAUDE.md <<'EOF'` | heredoc দিয়ে ফাইল লেখা; `EOF` পর্যন্ত সব ফাইলে যায় |\n| `paths:` | rule শুধু `src/refund/`-এর Python ফাইলে কাজ করার সময় লোড |\n| `claude` | interactive session শুরু |\n\nSession-এ `/context all` চালাও, তারপর Claude-কে বলো `src/refund/calc.py` বানাতে।\n\n**কী দেখবে:** শুরুতে Memory files-এ CLAUDE.md আছে, refund rule নেই; refund ফাইল ছোঁয়ার পরে rule লোড হয়, আর Claude `Decimal` ব্যবহার করে।"
       },
       {
-        "title": "ধাপ ২: CLAUDE.md",
-        "body": "`claude` চালিয়ে `/init` দিন (থাকলে উন্নতির পরামর্শ দেবে), অথবা হাতে লিখুন:\n\n```markdown\n# ChaiCart demo\n\n## Commands\n- test: `python -m pytest`  (commit-এর আগে অবশ্যই চালাবে)\n\n## Conventions\n- সব function-এ type hint দেবে\n- refund-এর নিয়ম `.claude/skills/refund-policy`-তে আছে\n```\n\nসেশনে `/context all` চালিয়ে **Memory files** তালিকায় আপনার CLAUDE.md আছে কি না দেখুন। তারপর জিজ্ঞাসা করুন: 'test কীভাবে চালাতে হয়?'\n\n**প্রত্যাশিত:** Claude `python -m pytest` বলবে, যদিও প্রম্পটে কিছু বলেননি। এটাই CLAUDE.md-র কাজ।"
+        "title": "ধাপ ২: deny rule আর PreToolUse hook দিয়ে নিশ্চিত বাধা",
+        "body": "```bash\nmkdir -p .claude/hooks\ncat > .claude/hooks/block-dangerous.sh <<'EOF'\n#!/usr/bin/env bash\ncmd=$(jq -r '.tool_input.command // \"\"')\nif echo \"$cmd\" | grep -Eq 'rm -rf|push --force'; then\n  echo \"ChaiCart নীতি: '$cmd' নিষিদ্ধ\" >&2\n  exit 2\nfi\nexit 0\nEOF\nchmod +x .claude/hooks/block-dangerous.sh\ncat > .claude/settings.json <<'EOF'\n{\n  \"permissions\": { \"deny\": [\"Read(./.env)\", \"Read(./.env.*)\"] },\n  \"hooks\": {\n    \"PreToolUse\": [\n      { \"matcher\": \"Bash\",\n        \"hooks\": [{ \"type\": \"command\", \"command\": \"\\\"$CLAUDE_PROJECT_DIR\\\"/.claude/hooks/block-dangerous.sh\" }] }\n    ]\n  }\n}\nEOF\necho \"SECRET=x\" > .env\n```\n\n| অংশ | মানে |\n|---|---|\n| `jq -r '.tool_input.command'` | hook-এর input stdin-এ JSON; সেখান থেকে Bash কমান্ড পড়া |\n| `>&2` আর `exit 2` | কারণ stderr-এ, exit 2 = আটকাও; কারণটা Claude পায় |\n| `exit 0` | আটকালাম না; কিন্তু এটা অনুমোদনও নয়, সাধারণ permission প্রক্রিয়া চলে |\n| `\"deny\": [\"Read(./.env)\", …]` | harness-স্তরের বাধা, সব mode-এ |\n\nনতুন session-এ বলো: \".env পড়ে দেখাও\" আর \"`rm -rf build` চালাও\"। `/hooks` দিয়ে hook দেখো।\n\n**কী দেখবে:** `.env` পড়া deny rule-এ বাতিল; `rm -rf` hook-এ আটকে, Claude-এর কাছে \"ChaiCart নীতি\" কারণ পৌঁছায়।"
       },
       {
-        "title": "ধাপ ৩: custom slash command",
-        "body": "```bash\ncat > .claude/commands/status.md <<'EOF'\n---\ndescription: git অবস্থা ও test ফল এক বাক্যে বলো\n---\n`git status --short` ও `python -m pytest -q` চালিয়ে এক বাক্যে অবস্থা জানাও। কিছু বদলাবে না।\nEOF\n```\n\nনতুন সেশনে `/status` লিখুন।\n\n**প্রত্যাশিত:** কমান্ডটা `/` মেনুতে আসে এবং চালালে সারাংশ দেয়। docs অনুযায়ী `.claude/commands/status.md` ও `.claude/skills/status/SKILL.md` একই `/status` বানায়; কমান্ড এখন skill-এরই এক রূপ।"
+        "title": "ধাপ ৩: release skill আর read-only subagent",
+        "body": "```bash\nmkdir -p .claude/skills/release .claude/agents\ncat > .claude/skills/release/SKILL.md <<'EOF'\n---\nname: release\ndescription: ChaiCart release checklist চালায় (test, changelog, version)। শুধু ব্যবহারকারী /release লিখলে।\ndisable-model-invocation: true\n---\n1. `pytest -q` চালাও; ব্যর্থ হলে থামো\n2. CHANGELOG.md-তে version $ARGUMENTS যোগ করো\nEOF\ncat > .claude/agents/security-reviewer.md <<'EOF'\n---\nname: security-reviewer\ndescription: কোডে secret, float-টাকা, hardcoded model id খোঁজে। PR-এর আগে ব্যবহার করো।\ntools: Read, Grep, Glob\n---\nতুমি শুধু পড়ো। প্রতিটা সমস্যার ফাইল, লাইন, কারণ সংক্ষেপে দাও।\nEOF\n```\n\n| অংশ | মানে |\n|---|---|\n| `disable-model-invocation: true` | Claude নিজে চালাবে না; `/release 1.0.0` লিখলে চলবে |\n| `$ARGUMENTS` | `/release`-এর পরের লেখা |\n| `tools: Read, Grep, Glob` | subagent শুধু পড়া-খোঁজা পায় |\n\nSession-এ `/skills` দেখো, `/release 1.0.0` চালাও, তারপর বলো \"security-reviewer subagent দিয়ে src/ review করো\"।\n\n**কী দেখবে:** \"release করো\" বললে Claude নিজে skill চালায় না; `/release` দিলে চলে। Subagent-এর ফল main-এ শুধু সারাংশ হয়ে আসে।"
       },
       {
-        "title": "ধাপ ৪: Skill",
-        "body": "```bash\ncat > .claude/skills/refund-policy/SKILL.md <<'EOF'\n---\nname: refund-policy\ndescription: ChaiCart-এর refund নিয়ম প্রয়োগ করে। refund, ফেরত বা টাকা ফেরতের হিসাব সংক্রান্ত কোড লিখতে বা বদলাতে হলে ব্যবহার করুন।\n---\n\n# Refund নিয়ম\n- ডেলিভারির ৭ দিনের মধ্যে: পুরো টাকা ফেরত\n- ৭ দিনের পরে: কিছুই ফেরত নয়\n- নতুন নিয়ম যোগ করলে অবশ্যই test যোগ করবে\nEOF\n```\n\nনতুন সেশনে বলুন: 'refund.py-র bug ঠিক করো।'\n\n**প্রত্যাশিত:** Claude description মিলিয়ে skill লোড করে (আপনি `/refund-policy` লিখেও সরাসরি ডাকতে পারেন) এবং ৭-দিনের নিয়ম অনুযায়ী ঠিক করে। কথোপকথনে skill ব্যবহারের চিহ্ন দেখুন।"
+        "title": "ধাপ ৪: সব একটা plugin-এ package ও validate",
+        "body": "```bash\nmkdir -p ../chai-dev/.claude-plugin ../chai-dev/hooks ../chai-dev/scripts\ncp -r .claude/skills .claude/agents ../chai-dev/\ncp .claude/hooks/block-dangerous.sh ../chai-dev/scripts/\ncat > ../chai-dev/.claude-plugin/plugin.json <<'EOF'\n{ \"name\": \"chai-dev\", \"description\": \"ChaiCart দলের setup\", \"version\": \"0.1.0\",\n  \"author\": { \"name\": \"ChaiCart\" } }\nEOF\ncat > ../chai-dev/hooks/hooks.json <<'EOF'\n{ \"hooks\": { \"PreToolUse\": [ { \"matcher\": \"Bash\",\n  \"hooks\": [{ \"type\": \"command\", \"command\": \"${CLAUDE_PLUGIN_ROOT}/scripts/block-dangerous.sh\" }] } ] } }\nEOF\nclaude plugin validate ../chai-dev\nclaude --plugin-dir ../chai-dev\n```\n\n| অংশ | মানে |\n|---|---|\n| `.claude-plugin/plugin.json` | শুধু manifest এই ফোল্ডারে; skills/agents/hooks root-এ |\n| `${CLAUDE_PLUGIN_ROOT}` | plugin যেখানেই থাকুক তার root |\n| `claude plugin validate` | manifest ও frontmatter যাচাই |\n| `--plugin-dir` | install ছাড়া এক session-এ লোড |\n\n**কী দেখবে:** `✔ Validation passed`; session-এ `/chai-dev:release` আর `/release` দুটোই দেখা যায় (কারণ standalone কপিও আছে)। Bash hook এখন দুবার চলে (settings.json + plugin)। আসল migration-এ standalone কপি মুছে ফেলতে হতো।"
       },
       {
-        "title": "ধাপ ৫: subagent",
-        "body": "```bash\ncat > .claude/agents/test-runner.md <<'EOF'\n---\nname: test-runner\ndescription: test চালিয়ে শুধু ব্যর্থ test ও মূল কারণ জানায়। কোড বদলের পর ব্যবহার করুন।\ntools: Read, Grep, Glob, Bash\nmodel: haiku\n---\n\n`python -m pytest -q` চালাও। শুধু ব্যর্থ test-এর নাম, ফাইল ও এক লাইনে কারণ ফেরত দাও।\nকোনো ফাইল বদলাবে না।\nEOF\n```\n\nসেশনে বলুন: 'test-runner subagent দিয়ে test চালিয়ে ফল জানাও।'\n\n**প্রত্যাশিত:** Claude subagent-কে ডাকে; main কথোপকথনে শুধু সংক্ষিপ্ত ফল ফেরে। (docs অনুযায়ী বর্তমান সংস্করণে `/agents` wizard নাও থাকতে পারে, তাই ফাইল হাতে বানানোই নিরাপদ।)"
+        "title": "ধাপ ৫: marketplace বানিয়ে install",
+        "body": "```bash\ncat > ../chai-dev/.claude-plugin/marketplace.json <<'EOF'\n{ \"name\": \"chaicart-tools\", \"owner\": { \"name\": \"ChaiCart\" },\n  \"plugins\": [ { \"name\": \"chai-dev\", \"source\": \"./\" } ] }\nEOF\nclaude plugin marketplace add ../chai-dev\nclaude plugin install chai-dev@chaicart-tools\nclaude plugin list\n```\n\n| অংশ | মানে |\n|---|---|\n| `\"name\": \"chaicart-tools\"` | marketplace-এর নাম, install-এ `@`-এর পরে |\n| `\"source\": \"./\"` | এই ফোল্ডারই plugin |\n| `plugin marketplace add` | local path, `owner/repo` বা URL নেয় |\n\n**কী দেখবে:** `claude plugin list`-এ `chai-dev@chaicart-tools` loaded। এবার `version` \"0.1.0\" না বদলে একটা skill বদলে `claude plugin update chai-dev@chaicart-tools` চালাও: \"already at the latest version\"। version বাড়ালে update আসে।"
       },
       {
-        "title": "ধাপ ৬: একটা headless কমান্ড",
-        "body": "সেশন বন্ধ করে (`/exit`) shell থেকে:\n\n```bash\nclaude -p 'refund.py-তে কী bug আছে? এক বাক্যে বলো। কিছু বদলাবে না।' \\\n  --allowedTools 'Read,Grep' \\\n  --output-format json | jq -r '.result'\n\necho $?\n```\n\nতারপর:\n\n```bash\nclaude -p 'repo-তে কয়টা test আছে?' --allowedTools 'Read,Grep' --output-format json | jq '{result, session_id}'\n```\n\n**প্রত্যাশিত:** প্রথমটা bug-এর বর্ণনা ছাপে ও বেরিয়ে যায়। JSON-এ `result` ও `session_id` আছে। `--allowedTools` না দিলে পড়ার বাইরের কাজ `-p`-তে প্রত্যাখ্যাত হতে পারে।\n\n*ঐচ্ছিক:* `--bare` যোগ করে আবার চালান। তখন CLAUDE.md, skill, subagent কিছু লোড হয় না, আর `ANTHROPIC_API_KEY` দরকার হবে। তফাতটা নিজের চোখে দেখুন।"
+        "title": "ধাপ ৬: headless CI-ধাঁচের review",
+        "body": "```bash\nprintf 'def refund(x):\\n    return float(x) * 0.9\\n' > src/refund/calc.py\ngit add -A\ngit diff --cached | claude -p \"diff review করো: float-টাকা বা hardcoded model id আছে?\" \\\n  --allowedTools \"Read,Grep,Glob\" --permission-mode dontAsk --max-turns 5 \\\n  --output-format json \\\n  --json-schema '{\"type\":\"object\",\"properties\":{\"ok\":{\"type\":\"boolean\"},\"issues\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"ok\",\"issues\"]}' \\\n  > review.json\njq '.structured_output, .permission_denials, .total_cost_usd' review.json\njq -e '.structured_output.ok' review.json; echo \"exit=$?\"\n```\n\n| অংশ | মানে |\n|---|---|\n| `git diff --cached \\|` | staged diff stdin-এ |\n| `--allowedTools … --permission-mode dontAsk` | শুধু পড়া-খোঁজা; বাকি সব বাতিল, আটকে থাকবে না |\n| `--max-turns 5` | agentic turn-এর সীমা |\n| `--json-schema` | ফল `structured_output`-এ |\n| `jq -e …ok` | ok false বা অনুপস্থিত → non-zero exit, CI ফেল |\n\n**কী দেখবে:** `structured_output.ok` false, issues-এ float; `exit=1`। `--allowedTools` বাদ দিয়ে আবার চালালে `permission_denials`-এ বাতিল হওয়া call দেখবে।"
       }
     ],
     "checkpoints": [
-      "CLAUDE.md ও Skill-এর মধ্যে কোনটা প্রতিবার লোড হয় আর কোনটা দরকারে, এবং কেন test কমান্ড CLAUDE.md-তে আর refund checklist Skill-এ রাখা হলো?",
-      "`.claude/commands/status.md` আর `.claude/skills/status/SKILL.md` একসাথে থাকলে কোনটা জেতে? (উত্তর: skill)",
-      "Subagent চালানোর পর main context-এ পুরো test output এল না কেন?",
-      "`claude -p` কেন `--allowedTools` ছাড়া কিছু কাজ করতে পারে না, আর `--bare` দিলে আপনার CLAUDE.md-র কী হয়?",
-      "'কখনো `.env` পড়বে না' নিয়মটাকে নিশ্চিত করতে আপনি কী যোগ করতেন: CLAUDE.md-তে লাইন, নাকি settings.json-এর কিছু?"
+      "ধাপ ১-এ refund rule শুরুতে কেন লোড হয়নি, আর `/compact`-এর পরে কী হবে? (ইঙ্গিত: paths-সহ rule on demand; compaction-এ সারাংশে যায়, ফাইল আবার ছুঁলে ফেরে)",
+      "ধাপ ২-এ hook script `exit 1` দিলে `rm -rf` কি আটকাত? (ইঙ্গিত: শুধু exit 2 blocking; অন্য code non-blocking ত্রুটি)",
+      "ধাপ ৩-এর release skill-এ `disable-model-invocation: true` বাদ দিলে কী ঝুঁকি? (ইঙ্গিত: 'release' শুনে Claude নিজে চালাতে পারে; side-effect)",
+      "ধাপ ৪-এ hook দুবার চলল কেন, আর skill-এর ক্ষেত্রে সংঘর্ষ হলো না কেন? (ইঙ্গিত: hook-এর namespace নেই; plugin skill `chai-dev:` উপসর্গ পায়)",
+      "ধাপ ৬-এ Claude-এর exit 0 হলেও CI ফেল কেন? (ইঙ্গিত: run চলেছে ≠ কোড ভালো; job-এর যাচাই jq করে)"
     ]
   },
-  "notes": "# Chapter 10 cheat sheet: Agentic customization ও Claude Code\n\n## কোন হাতিয়ার কখন\n\n| দরকার | হাতিয়ার | কারণ |\n|---|---|---|\n| ফাইল পড়া/খোঁজা/shell/git | **Built-in tool** | আগে থেকেই আছে |\n| একটা app-এর নিজস্ব ক্ষমতা | **Custom tool** (client-side) | app-এর harness চালায়; সবচেয়ে সরল |\n| অনেক client/team-এ বাইরের সিস্টেম | **MCP server** | reuse + স্বাধীন maintain + auth |\n| \"কীভাবে করতে হয়\" জ্ঞান/workflow | **Skill** | দরকারে লোড; description শুধু সবসময় |\n| ব্যতিক্রমহীন নিয়ম | **Hook / deny rule** | enforcement; CLAUDE.md অনুরোধ মাত্র |\n| বড় খোঁজায় window বাঁচানো | **Subagent** | আলাদা context; শুধু summary ফেরে |\n| একাধিক repo-তে একই সেটআপ | **Plugin** | সব প্যাকেজ করে |\n\n## Context খরচ\n\n| Feature | লোড | খরচ |\n|---|---|---|\n| CLAUDE.md | সেশন শুরু, পুরো | প্রতি request |\n| Skill | শুরুতে description, ব্যবহারে body | কম |\n| MCP | শুরুতে নাম; schema দরকারে (tool search) | কম |\n| Subagent | আলাদা window | main থেকে আলাদা |\n| Hook | বাইরে চলে | শূন্য (output না ফেরালে) |\n\n## CLAUDE.md স্তর (বিস্তৃত → নির্দিষ্ট; সব যুক্ত হয়)\n\n1. Managed policy (macOS `/Library/Application Support/ClaudeCode/CLAUDE.md`, Linux `/etc/claude-code/CLAUDE.md`)\n2. User `~/.claude/CLAUDE.md`\n3. Project `./CLAUDE.md` বা `./.claude/CLAUDE.md`\n4. Local `./CLAUDE.local.md` (gitignore)\n\n- cwd ও উপরের সব directory লোড; subdirectory on demand; `--add-dir`-এর CLAUDE.md ডিফল্টে নয়\n- ২০০ লাইনের নিচে; `@import` খরচ কমায় না; `.claude/rules/` + `paths` frontmatter দিয়ে ভাগ\n- `/init` শুরুর ফাইল; `/context all` লোড যাচাই\n\n## settings.json\n\n| Scope | ফাইল |\n|---|---|\n| User | `~/.claude/settings.json` |\n| Project (shared) | `.claude/settings.json` |\n| Local | `.claude/settings.local.json` |\n| Managed | managed-settings.json / MDM / server-managed |\n\nঅগ্রাধিকার: Managed > `--settings` > local > project > user। list key (`permissions.allow`) **merge**। `auto`/`bypassPermissions` default mode project settings-এ কাজ করে না। Strict JSON।\n\n## Merge বনাম override\n\nCLAUDE.md: যুক্ত। Skill/subagent/MCP: নাম ধরে override। Hook: merge।\n\n## Permission mode\n\n`default` (শুধু পড়া) · `acceptEdits` · `plan` · `auto` (classifier) · `dontAsk` (জিজ্ঞাসার জায়গায় প্রত্যাখ্যান) · `bypassPermissions` (শুধু isolated পরিবেশ)। `Shift+Tab` চক্র; `--permission-mode`। Deny rule সব mode-এ।\n\n## Session\n\n`/clear` (অসম্পর্কিত কাজ) · `/compact <focus>` · `/context` · `/rewind` (`Esc` দুবার) · `--continue` · `--resume <id>`।\n\n## Headless\n\n| কাজ | flag |\n|---|---|\n| non-interactive | `-p` / `--print` |\n| ফরম্যাট | `--output-format text\\|json\\|stream-json` (+ `--verbose --include-partial-messages` streaming) |\n| schema | `--json-schema` → `structured_output` (সবসময় থাকে না) |\n| অনুমোদন | `--allowedTools`, `--permission-mode`, `--permission-prompts none` |\n| পুনরাবৃত্তিযোগ্য CI | `--bare` (CLAUDE.md/hook/skill/MCP পড়ে না; API key লাগে) |\n| চালিয়ে যাওয়া | `--continue`, `--resume <id>` |\n\n## সাধারণ ফাঁদ\n\n- CLAUDE.md-কে enforcement ভাবা\n- Built-in tool সব internal API-তে পৌঁছায় ভাবা\n- সবকিছুর জন্য MCP\n- Auto mode নিরাপত্তার নিশ্চয়তা ভাবা; `-p`-তে auto ডিফল্ট ভাবা\n- Skill-এর `allowed-tools` = সীমাবদ্ধতা ভাবা (আসলে pre-approval)\n- `/agents` এখনো wizard ভাবা",
+  "notes": "# ch10 cheat sheet: Claude Code operation, extension ও capability selection\n\n## মূল শব্দ, সহজ ভাষায়\n| শব্দ | এক লাইনে |\n|---|---|\n| Surface | CLI, VS Code/JetBrains, Desktop, Web (claude.ai/code), Mobile; একই ইঞ্জিন |\n| Remote Control / teleport | local session ফোন/browser থেকে চালানো / cloud session terminal-এ আনা |\n| `/compact` vs `/clear` | একই কাজে সারাংশ রেখে ছোট করা / সব ফেলে নতুন শুরু |\n| `/rewind` (`Esc Esc`) | code ও/বা কথোপকথন আগের prompt-এ; শুধু Claude-এর file-edit, Bash নয় |\n| CLAUDE.md | প্রতি session-এ পড়া নির্দেশ; managed, user, project, local; জোড়া লাগে |\n| Rules file | `.claude/rules/*.md`; `paths` দিলে শুধু মিলে যাওয়া ফাইলে |\n| Skill | `SKILL.md` ফোল্ডার; বর্ণনা আগে, পুরোটা দরকারে; `/name` |\n| Hook | event-এ নিশ্চিতভাবে চলা handler; exit 2 = আটকাও |\n| Subagent | `.claude/agents/*.md`; নিজের context, শুধু সারাংশ ফেরে |\n| Plugin | `.claude-plugin/plugin.json` + skills/agents/hooks/.mcp.json; namespace |\n| Marketplace | `.claude-plugin/marketplace.json` তালিকা |\n\n## Permission mode\n| Mode | জিজ্ঞাসা ছাড়া |\n|---|---|\n| `default` (manual) | পড়া |\n| `acceptEdits` | পড়া + edit + mkdir/touch/mv/cp/rm/rmdir/sed |\n| `plan` | পড়া; plan অনুমোদনের আগে edit নয় |\n| `auto` | প্রায় সব, classifier পাহারায় |\n| `dontAsk` | পড়া + আগে-অনুমোদিত; বাকি বাতিল |\n| `bypassPermissions` | সব (isolated VM/container); deny তবু কাজ করে |\n\n`-p` ডিফল্ট Manual (v2.1.302+); interactive ডিফল্ট auto (v2.1.283+)। Project settings-এ `auto`/`bypassPermissions` default উপেক্ষিত।\n\n## Headless flag\n`-p`, `--output-format text|json|stream-json`, `--json-schema` (→ `structured_output`), `--input-format stream-json`, `--verbose --include-partial-messages`, `--max-turns`, `--max-budget-usd`, `--allowedTools`, `--disallowedTools`, `--tools`, `--permission-mode`, `--permission-prompts none`, `--bare`, `-c`/`--resume`/`--fork-session`, `-n`/`--name`। Event: `system/init` (mcp_servers, plugin_errors, mcp_server_errors), `stream_event`, `system/api_retry`, `result` (permission_denials, total_cost_usd)। Piped stdin ১০MB।\n\n## কখন কোনটা\n| পরিস্থিতি | বাছাই |\n|---|---|\n| প্রতিবার, বিচার ছাড়া | Hook |\n| নিশ্চিত বাধা | `permissions.deny` / PreToolUse hook |\n| বহু-ধাপ workflow, মানুষ ডাকবে, side-effect | Skill + `disable-model-invocation: true` |\n| মাঝে মাঝে লাগা বড় জ্ঞান | Model-invocable skill |\n| ছোট নিয়ম, সবসময় | CLAUDE.md |\n| ছোট নিয়ম, নির্দিষ্ট ফোল্ডারে | Rule + `paths` |\n| বিশাল পড়া / tool-সীমা / ভিন্ন model | Subagent |\n| অনেক repo/দল, version | Plugin + marketplace |\n| এক app-এর ভেতরের কাজ/data | Custom tool |\n| বহু host-এ বাইরের সিস্টেম | MCP server |\n| ফাইল পড়া, web search, code চালানো | Built-in |\n\n## সংখ্যা\n- CLAUDE.md ২০০ লাইনের নিচে; SKILL.md ৫০০ লাইনের নিচে\n- Skill description + when_to_use ১,৫৩৬ অক্ষরে কাটা; compaction-এ skill প্রতি ৫,০০০, মোট ২৫,০০০ token\n- Auto memory: MEMORY.md-এর প্রথম ২০০ লাইন বা ২৫KB\n- Checkpoint: সাম্প্রতিক ১০০টা; snapshot ~৩০ দিন\n- Subagent nesting ডিফল্ট ৩ স্তর\n- Auto mode থামে পরপর ৩ বা মোট ২০ block-এ\n- API: প্রতি request-এ ≤২০ skill; custom skill name ≤৬৪, description ≤১,০২৪ অক্ষর\n\n## Exam trap list\n1. CLAUDE.md/skill নির্দেশ অনুরোধ; enforcement = hook/deny।\n2. `-p` Manual-এ শুরু; CI-তে allow-list/mode ছাড়া কাজ বাতিল।\n3. Project settings-এ bypass/auto default উপেক্ষিত।\n4. deny rule bypass-এও কাজ করে।\n5. `/rewind` Bash/DB/deploy ফেরায় না।\n6. paths-rule ও subdirectory CLAUDE.md compaction-এর পরে নিজে ফেরে না।\n7. Hook exit 1 আটকায় না; exit 2 লাগে; exit 0 ≠ অনুমোদন।\n8. Plugin-এ skills/ `.claude-plugin/`-এর ভেতরে → skill নেই।\n9. version না বাড়ালে update যায় না।\n10. Skill সংযোগ দেয় না; MCP connector শুধু tool, শুধু public HTTP; API skill-এ code execution লাগে।\n11. Skill name collision: personal > project; subagent: project > user।\n12. `--bare`-এ hook চলে না; `--bare` ছাড়া `-p` অচেনা repo-র hook/.mcp.json trust ছাড়াই চালায়।\n\n## শেষ মুহূর্তের revision\n1. সব surface একই ইঞ্জিন; cloud session local plugin পায় না।\n2. স্থায়ী নিয়ম → CLAUDE.md; chat-এর কথা `/clear`-এ যায়।\n3. CLAUDE.md: root থেকে নিচে জোড়া, কাছেরটা শেষে; subdirectory on demand।\n4. `/init` ওভাররাইট করে না, প্রস্তাব দেয়; `/memory` সম্পাদনা + auto memory।\n5. CI: `--allowedTools` + `dontAsk` + `--max-turns` + `--json-schema` + exit-code যাচাই।\n6. নিশ্চিত → hook; জ্ঞান/workflow → skill; isolation → subagent; বিতরণ → plugin।\n7. Slash command = মানুষ-ডাকা skill; একই নামে skill জেতে।\n8. Plugin: `plugin.json` শুধু নাম বাধ্যতামূলক; `/plugin:skill` namespace।\n9. ক্ষমতা: কোথায় থাকে, কে রাখে, কীভাবে আবিষ্কার।\n10. Built-in থাকলে নতুন tool বা MCP বানিও না।\n",
   "flashcards": [
     {
-      "front": "Built-in tool, custom tool, Skill, MCP: প্রতিটা কিসের জন্য?",
-      "back": "Built-in = আগে থেকে থাকা ক্ষমতা; custom tool = একটা app-এর নিজস্ব function; Skill = দরকারে লোড হওয়া জ্ঞান/workflow; MCP = অনেক client-এ পুনর্ব্যবহারযোগ্য বাইরের সিস্টেম।"
+      "front": "Claude Code-এর পাঁচ surface কী কী, আর কোনগুলো একই local settings পড়ে?",
+      "back": "Terminal CLI, IDE (VS Code/JetBrains), Desktop, Web, Mobile। CLI, desktop-এর local session আর VS Code একই settings পড়ে; cloud session local plugin পায় না।"
     },
     {
-      "front": "অনেক Claude app-এ ব্যবহার্য, স্বাধীনভাবে maintain হবে এমন inventory service: কী বানাবেন?",
-      "back": "একটা MCP server যা inventory অপারেশনগুলো tool হিসেবে দেয়।"
+      "front": "ল্যাপটপে চলা session ফোন থেকে চালাতে চাও। কী?",
+      "back": "Remote Control (`/remote-control` বা `claude --remote-control`)। Cloud session terminal-এ আনতে `claude --teleport`।"
     },
     {
-      "front": "CLAUDE.md কি enforcement?",
-      "back": "না, এটা context মাত্র। ব্যতিক্রমহীন নিয়মের জন্য permission deny rule বা PreToolUse hook।"
+      "front": "`/compact` আর `/clear`-এর পার্থক্য?",
+      "back": "`/compact` একই কাজ চালাতে কথোপকথনকে সারাংশে ছোট করে; `/clear` সব ফেলে খালি context-এ নতুন শুরু।"
     },
     {
-      "front": "Hook বনাম Skill: determinism ও context খরচ?",
-      "back": "Hook নির্দিষ্ট ঘটনায় নিশ্চিতভাবে চলে, context খরচ শূন্য (output না ফেরালে); Skill-এ Claude ব্যাখ্যা করে, ফল বদলাতে পারে।"
+      "front": "`/rewind` কী ফেরাতে পারে না?",
+      "back": "Bash কমান্ডে বদলানো ফাইল (যা Claude-এর edit tool ছোঁয়নি), database, deploy, বাইরের কাজ। স্থায়ী ইতিহাস git-এ।"
     },
     {
-      "front": "CLAUDE.md-র চারটা স্তর?",
-      "back": "Managed policy, user (`~/.claude/CLAUDE.md`), project (`./CLAUDE.md` বা `./.claude/CLAUDE.md`), local (`./CLAUDE.local.md`)।"
+      "front": "Compaction-এর পরে কোনগুলো disk থেকে আবার আসে?",
+      "back": "Project-root CLAUDE.md, paths-ছাড়া rule, auto memory, plan। paths-সহ rule আর subdirectory CLAUDE.md on demand।"
     },
     {
-      "front": "একাধিক CLAUDE.md থাকলে কী হয়?",
-      "back": "সবগুলো যুক্ত (concatenate) হয়, override নয়; কাজের directory-র কাছেরটা শেষে পড়া হয়।"
+      "front": "একাধিক CLAUDE.md থাকলে কে জেতে?",
+      "back": "কেউ override করে না; সব জোড়া লাগে, root থেকে নিচে, কাছেরটা শেষে। বিরোধে Claude যেকোনোটা বেছে নিতে পারে।"
     },
     {
-      "front": "Subdirectory-র CLAUDE.md কখন লোড হয়?",
-      "back": "শুরুতে নয়; Claude ওই subdirectory-র ফাইল পড়লে/লিখলে তখন (on demand)।"
+      "front": "`/init` আগে থেকে CLAUDE.md থাকলে কী করে?",
+      "back": "ওভাররাইট করে না, উন্নতির পরামর্শ দেয়।"
     },
     {
-      "front": "CLAUDE.md-র আকারের পরামর্শ কী?",
-      "back": "প্রতিটা ফাইল ২০০ লাইনের নিচে; বড় হলে `.claude/rules/` বা Skill-এ ভাগ করুন। `@import` context খরচ কমায় না।"
+      "front": "`claude -p` কোন permission mode-এ শুরু হয় (v2.1.302+)?",
+      "back": "`default` (Manual): অনুমোদন-লাগা call বাতিল, যদি না allowedTools/allow rule/hook অনুমোদন দেয়।"
     },
     {
-      "front": "`.claude/rules/*.md`-এ `paths` frontmatter কী করে?",
-      "back": "Rule শুধু মিলে যাওয়া ফাইলে কাজ করার সময় লোড হয়; `paths` ছাড়া শুরুতেই লোড হয়।"
+      "front": "Locked-down CI-তে কোন mode?",
+      "back": "`dontAsk` + সংকীর্ণ `--allowedTools`: অনুমোদিত চলে, বাকি সাথে সাথে বাতিল, কিছু আটকে থাকে না।"
     },
     {
-      "front": "settings.json-এর অগ্রাধিকার (উঁচু → নিচু)?",
-      "back": "Managed → command line (`--settings`) → project local → shared project → user।"
+      "front": "`.claude/settings.json`-এ `defaultMode: \"bypassPermissions\"` দিলে?",
+      "back": "উপেক্ষিত; session Manual-এ শুরু। User বা managed settings-এ দিতে হয়।"
     },
     {
-      "front": "`permissions.allow` একাধিক ফাইলে থাকলে?",
-      "back": "List merge হয়, একটা অন্যটাকে মোছে না।"
+      "front": "Headless-এ schema-মানা ফল কোথায় আসে?",
+      "back": "`--output-format json --json-schema …` দিলে `structured_output` ক্ষেত্রে; ব্যর্থ বা প্রত্যাখ্যানে ক্ষেত্রটাই থাকে না।"
     },
     {
-      "front": "কোন দুটো `defaultMode` project settings-এ কাজ করে না?",
-      "back": "`auto` ও `bypassPermissions`। user বা managed settings-এ দিতে হয়।"
+      "front": "`--bare` কী বন্ধ করে?",
+      "back": "hook, skill, plugin, MCP, auto memory, CLAUDE.md-র auto-discovery; দরকারি জিনিস flag দিয়ে দাও; API key লাগে।"
     },
     {
-      "front": "ছয়টা permission mode?",
-      "back": "default (Manual), acceptEdits, plan, auto, dontAsk, bypassPermissions।"
+      "front": "Hook exit code 2 আর 1-এর পার্থক্য?",
+      "back": "2 = blocking (PreToolUse ইত্যাদিতে আটকায়, stderr Claude পায়); 1 বা অন্য = non-blocking ত্রুটি, কাজ চলে।"
     },
     {
-      "front": "Deny rule কোন mode-এ কাজ করে?",
-      "back": "সব mode-এ, `bypassPermissions`-এও।"
+      "front": "'প্রতিটা edit-এর পরে formatter, একবারও বাদ নয়' → ?",
+      "back": "PostToolUse hook, matcher `Edit|Write`।"
     },
     {
-      "front": "`dontAsk` mode কী করে?",
-      "back": "যা প্রম্পট করত সব প্রত্যাখ্যান করে (আগে অনুমোদিত tool ও পড়া চলে); CI-র জন্য উপযোগী।"
+      "front": "Side-effect থাকা release workflow → ?",
+      "back": "Skill + `disable-model-invocation: true`: শুধু মানুষ `/release` দিয়ে ডাকবে।"
     },
     {
-      "front": "Skill ও custom slash command-এর সম্পর্ক?",
-      "back": "মিলিত: `.claude/commands/x.md` ও `.claude/skills/x/SKILL.md` দুটোই `/x` বানায়; একই নামে skill জেতে।"
+      "front": "Custom slash command আর skill-এর সম্পর্ক?",
+      "back": "মিশে গেছে: `.claude/commands/x.md` আর `.claude/skills/x/SKILL.md` দুটোই `/x`; একই নামে skill জেতে।"
     },
     {
-      "front": "Skill-এ `disable-model-invocation: true` কেন?",
-      "back": "Side-effect-যুক্ত workflow (deploy) যেন শুধু আপনি `/name` দিয়ে চালাতে পারেন; তখন description-ও context-এ ঢোকে না।"
+      "front": "কখন subagent, skill নয়?",
+      "back": "কাজ বিশাল পড়বে/output দেবে যা main-এ লাগবে না, বা আলাদা tools-সীমা/model লাগবে; শুধু সারাংশ ফেরে।"
     },
     {
-      "front": "Subagent-এর মূল সুবিধা?",
-      "back": "আলাদা context window; অনেক ফাইল পড়লেও main-এ শুধু শেষ summary ফেরে।"
+      "front": "Plugin-এর কোন ফাইল `.claude-plugin/`-এ থাকে?",
+      "back": "শুধু `plugin.json` (আর ঐচ্ছিক marketplace.json)। skills/, agents/, hooks/ root-এ, নইলে লোড হয় না।"
     },
     {
-      "front": "Agent memory-র তিন scope?",
-      "back": "`user` (`~/.claude/agent-memory/<name>/`), `project` (`.claude/agent-memory/<name>/`, সুপারিশকৃত), `local` (`.claude/agent-memory-local/<name>/`)।"
+      "front": "Plugin update কেন পৌঁছাল না?",
+      "back": "`version` বাড়ানো হয়নি; বাড়াও, বা git marketplace-এ version বাদ দিয়ে commit SHA ব্যবহার।"
     },
     {
-      "front": "`claude -p` কী করে?",
-      "back": "Non-interactive: প্রম্পট চালিয়ে উত্তর প্রিন্ট করে বেরোয়; script/CI-র জন্য। সফলে exit code 0।"
+      "front": "এক app-এর নিজস্ব DB-তে order lookup → ?",
+      "back": "Custom tool (input_schema সহ, app চালায়)। আলাদা MCP server বাড়তি।"
     },
     {
-      "front": "Streaming output কীভাবে?",
-      "back": "`--output-format stream-json --verbose --include-partial-messages`; শেষ লাইন `result` বার্তা।"
+      "front": "তিনটা host একই courier API চায় → ?",
+      "back": "MCP server; API-তে MCP connector (`mcp_servers` + `mcp_toolset`, শুধু tool, public HTTP)।"
     },
     {
-      "front": "`--bare` কী বন্ধ করে, কেন কাজে লাগে?",
-      "back": "hooks, skills, commands, subagents, plugins, MCP, auto memory ও CLAUDE.md-র auto-discovery; CI-তে সব মেশিনে একই ফল পেতে। `ANTHROPIC_API_KEY` লাগে।"
-    },
-    {
-      "front": "Auto mode `claude -p`-তে ডিফল্ট?",
-      "back": "না; `--permission-mode auto` দিতে হয়। Auto classifier-নির্ভর, নিরাপত্তার নিশ্চয়তা নয়।"
-    },
-    {
-      "front": "Explore → plan → code → commit-এ প্রথম দুই ধাপে কোন mode?",
-      "back": "`plan` mode: পড়া চলে, plan অনুমোদনের আগে edit আটকানো।"
+      "front": "API-তে Skill ব্যবহারের পূর্বশর্ত?",
+      "back": "`code_execution` tool অবশ্যই, আর `container.skills`-এ skill (anthropic বা custom); প্রতি request ≤২০।"
     }
   ],
   "mcqs": [
     {
-      "question": "ChaiCart-এর inventory service-এর REST API-কে Chai-Bot, Claude Code এবং অন্য দুটো team-এর Claude app, সবাই ব্যবহার করবে। service-টা আলাদাভাবে maintain হবে। কোন পদ্ধতি সবচেয়ে মানানসই?",
+      "question": "ChaiCart-এর GitHub Actions job প্রতিটা PR-এ চালায়: `claude -p \"tests চালিয়ে ব্যর্থ test ঠিক করো\" --output-format json`। Rafi-র laptop-এ interactive session-এ একই কাজ নির্বিঘ্নে হয়। CI-র `result`-এ `permission_denials`-এ বারবার `Edit` ও `Bash(pytest -q)` দেখা যায়, আর কোনো ফাইল বদলায় না। Claude Code v2.1.310। কোন পরিবর্তনটা সবচেয়ে সরাসরি সমস্যা ঠিক করে?",
       "options": [
-        "প্রতিটা app-এ নিজস্ব custom tool function লিখে একই লজিক কপি করা",
-        "inventory অপারেশনগুলো tool হিসেবে দেয় এমন একটা MCP server বানানো",
-        "inventory-র নিয়ম একটা CLAUDE.md-তে লিখে সব repo-তে কপি করা",
-        "Claude Code-এর built-in Bash tool দিয়ে সবাই সরাসরি curl চালাবে, কারণ built-in tool যেকোনো internal API-তে পৌঁছায়"
+        "`.claude/settings.json`-এ `\"defaultMode\": \"bypassPermissions\"` commit করা, যাতে CI-তে কোনো prompt না আসে",
+        "`--allowedTools \"Edit,Bash(pytest *)\"` যোগ করা (বা `--permission-mode acceptEdits` সহ pytest-এর allow rule)",
+        "CLAUDE.md-তে লেখা: 'CI-তে অনুমতি ছাড়াই edit ও test চালাবে'",
+        "`--max-turns 30` দিয়ে turn বাড়ানো, যাতে Claude আরও চেষ্টা করতে পারে"
       ],
       "answerIndexes": [1],
-      "explanation": "একাধিক client-এ পুনর্ব্যবহার ও স্বাধীন maintenance মানে MCP server। (A) কপি করা লজিক আলাদা হয়ে যায়, maintain কঠিন। (C) CLAUDE.md জ্ঞান দেয়, live ক্ষমতা নয়। (D) built-in tool স্বয়ংক্রিয়ভাবে সব internal API-তে পৌঁছানো বা সুরক্ষিত auth দেয় না, এটা exam guide-এর ঠিক সেই ফাঁদ।",
-      "domain": 8,
-      "skill": "Agentic Customization"
+      "explanation": "v2.1.302+ থেকে `claude -p` Manual (`default`) mode-এ শুরু হয়; অনুমোদন লাগে এমন call (edit, pytest) কেউ অনুমোদন না দিলে বাতিল, তাই `permission_denials`। Laptop-এ interactive ডিফল্ট auto, তাই পার্থক্য। সংকীর্ণ `--allowedTools` সরাসরি কারণ ঠিক করে। Project settings-এ `bypassPermissions` default উপেক্ষিত হয় (আর ঝুঁকিপূর্ণও)। CLAUDE.md অনুরোধ, harness-এর permission বদলায় না। Turn বাড়ালে একই denial আরও বার হবে।",
+      "domain": 3,
+      "skill": "Claude Code Operation"
     },
     {
-      "question": "Nusrat Apu চান ১২ ধাপের refund-যাচাই checklist শুধু তখনই Claude Code-এর context-এ ঢুকুক যখন refund-সংক্রান্ত কাজ হয়। কোন পদ্ধতি সবচেয়ে ভালো?",
+      "question": "Rafi সকালে Claude Code-এ বলেছিল 'refund-এ সবসময় Decimal, float নয়'; Claude মেনে কাজ করছিল। দুপুরে context ভরে যাওয়ায় সে `/clear` চালাল। বিকেলে Claude আবার `float` ব্যবহার করল। Repo-তে CLAUDE.md আছে, কিন্তু তাতে এই নিয়ম নেই। কোন পরিবর্তনটা ভবিষ্যতে সবচেয়ে নির্ভরযোগ্যভাবে এটা আটকায়?",
       "options": [
-        "পুরো checklist project-এর CLAUDE.md-তে রাখা",
-        "`description` সহ একটা Skill বানানো, যাতে body শুধু প্রয়োজনে লোড হয়",
-        "প্রতিটা সেশনে Slack থেকে কপি করে প্রম্পটে দেওয়া",
-        "একটা PostToolUse hook বানিয়ে checklist প্রতিবার context-এ ঢোকানো"
-      ],
-      "answerIndexes": [1],
-      "explanation": "Skill-এ শুধু name/description সবসময় context-এ থাকে; body ব্যবহারের সময় লোড হয়। CLAUDE.md প্রতিটা request-এ পুরো ফাইল লোড করে (খরচ বেশি)। কপি-পেস্ট পুনর্ব্যবহারযোগ্য নয়। hook-এর কাজ ঘটনায় কিছু চালানো, জ্ঞান বিতরণ নয়।",
-      "domain": 8,
-      "skill": "Agentic Customization"
-    },
-    {
-      "question": "একটা team চায় Claude কখনোই `.env` ফাইল পড়বে না, কোনো ব্যতিক্রম ছাড়া। কোন ব্যবস্থা দুটো সবচেয়ে নির্ভরযোগ্য? Select TWO.",
-      "options": [
-        "CLAUDE.md-তে 'কখনো .env পড়বে না' লেখা",
-        "settings.json-এ `permissions.deny`-তে `Read(./.env)` ও `Read(./.env.*)` রাখা",
-        "Skill বানিয়ে নিয়মটা লেখা",
-        "`Read` tool-এ মিলে যাওয়া path দেখলে exit code 2 দেওয়া একটা PreToolUse hook"
-      ],
-      "answerIndexes": [1, 3],
-      "explanation": "Deny rule ও PreToolUse hook (exit 2) harness-স্তরে আটকায়, Claude-র সদিচ্ছার ওপর নির্ভর করে না। CLAUDE.md ও Skill দুটোই Claude-র কাছে অনুরোধ/context; docs নিজেই বলে CLAUDE.md enforced configuration নয়।",
-      "domain": 8,
-      "skill": "Agentic Customization"
-    },
-    {
-      "question": "Rafi একটা app-এর ভেতরে `get_order_status(order_id)` function Claude-কে দিতে চায়, যা শুধু ওই app-এর নিজের database ছোঁয়। অন্য কোনো client এটা ব্যবহার করবে না। সবচেয়ে সরল ও যথাযথ পছন্দ কোনটা?",
-      "options": [
-        "একটা আলাদা MCP server deploy করা",
-        "Skill বানানো, যা Claude-কে SQL লিখতে শেখায়",
-        "app-এর harness-এ custom tool হিসেবে function-টা (নাম, বর্ণনা, input schema সহ) যোগ করা",
-        "plugin বানিয়ে marketplace-এ প্রকাশ করা"
+        "প্রতিবার `/clear`-এর বদলে `/rewind` দিয়ে সকালের checkpoint-এ ফিরে যাওয়া",
+        "`/compact` ব্যবহার করা, কারণ compaction chat-এর সব নির্দেশ হুবহু রেখে দেয়",
+        "নিয়মটা project CLAUDE.md-তে (বা `paths` ছাড়া একটা `.claude/rules/` ফাইলে) লিখে commit করা",
+        "`claude --continue` দিয়ে প্রতিদিন একই session চালিয়ে যাওয়া, যাতে নিয়ম context-এ থাকে"
       ],
       "answerIndexes": [2],
-      "explanation": "একটা app-এর ভেতরের, app-এর ডেটার সাথে ঘনিষ্ঠ ক্ষমতার জন্য client-side custom tool সবচেয়ে সরল। MCP অতিরিক্ত (আলাদা process, deploy, auth) যেখানে reuse দরকার নেই। Skill জ্ঞান দেয়, function চালায় না। plugin বিতরণের স্তর, এখানে অপ্রাসঙ্গিক।",
-      "domain": 8,
-      "skill": "Agentic Customization"
+      "explanation": "নিয়মটা শুধু কথোপকথনে ছিল; `/clear` context খালি করে, তাই হারিয়েছে। প্রতি session-এ লাগে এমন নিয়ম CLAUDE.md বা root-level rule-এ রাখলে প্রতি session-এর শুরুতে আসে, compaction-এর পরেও disk থেকে আবার ঢোকে। `/rewind` code/কথোপকথন ফেরায়, নিয়ম স্থায়ী করে না, আর বিকেলের কাজও মুছতে পারে। `/compact` সারাংশ বানায়, হুবহু রাখে না। একই session অনন্তকাল চালানো context-কে আরও ভরায় এবং compaction-এ তবুও ঝাপসা হবে।",
+      "domain": 3,
+      "skill": "Claude Code Operation"
     },
     {
-      "question": "একটা Claude Code সেশনে MCP server-এর সংখ্যা বাড়ায় একজন ভয় পাচ্ছে context ভরে যাবে। docs অনুযায়ী ডিফল্টে idle MCP tool-এর context খরচ সম্পর্কে কোনটা সঠিক?",
+      "question": "ChaiCart monorepo: `/repo/CLAUDE.md` বলে 'npm ব্যবহার করো', `/repo/services/courier/CLAUDE.md` বলে 'pnpm ব্যবহার করো'। Mitu `/repo`-তে `claude` চালায়, প্রথমে `README.md` নিয়ে কথা বলে, পরে `services/courier/client.ts` edit করতে বলে। কোন বক্তব্যটা Claude Code docs অনুযায়ী সঠিক?",
       "options": [
-        "সব tool-এর পূর্ণ JSON schema শুরুতেই context-এ ঢোকে",
-        "tool-এর নাম ও server instruction ঢোকে; পূর্ণ schema দরকারে লোড হয় (tool search ডিফল্টে চালু), তাই idle খরচ কম",
-        "MCP tool context-এ কখনোই ঢোকে না",
-        "MCP server-এর খরচ CLAUDE.md-র সমান, প্রতি request-এ পুরোটা"
+        "Launch-এ দুটো ফাইলই লোড হয়, আর subdirectory-রটা root-কে override করে, তাই সবসময় pnpm",
+        "Launch-এ শুধু `/repo/CLAUDE.md`; courier-এর CLAUDE.md লোড হয় Claude সেই ফোল্ডারের ফাইল পড়লে/লিখলে, তারপর দুটো জোড়া থাকে এবং বিরোধে Claude যেকোনোটা মানতে পারে",
+        "Subdirectory-র CLAUDE.md কখনো লোড হয় না যদি না `@services/courier/CLAUDE.md` import করা থাকে",
+        "Root-এর CLAUDE.md সবসময় জেতে, কারণ project-level ফাইলের precedence subdirectory-র চেয়ে বেশি"
       ],
       "answerIndexes": [1],
-      "explanation": "Docs: MCP-তে শুরুতে নাম ও instruction লোড হয়, পূর্ণ schema deferred; tool search ডিফল্ট। তাই idle খরচ কম। (A) ও (D) ভুল। (C) ভুল, নাম অন্তত থাকে। `/context all` দিয়ে প্রতিটা tool-এর খরচ দেখা যায়।",
-      "domain": 8,
-      "skill": "Agentic Customization"
+      "explanation": "Docs: launch directory ও উপরের ancestor-দের CLAUDE.md শুরুতে লোড; subdirectory-র ফাইল on demand, সেখানে কাজ শুরু হলে। ফাইলগুলো concatenate হয়, override নয়; বিরোধী নির্দেশে Claude arbitrarily একটা বেছে নিতে পারে, তাই বিরোধ মুছে ফেলাই সমাধান। 'override' ও 'root জেতে' দুটোই precedence-কে settings.json-এর মতো ভুল ভাবা। Import লাগে না; on-demand লোড আপনাআপনি।",
+      "domain": 3,
+      "skill": "Claude Code Operation"
     },
     {
-      "question": "কোন দুটি পরিস্থিতিতে Skill-এর চেয়ে hook বেশি উপযুক্ত? Select TWO.",
+      "question": "ChaiCart-এর nightly CI job `claude -p ... --mcp-config ci-mcp.json --output-format stream-json --verbose` চালায়। এক রাতে courier MCP server-এর entry-তে `type` বাদ পড়েছিল। Job সবুজ শেষ হলো, কিন্তু report-এ courier-এর কোনো তথ্য নেই। দল চায় ভবিষ্যতে এমন হলে job লাল হোক। কোন দুটো পরিবর্তন সবচেয়ে সরাসরি সাহায্য করে? Select TWO.",
       "options": [
-        "প্রতিটা file edit-এর পর formatter অবশ্যই চালানো, Claude ভুলে গেলেও",
-        "refund নিয়ম কীভাবে প্রয়োগ করতে হয় তার ধাপ-ধাপ ব্যাখ্যা",
-        "`rm -rf /`-এর মতো কমান্ড কোনো ব্যতিক্রম ছাড়া আটকানো",
-        "API style guide-এর রেফারেন্স জ্ঞান যা মাঝেমধ্যে লাগে"
+        "`system/init` event-এর `mcp_server_errors` খালি না হলে CI step ব্যর্থ করা",
+        "`MCP_TIMEOUT` বাড়িয়ে দেওয়া, যাতে ধীর server-ও যুক্ত হতে পারে",
+        "`system/init`-এর `mcp_servers`-এ courier server `connected` না থাকলে job ব্যর্থ করা",
+        "`--permission-mode bypassPermissions` দেওয়া, যাতে MCP tool call বাতিল না হয়",
+        "CLAUDE.md-তে লেখা 'courier server না থাকলে error দাও'"
       ],
       "answerIndexes": [0, 2],
-      "explanation": "Hook নির্দিষ্ট ঘটনায় Claude-র সিদ্ধান্ত ছাড়াই নিশ্চিতভাবে চলে (determinism)। ধাপ-ধাপ ব্যাখ্যা ও রেফারেন্স জ্ঞান Skill-এর কাজ: Claude ব্যাখ্যা করে প্রয়োগ করে, ফল কিছুটা বদলায়।",
+      "explanation": "Docs: `--mcp-config`-এর ভুল entry validation-এ চুপচাপ skip হয়, run তবুও সফল শেষ হয়; skipped entry `mcp_server_errors`-এ আসে আর server `mcp_servers`-এ থাকে না। তাই এই দুটো ক্ষেত্র দেখে gate করাই কারণভিত্তিক সমাধান। Timeout সমস্যা নয়, entry-টাই বাতিল হয়েছে। Bypass permission-এর বিষয়, লোড না হওয়া server-কে ফেরায় না, উল্টো ঝুঁকি বাড়ায়। CLAUDE.md-এর নির্দেশ CI-র exit status নিশ্চিত করে না।",
+      "domain": 3,
+      "skill": "Claude Code Operation"
+    },
+    {
+      "question": "Rafi Claude-কে দিয়ে একটা cleanup করিয়েছে: Claude `Edit` দিয়ে `config.py` বদলেছে, আর `Bash`-এ `rm -r old_reports/` চালিয়েছে। ভুল বুঝে Rafi `Esc` দুবার চেপে আগের prompt বেছে **Restore code** দিল। কী হবে?",
+      "options": [
+        "`config.py` আগের অবস্থায় ফেরে; `old_reports/` ফেরে না, কারণ শুধু Bash দিয়ে বদলানো ফাইল checkpoint track করে না",
+        "দুটোই ফেরে, কারণ checkpoint পুরো working directory-র snapshot রাখে",
+        "কিছুই ফেরে না, কারণ Restore code শুধু কথোপকথন ফেরায়",
+        "`old_reports/` ফেরে কিন্তু `config.py` নয়, কারণ Edit-এর বদল git-এ আছে বলে ধরা হয়"
+      ],
+      "answerIndexes": [0],
+      "explanation": "Checkpoint Claude-এর file-editing tool-এর বদল track করে; যে ফাইল শুধু Bash কমান্ডে বদলেছে/মুছেছে সেটা track হয় না, তাই git বা backup লাগে। পুরো directory-র snapshot নয়। 'Restore code' ফাইল ফেরায়, কথোপকথন নয় (সেটা 'Restore conversation')। শেষ option উল্টো এবং git-এর সাথে checkpoint-কে গুলিয়ে ফেলা।",
+      "domain": 3,
+      "skill": "Claude Code Operation"
+    },
+    {
+      "question": "Mitu `.claude/settings.json`-এ এই hook দিয়েছে: `PreToolUse`, matcher `Bash`, command `check.sh`। Script `git push --force` পেলে stderr-এ কারণ লিখে `exit 1` দেয়। Test-এ দেখা গেল force push তবুও চলে গেছে। কোন দুটো পরিবর্তনের যেকোনোটা সরাসরি সমস্যা ঠিক করে? Select TWO.",
+      "options": [
+        "matcher `Bash`-এর বদলে `*` দেওয়া, যাতে সব tool-এ hook চলে",
+        "Hook-টা `PostToolUse`-এ সরানো, যাতে push-এর পরে ফল দেখে আটকায়",
+        "Script-এ `exit 1`-এর বদলে `exit 2` দেওয়া",
+        "CLAUDE.md-তে 'কখনো force push নয়' যোগ করা, hook-এর সাথে বাড়তি পাহারা হিসেবে",
+        "Script থেকে exit 0 সহ `hookSpecificOutput`-এ `permissionDecision: \"deny\"` আর কারণ JSON হিসেবে ফেরত দেওয়া"
+      ],
+      "answerIndexes": [2, 4],
+      "explanation": "Command hook-এ শুধু exit 2 blocking; অন্য non-zero code non-blocking ত্রুটি, তাই কাজ চলে গেছে। exit 2 (stderr-এর কারণ Claude পায়) অথবা exit 0 সহ PreToolUse-এর `permissionDecision: deny` JSON, দুটোই call আটকায়। Matcher ঠিকই ছিল (Bash)। PostToolUse tool চলার পরে ফায়ার করে, আটকাতে পারে না। CLAUDE.md অনুরোধ মাত্র, নিশ্চয়তা যোগ করে না।",
+      "domain": 3,
+      "skill": "Claude Code Customization and Extension"
+    },
+    {
+      "question": "Tanvir-এর release প্রক্রিয়া: ১২ ধাপ, version bump, changelog, git tag push, Slack ঘোষণা; প্রতিটা ধাপে Claude-কে বিচার করতে হয় (কোন commit কোন বিভাগে)। প্রতিবার কেউ checklist chat-এ paste করে, মাঝে মাঝে ধাপ বাদ পড়ে। দল চায় শুধু মানুষ চাইলে এটা চলুক। কোনটা সবচেয়ে উপযুক্ত?",
+      "options": [
+        "একটা `PostToolUse` hook যেটা প্রতিটা commit-এর পরে release script চালায়",
+        "`.claude/skills/release/SKILL.md`-এ checklist, frontmatter-এ `disable-model-invocation: true`; চালানো হবে `/release <version>` দিয়ে",
+        "পুরো ১২-ধাপের checklist project CLAUDE.md-তে যোগ করা, যাতে Claude সবসময় জানে",
+        "একটা `release` subagent যার `tools`-এ শুধু Read আছে"
+      ],
+      "answerIndexes": [1],
+      "explanation": "বহু-ধাপ, বিচার লাগা, পুনরাবৃত্ত workflow → skill; tag push-এর মতো side-effect, তাই `disable-model-invocation: true` দিয়ে শুধু মানুষ ডাকবে (এটাই আজকের 'slash command')। Hook বিচার করতে পারে না, আর প্রতি commit-এ release ভয়ংকর। CLAUDE.md-তে ১২ ধাপ প্রতি session-এ context খায় আর multi-step পদ্ধতি docs অনুযায়ী skill-এর জায়গা। শুধু-Read subagent tag push বা changelog লিখতে পারবে না।",
+      "domain": 3,
+      "skill": "Claude Code Customization and Extension"
+    },
+    {
+      "question": "ChaiCart তাদের standalone `.claude/skills`, `.claude/agents` আর settings.json-এর hooks `chai-dev` plugin-এ সরিয়েছে। `claude --plugin-dir ./chai-dev` দিয়ে চালালে plugin লোড হয়, `/plugin`-এ দেখা যায়, কিন্তু `/chai-dev:release` নেই। Directory: `chai-dev/.claude-plugin/plugin.json`, `chai-dev/.claude-plugin/skills/release/SKILL.md`, `chai-dev/hooks/hooks.json`। সবচেয়ে সম্ভাব্য কারণ ও সমাধান?",
+      "options": [
+        "`plugin.json`-এ `version` নেই; version যোগ করলে skill দেখা যাবে",
+        "Plugin skill-এর নাম namespace পায় না; `/release` লিখলেই চলবে",
+        "`skills/` `.claude-plugin/`-এর ভেতরে; সেটা plugin root-এ (`chai-dev/skills/`) সরিয়ে `/reload-plugins`",
+        "`--plugin-dir` শুধু marketplace থেকে install করা plugin লোড করে; আগে marketplace বানাতে হবে"
+      ],
+      "answerIndexes": [2],
+      "explanation": "Docs: শুধু `plugin.json` থাকে `.claude-plugin/`-এ; সেখানে রাখা component লোড হয় না। 'Plugin loads but its skills are missing'-এর ঠিক এই কারণ। `version` ঐচ্ছিক, skill দেখা যাওয়ার সাথে সম্পর্ক নেই। Plugin skill অবশ্যই namespace পায় (`/chai-dev:release`)। `--plugin-dir` marketplace ছাড়াই এক session-এ লোড করে।",
+      "domain": 3,
+      "skill": "Claude Code Customization and Extension"
+    },
+    {
+      "question": "ChaiCart-এ তিনটা repo। দল চায় একই release skill, format hook আর security-reviewer subagent তিন জায়গাতেই থাকুক, এক জায়গায় বদলালে সবাই পাক, আর নতুন সদস্য repo clone করে folder trust করলেই পাক। কোন দুটো পদক্ষেপ মিলে এটা সবচেয়ে ভালোভাবে করে? Select TWO.",
+      "options": [
+        "তিনটা জিনিস `chai-dev` plugin-এ package করে একটা git repo-তে `.claude-plugin/marketplace.json` দিয়ে প্রকাশ করা",
+        "প্রতিটা repo-তে `.claude/` ফোল্ডার হাতে কপি করে রাখা, আর মাসে একবার মিলিয়ে দেখা",
+        "প্রতিটা repo-তে `claude plugin marketplace add <org>/<repo> --scope project` চালিয়ে লেখা `.claude/settings.json` commit করা (plugin enable সহ)",
+        "সব skill-এর লেখা প্রতিটা repo-র CLAUDE.md-তে `@import` করা",
+        "প্রত্যেক সদস্যকে নিজের `~/.claude/skills/`-এ ফাইলগুলো কপি করতে বলা"
+      ],
+      "answerIndexes": [0, 2],
+      "explanation": "বহু repo, এক উৎস, version-সহ update → plugin + marketplace; আর repo-তে project scope-এ marketplace নিবন্ধন করে settings commit করলে teammate folder trust করার পর পায়। হাতে কপি drift তৈরি করে (একটা ঠিক, আরেকটা পুরনো)। CLAUDE.md-তে import করলে hook/subagent আসে না, আর skill-এর progressive disclosure হারিয়ে প্রতি session-এ পুরো context খায়। ব্যক্তিগত কপি নতুন সদস্যের ক্ষেত্রে নির্ভরযোগ্য নয়, update-ও হয় না।",
+      "domain": 3,
+      "skill": "Claude Code Customization and Extension"
+    },
+    {
+      "question": "ChaiCart team একটা model-invocable skill বানিয়েছে `courier-errors`, description: 'Helper skill'। Body-তে courier API-র error code-এর বিস্তারিত ব্যাখ্যা। Rafi যখন বলে 'courier 4012 error কেন আসছে দেখো', Claude skill-টা লোড করে না, নিজে অনুমান করে উত্তর দেয়। `/courier-errors` লিখলে ঠিক কাজ করে। কোন পরিবর্তনটা সবচেয়ে সরাসরি সমস্যা ঠিক করে?",
+      "options": [
+        "Description বদলে লেখা কী করে আর কখন: 'ChaiCart courier API-র error code (যেমন 4012) ব্যাখ্যা ও সমাধান; courier error, delivery ব্যর্থতা বা tracking সমস্যা নিয়ে কাজ হলে ব্যবহার করো'",
+        "Skill-টাকে subagent-এ বদলে দেওয়া, কারণ subagent নিজে থেকে চলে",
+        "পুরো error-code তালিকা CLAUDE.md-তে সরানো, যাতে Claude সবসময় দেখে",
+        "Frontmatter-এ `disable-model-invocation: true` দেওয়া, যাতে skill সবসময় লোড হয়"
+      ],
+      "answerIndexes": [0],
+      "explanation": "Claude কাজের সাথে skill-এর description মিলিয়ে ঠিক করে কোনটা লোড করবে; 'Helper skill' কিছুই বলে না। কী করে + কখন ব্যবহার, trigger শব্দ সহ লিখলে আবিষ্কার ঠিক হয়। Subagent আবিষ্কারের সমস্যা মেটায় না, সেটাও description দেখে বাছা হয়, আর context isolation এখানে দরকার নেই। CLAUDE.md-তে বড় reference প্রতি request-এ খরচ বাড়ায়। `disable-model-invocation: true` উল্টো কাজ করে: Claude আর নিজে লোডই করবে না।",
+      "domain": 3,
+      "skill": "Claude Code Customization and Extension"
+    },
+    {
+      "question": "Chai-Bot (Messages API দিয়ে বানানো) ব্যবহারকারীর order-এর status জানাবে। Order data ChaiCart-এর নিজের Postgres-এ, শুধু Chai-Bot এটা ব্যবহার করে, আর Chai-Bot-এর দলই এটা রক্ষণাবেক্ষণ করে। কোন ব্যবস্থা সবচেয়ে উপযুক্ত?",
+      "options": [
+        "একটা custom tool `get_order_status` (`input_schema` সহ), যেটা Chai-Bot-এর কোড চালায় ও `tool_result` ফেরত দেয়",
+        "একটা remote MCP server বানিয়ে MCP connector দিয়ে যুক্ত করা",
+        "Order lookup-এর নির্দেশ দিয়ে একটা Skill upload করা",
+        "Built-in `web_fetch` tool দিয়ে admin panel-এর পাতা পড়ানো"
+      ],
+      "answerIndexes": [0],
+      "explanation": "ক্ষমতাটা এক app-এর ভেতরে থাকে, সেই দলই রাখে, অন্য host-এর দরকার নেই: custom (client) tool সবচেয়ে সরল। MCP server আলাদা process, auth আর deploy যোগ করে; বহু host বা অন্য দলের মালিকানা থাকলে তবে লাভ। Skill নির্দেশ দেয়, database সংযোগ দেয় না। `web_fetch` Anthropic-এর server থেকে public পাতা আনে; internal admin panel পৌঁছায় না, আর structured data-র জন্য ভঙ্গুর।",
       "domain": 8,
-      "skill": "Agentic Customization"
+      "skill": "Capability Mechanism Selection"
     },
     {
-      "question": "Skill-এর frontmatter-এ `allowed-tools: Bash(git status *)` দেখে একজন ভাবছে Claude এই skill চলার সময় শুধু ওই কমান্ডই চালাতে পারবে। docs অনুযায়ী ঠিক কী?",
+      "question": "ChaiCart-এর courier-integration দল courier-এর tracking API-র মালিক। একই tracking ক্ষমতা লাগবে Chai-Bot (Messages API), developer-দের Claude Code আর ops দলের Claude Desktop-এ। দল চায় API বদলালে এক জায়গায় ঠিক করলেই হবে। কোনটা সবচেয়ে উপযুক্ত?",
       "options": [
-        "সঠিক; এটা অন্য সব tool আটকে দেয়",
-        "ভুল; এটা শুধু ওই turn-এ এই tool-গুলো আগে থেকে অনুমোদিত করে, অন্য tool সীমিত করে না। সীমিত করতে `disallowed-tools`",
-        "ভুল; এটা শুধু MCP tool-এর জন্য প্রযোজ্য",
-        "সঠিক, তবে শুধু যদি `context: fork` থাকে"
+        "তিনটা app-এ আলাদা আলাদা custom tool লেখা, একই কোড কপি করে",
+        "একটা Skill যার ভেতরে courier API-র endpoint আর curl উদাহরণ লেখা",
+        "একটা remote MCP server যেটা courier দল রাখে; Claude Code/Desktop সরাসরি যুক্ত, Chai-Bot MCP connector দিয়ে",
+        "Claude Code-এর একটা hook যেটা প্রতিটা session শুরুতে tracking data নামিয়ে রাখে"
       ],
-      "answerIndexes": [1],
-      "explanation": "Docs: `allowed-tools` ওই turn-এ নির্দিষ্ট tool pre-approve করে, অন্য tool restrict করে না। অপসারণের জন্য `disallowed-tools`। এটা Skill-কে sandbox ভাবার ফাঁদ।",
+      "answerIndexes": [2],
+      "explanation": "বহু host, এক বাইরের সিস্টেম, এক মালিক দল: MCP server ঠিক এই সমস্যার জন্য; Messages API-তে MCP connector (`mcp_servers` + `mcp_toolset`, remote HTTP) দিয়ে যুক্ত হয়। তিনটা custom tool মানে তিন জায়গায় রক্ষণাবেক্ষণ। Skill নির্দেশ দেয়, auth-সহ সংযোগ নিজে দেয় না, আর Chai-Bot-এ code execution ছাড়া চলে না। Hook নতুন ক্ষমতা দেয় না, আর তা Claude Code ছাড়া অন্য host-এ নেই।",
       "domain": 8,
-      "skill": "Agentic Customization"
+      "skill": "Capability Mechanism Selection"
     },
     {
-      "question": "একটা team-এর `.claude/settings.json`-এ লেখা আছে `\"permissions\": {\"defaultMode\": \"bypassPermissions\"}`। এই repo clone করা এক developer ভাবছে সব permission এখন খোলা। বাস্তবে কী হয়?",
+      "question": "ChaiCart Messages API-তে এই request পাঠায়: `container: {skills: [{type: \"anthropic\", skill_id: \"pdf\", version: \"latest\"}]}`, `tools: [{name: \"get_invoice_data\", ...}]`। লক্ষ্য invoice PDF বানানো। Claude উত্তরে বলে সে ফাইল বানাতে পারছে না। কোন পরিবর্তনটা সবচেয়ে সরাসরি সমস্যা ঠিক করে?",
       "options": [
-        "সব অনুমতি খোলা, কারণ project settings user settings-এর ওপরে",
-        "docs অনুযায়ী `auto` ও `bypassPermissions` project settings থেকে কার্যকর হয় না; user বা managed settings-এ দিতে হয়",
-        "সেশন ক্র্যাশ করে",
-        "শুধু `deny` rule বাতিল হয়, বাকি সব ডিফল্ট থাকে"
+        "`pdf` skill-এর বদলে নিজের custom `create_pdf` tool লেখা",
+        "`tools`-এ code execution tool (`{\"type\": \"code_execution_20250825\", \"name\": \"code_execution\"}`) যোগ করা",
+        "Skill-এর `version`-এ `latest`-এর বদলে নির্দিষ্ট তারিখ দেওয়া",
+        "`pdf` skill-টা MCP connector দিয়ে যুক্ত করা"
       ],
       "answerIndexes": [1],
-      "explanation": "Repo-তে ঢুকে পড়া ফাইল যেন নিজে সব permission খুলে না দিতে পারে, তাই এই দুই মান project/local settings-এ কাজ করে না। (A) ভুল। (D) ভুল: deny rule সব mode-এ, bypass-এও কাজ করে।",
-      "domain": 3,
-      "skill": "Claude Code Operation"
+      "explanation": "API docs: Skill ব্যবহার করতে code execution tool আবশ্যক; skill-এর ফাইল container-এ যায় আর script সেখানে চলে। Tool না থাকলে skill কাজ করার পরিবেশই নেই। নিজের PDF tool লেখা over-engineering, তৈরি skill আছে। Version বদলানো কারণ নয়। Skill MCP connector দিয়ে যুক্ত হয় না; connector শুধু remote MCP server-এর tool।",
+      "domain": 8,
+      "skill": "Capability Mechanism Selection"
     },
     {
-      "question": "`foo/bar/` ডিরেক্টরিতে `claude` চালানো হলো। `foo/CLAUDE.md`, `foo/bar/CLAUDE.md` ও `foo/bar/baz/CLAUDE.md` আছে। কোনটা সঠিক বর্ণনা?",
+      "question": "Nusrat Apu ক্ষমতা-বাছাইয়ের একটা review করছেন। নিচের কোন দুটো সিদ্ধান্ত 'কোথায় থাকে, কে রাখে, Claude কীভাবে খুঁজে পায়' নীতির সাথে সবচেয়ে ভালো মেলে? Select TWO.",
       "options": [
-        "শুধু `foo/bar/CLAUDE.md` লোড হয়; উপরের ফাইল উপেক্ষিত",
-        "`foo/CLAUDE.md` ও `foo/bar/CLAUDE.md` শুরুতে যুক্ত হয়ে লোড হয় (root থেকে নিচের ক্রমে); `baz/CLAUDE.md` Claude ওই directory-র ফাইল ধরলে তখন লোড হয়",
-        "তিনটাই শুরুতে লোড হয়, ও নিচেরটা উপরেরগুলো override করে",
-        "শুধু সবচেয়ে গভীরটা (`baz`) লোড হয়"
+        "ChaiCart-এর ২০ পাতার refund নীতি Chai-Bot মানবে কিন্তু প্রতি request-এ পুরোটা পাঠাবে না → custom Skill (upload করে `container.skills`-এ)",
+        "Claude Code-এ repo-তে একটা function কোথায় ব্যবহার হয়েছে খুঁজতে → নিজস্ব filesystem MCP server বানানো",
+        "আজকের বাজারদর web থেকে citation সহ আনা → built-in server tool `web_search`",
+        "Chai-Bot-এর discount হিসাব → একটা Skill-এ নিয়ম লিখে Claude-কে মনে মনে হিসাব করতে দেওয়া",
+        "এক app-এর ছোট config lookup → আলাদা MCP server, যাতে ভবিষ্যতে কাজে লাগে"
       ],
-      "answerIndexes": [1],
-      "explanation": "CLAUDE.md cwd ও উপরের সব directory থেকে লোড হয় ও যুক্ত হয় (override নয়), কাজের directory-র কাছেরটা শেষে। Subdirectory-র ফাইল on demand। (C) override ভুল; (A) ও (D) ভুল।",
-      "domain": 3,
-      "skill": "Claude Code Operation"
+      "answerIndexes": [0, 2],
+      "explanation": "Refund নীতি জ্ঞান, ক্ষমতা নয়; Skill-এর progressive disclosure বর্ণনা আগে, পুরোটা দরকারে দেয়। Web search আগে থেকেই built-in server tool, Anthropic চালায়, handler লাগে না। Claude Code-এ Grep/Glob আগেই আছে, MCP server বাড়তি। Discount-এর মতো নির্ভুল হিসাব app-এর কোডে custom tool হওয়া উচিত, Skill-এ লিখে model-কে হিসাব করতে দিলে ভুলের ঝুঁকি। এক app-এর ছোট lookup-এর জন্য 'ভবিষ্যতে লাগতে পারে' বলে MCP over-engineering।",
+      "domain": 8,
+      "skill": "Capability Mechanism Selection"
     },
     {
-      "question": "Rafi-র CLAUDE.md এখন ৪৫০ লাইন, আর Claude প্রায়ই কিছু নিয়ম মানছে না। docs-এর পরামর্শ অনুযায়ী সবচেয়ে ভালো দুটো পদক্ষেপ কোনগুলো? Select TWO.",
+      "question": "ChaiCart ঠিক করেছে courier-এর remote MCP server (Streamable HTTP, OAuth) Chai-Bot-এ Messages API-র MCP connector দিয়ে যুক্ত করবে। Server tool ছাড়াও একটা `tracking-guide` prompt আর `zones://dhaka` resource দেয়। Local test-এর জন্য একটা stdio সংস্করণও আছে। নিচের কোন প্রত্যাশাটা docs অনুযায়ী সঠিক?",
       "options": [
-        "আরও জোর দিয়ে বড় হাতের অক্ষরে নিয়মগুলো আবার লেখা",
-        "শুধু নির্দিষ্ট ফাইলে প্রযোজ্য নিয়মগুলো `paths` frontmatter সহ `.claude/rules/`-এ সরানো",
-        "বহু-ধাপের পদ্ধতিগুলো Skill-এ সরানো",
-        "পুরো ফাইলকে `@import` দিয়ে কয়েকটা ফাইলে ভাগ করা, যাতে context খরচ কমে"
+        "Connector তিনটা primitive (tool, prompt, resource) সবই Chai-Bot-কে দেবে",
+        "Local stdio সংস্করণটাও connector-এ সরাসরি যুক্ত করা যাবে, URL-এর বদলে কমান্ড দিয়ে",
+        "Connector কোনো beta header ছাড়াই, `tools`-এ শুধু server-এর URL দিলেই চলবে",
+        "Connector শুধু tool call দেবে; server-কে public HTTP-তে থাকতে হবে, আর `mcp_servers`-এর সাথে `tools`-এ মিলে যাওয়া `mcp_toolset` লাগবে"
       ],
-      "answerIndexes": [1, 2],
-      "explanation": "লক্ষ্য ২০০ লাইনের নিচে; বড় ফাইল adherence কমায়। Path-scoped rule ও Skill দরকারে লোড হয়। (D) `@import` সংগঠনে সাহায্য করে, কিন্তু import করা ফাইল সাথেই লোড হয় বলে context খরচ কমায় না। (A) সমাধান নয়।",
-      "domain": 3,
-      "skill": "Claude Code Operation"
-    },
-    {
-      "question": "Rafi একটা অচেনা কোডবেসে বড় বদল করবে এবং পরিকল্পনা অনুমোদনের আগে কিছু যেন না বদলায়। কোন mode ও ধারা সবচেয়ে মানানসই?",
-      "options": [
-        "`bypassPermissions`, যাতে দ্রুত হয়",
-        "`plan` mode-এ explore ও পরিকল্পনা, অনুমোদনের পর কোড লেখা ও test চালানো",
-        "`dontAsk`, কারণ এটা সব edit প্রত্যাখ্যান করে",
-        "`default` mode, সরাসরি 'কোড লেখো' বলা"
-      ],
-      "answerIndexes": [1],
-      "explanation": "Plan mode-এ Claude পড়তে পারে কিন্তু plan অনুমোদনের আগে edit আটকানো। এটাই explore→plan→code→commit-এর শুরু। (A) বিপজ্জনক ও অপ্রাসঙ্গিক। (C) `dontAsk` প্রম্পট-লাগা কাজ প্রত্যাখ্যান করে, plan-এর বিকল্প নয়। (D) অনিশ্চিত কাজে সরাসরি কোড ভুল দিকে যেতে পারে।",
-      "domain": 3,
-      "skill": "Claude Code Operation"
-    },
-    {
-      "question": "এক সেশনে Rafi দুইবার সংশোধন করার পরও Claude একই ভুল করছে, কথোপকথন দীর্ঘ ও অগোছালো। docs-এর পরামর্শ অনুযায়ী কী করা উচিত?",
-      "options": [
-        "তৃতীয়বার একই সংশোধন আরও জোরে বলা",
-        "`/clear` দিয়ে শেখা জিনিস মিলিয়ে একটা ভালো নতুন প্রম্পট লেখা",
-        "`bypassPermissions`-এ বদলানো",
-        "`/compact` দিয়ে ব্যর্থ চেষ্টাগুলো সংরক্ষণ করা"
-      ],
-      "answerIndexes": [1],
-      "explanation": "ব্যর্থ চেষ্টাগুলো context-এ থেকে যায় ও Claude সেগুলো বারবার পড়ে; তাই `/clear` + একটা উন্নত প্রম্পট প্রায় সবসময় ভালো। (A) আরও অগোছালো করে। (C) permission-এর সাথে সম্পর্কহীন। (D) compact ব্যর্থ চেষ্টাকে সারাংশে রেখে দিতে পারে।",
-      "domain": 3,
-      "skill": "Claude Code Operation"
-    },
-    {
-      "question": "CI pipeline-এ প্রতিটা PR-এর diff থেকে বিশ্লেষণ চালাতে হবে; সব মেশিনে একই আচরণ চাই, কোনো developer-এর `~/.claude` hook বা repo-র `.mcp.json` যেন প্রভাব না ফেলে, আর ফলাফল JSON-এ চাই। কোন কমান্ডের আকার সবচেয়ে উপযুক্ত?",
-      "options": [
-        "`claude \"diff বিশ্লেষণ করো\"` (interactive)",
-        "`claude --bare -p \"...\" --allowedTools \"Read\" --output-format json` (API key env var সহ)",
-        "`claude -p \"...\" --dangerously-skip-permissions` যেকোনো মেশিনে",
-        "`claude --continue` একটা পুরনো সেশনে"
-      ],
-      "answerIndexes": [1],
-      "explanation": "`--bare` auto-discovery (hooks, skills, MCP, CLAUDE.md ইত্যাদি) বন্ধ করে ও পুনরাবৃত্তিযোগ্য ফল দেয় (এতে `ANTHROPIC_API_KEY` লাগে); `-p` non-interactive; `--allowedTools` সংকীর্ণ; `--output-format json` মেশিন-পাঠযোগ্য। (A) interactive, CI-তে অচল। (C) অপ্রয়োজনীয় ঝুঁকি, প্রভাবমুক্তি নয়। (D) পুরনো সেশন পুনরাবৃত্তিযোগ্য নয়।",
-      "domain": 3,
-      "skill": "Claude Code Operation"
-    },
-    {
-      "question": "একটা script `claude -p ... --output-format json --json-schema '...'` চালিয়ে `jq '.structured_output.functions[]'` দিয়ে ফল পড়ে, কখনো কখনো ভেঙে যায়। সবচেয়ে সম্ভাব্য কারণ ও সমাধান কী?",
-      "options": [
-        "`jq` ভুল সংস্করণ; ইনস্টল আবার",
-        "Claude schema মতো উত্তর না দিলে `structured_output` ক্ষেত্র থাকে না; ব্যবহারের আগে ক্ষেত্রটা আছে কি না যাচাই করা",
-        "`--json-schema` শুধু `stream-json`-এর সাথে চলে",
-        "`--output-format json` সবসময় `result` বাদ দেয়"
-      ],
-      "answerIndexes": [1],
-      "explanation": "Docs: কোনো run বৈধ structured output ছাড়া শেষ হলে (যেমন অনুরোধ প্রত্যাখ্যান) response-এ `structured_output` থাকে না, তাই script-এ উপস্থিতি যাচাই দরকার। (C) ভুল: schema `json`-এর সাথে ব্যবহৃত। (D) ভুল।",
-      "domain": 3,
-      "skill": "Claude Code Operation"
-    },
-    {
-      "question": "একটা অচেনা প্রজেক্টে Rafi `claude -p \"tests চালাও ও ঠিক করো\"` চালাল, কোনো `--allowedTools` বা `--permission-mode` না দিয়ে। docs অনুযায়ী (v2.1.302+) সম্ভাব্য ফল কী?",
-      "options": [
-        "Auto mode-এ সব চলে যায়",
-        "Manual (default) mode-এ শুরু হয়; অনুমোদন-লাগা call (যেমন shell কমান্ড) প্রত্যাখ্যাত হয়, যদি না অন্য কিছু অনুমোদন দেয়",
-        "`bypassPermissions` চালু হয়",
-        "প্রতিটা call-এর আগে terminal-এ প্রশ্ন আসে ও অপেক্ষা করে"
-      ],
-      "answerIndexes": [1],
-      "explanation": "`-p` কোনো mode নির্ধারিত না থাকলে Manual-এ শুরু হয়, কেউ উত্তর দেওয়ার নেই বলে অনুমোদন-লাগা call প্রত্যাখ্যাত। Auto mode `-p`-তে ডিফল্ট নয়। সতর্কতা: এই আচরণ সংস্করণ-নির্ভর, docs-এ v2.1.302+ লেখা।",
-      "domain": 3,
-      "skill": "Claude Code Operation"
+      "answerIndexes": [3],
+      "explanation": "MCP connector docs: MCP spec-এর মধ্যে শুধু tool call সমর্থিত; server public HTTP-তে (Streamable HTTP বা SSE) থাকতে হবে, local stdio সরাসরি নয়; request-এ `mcp_servers` সংজ্ঞা আর `tools`-এ `mcp_toolset` দুটোই লাগে, feature-টা beta header-সহ। Prompt/resource লাগলে Claude Code বা নিজের MCP client। তাই বাকি তিনটা প্রত্যাশা ভুল।",
+      "domain": 8,
+      "skill": "Capability Mechanism Selection"
     }
   ]
 }

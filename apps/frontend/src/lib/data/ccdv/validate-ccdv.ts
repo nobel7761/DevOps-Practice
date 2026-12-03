@@ -1,7 +1,7 @@
 import { DIAGRAM_KINDS } from "@/components/shared/diagram/diagram-kinds";
 import { CCDV_SIMULATORS } from "@/components/ccdv/simulators/registry";
 import { SIMULATORS } from "@/components/hermes/simulators/registry";
-import { SKILLS, examDomainCounts } from "./blueprint";
+import { EXAM_ITEMS, SKILLS, examDomainCounts } from "./blueprint";
 import { CHAPTERS } from "./schedule";
 import type { CcdvChapterContent, CcdvExam, CcdvMcqBase } from "./types";
 
@@ -158,8 +158,8 @@ export function validateChapter(c: CcdvChapterContent, id: string): string[] {
 export function validateExam(exam: CcdvExam, number: number): string[] {
   const p: string[] = [];
   if (exam.number !== number) p.push(`number ${exam.number} != file ${number}`);
-  if (exam.questions.length !== 53)
-    p.push(`need 53 questions, got ${exam.questions.length}`);
+  if (exam.questions.length !== EXAM_ITEMS)
+    p.push(`need ${EXAM_ITEMS} questions, got ${exam.questions.length}`);
   const want = examDomainCounts(number);
   const got: Record<number, number> = {};
   const ids = new Set<string>();

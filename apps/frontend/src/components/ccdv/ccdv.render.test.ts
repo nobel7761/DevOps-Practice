@@ -83,7 +83,7 @@ describe("CCDV exams render", () => {
           onResume: () => {},
         }),
       ),
-    ).toContain("53 questions");
+    ).toContain("70 questions");
     expect(
       renderToStaticMarkup(
         createElement(QuestionBody, {

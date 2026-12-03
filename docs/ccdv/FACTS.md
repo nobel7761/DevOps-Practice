@@ -1,76 +1,112 @@
-# CCDV-F facts sheet (verified from the official Exam Guide v1.0, July 2026)
+# CCDV-F facts sheet (verified from the official Exam Guide v1.1, effective 2026-12-07)
 
-Full official text: `docs/ccdv/exam-guide.txt` (read this instead of web-searching exam facts).
-Other sources: Partner Academy FAQ (https://anthropic-partners.skilljar.com/page/faq-certifications),
-eligibility page (…/page/certification-eligibility), main prep path
-(https://anthropic-partners.skilljar.com/path/claude-certified-developer-foundations).
+Full official text: `docs/ccdv/exam-guide.txt` (v1.1). The old v1.0 guide (exams through 2026-12-06) is kept in
+`docs/ccdv/exam-guide-v1.0.txt` for reference only — **the course now targets v1.1**.
+Source page (public, no login): https://anthropic-partners.skilljar.com/claude-certified-developer-foundations-certification
+(toggle "December 7 or later"). Other sources: Partner Academy FAQ (https://anthropic-partners.skilljar.com/page/faq-certifications),
+eligibility page (…/page/certification-eligibility).
 
-## Exam
+## Exam (v1.1)
 
 - Claude Certified Developer – Foundations, exam code **CCDV-F**
-- **53 items**, multiple-choice AND multiple-response (each item says how many to select), **120 min**, closed book
-- Pass = scaled **720** on 100–1000. Score report: pass/fail + scaled score + % correct per domain
-  (domain % is NOT used for pass/fail). Criterion-referenced (not curved)
-- Fee **$125 USD**. Partner discounts: Select/Preferred/Global Premier 50% off; Global Premier 100% off through 2026-12-31; Registered tier full price
-- Validity **12 months**. On-time renewal = free non-proctored assessment on Partner Academy. Lapsed = full retake
-- Retake waits: 14 days (after 1st fail), 30 days (2nd), 90 days (3rd). Max 4 attempts / rolling 12 months, full fee each
-- Delivery: Pearson VUE — online (OnVUE) or test center. Languages: English, Japanese
-- Eligible: people who work at a **Claude Partner Network** org; must register with company email on partner domain
-  (no personal email). Min age 18. Valid unexpired government photo ID, name must match registration exactly
-- Reschedule/cancel: Exam Guide says 24h before; FAQ says 48h → treat **48h** as the safe rule. Late = fee forfeited
-- Accommodations: request via Pearson at least 10 days before, BEFORE scheduling
-- Exam day: no phone, watch, headphones, notes, second monitor; stay in webcam view; no copying exam content (NDA);
-  run Pearson system test (system-test.onvue.com) beforehand; close chat/screen-share apps
-- No mandatory prerequisite course. Recommended: 1–5 yrs software eng, 6+ months with Claude/LLMs, Python/TypeScript, REST+CLI
+- **70 items: 60 scored + 10 unscored** (unscored items are not identified — answer every item). **120 min** → ~1.7 min per item
+- Item format: **scenario-based multiple-choice; each item states how many responses to select** (single or multi-select)
+- Pass = scaled **720** on 100–1000. Score report: pass/fail + scaled score + % correct per domain (domain % NOT used for pass/fail).
+  Criterion-referenced (standard-setting study, not curved)
+- Fee **$125 USD** (price reflects any partner discount at Pearson checkout). Validity **12 months**. On-time renewal = free non-proctored
+  assessment on Partner Academy. Lapsed = full retake at full fee. Big content change → Anthropic may require a full retake
+- Retake waits: 14 days (after 1st fail), 30 days (2nd), 90 days (3rd). Max 4 attempts / rolling 12 months, fee per attempt. Limits are per exam
+- Delivery: Pearson VUE — online proctored (OnVUE) or test center. Registration: Partner Academy → Register → Continue to Pearson
+- Reschedule/cancel: **OnVUE up to 1 hour before**, **test center up to 48 hours before**; later = fee forfeited. Rescheduling keeps the price.
+  Cancel = automatic refund in 7–10 business days
+- ID: valid unexpired government photo ID, name must match registration exactly. You can change your name yourself **once** (locks on confirm);
+  test-center name changes sync once per day (change ≥ 24 h before)
+- Accommodations: request via Pearson and get approval BEFORE scheduling
+- Exam day: no phone, watch, smart glasses, headphones, notes, second monitor; stay in webcam view; no talking; no copying content (NDA must be
+  accepted or the session ends with no refund)
+- Appeals: within 14 days, via Pearson support. Item content and the standard-setting outcome cannot be appealed
+- Prerequisites: none. Intended: 1–5 yrs software engineering, 6+ months hands-on with Claude, Python/TypeScript, REST, JSON, CLI,
+  Messages API, Agent SDK, Claude Managed Agents, Claude Code (CLI, desktop, IDE, web, mobile), MCP, Git/GitHub Actions/CI, restrictive enterprise IT
+- Eligibility (FAQ): Claude Partner Network org, company email on partner domain, 18+
 
-## Blueprint (domain weights) and skills
+## Blueprint v1.1 (domain weights) and skills
 
-| #   | Domain                           | Weight |
-| --- | -------------------------------- | ------ |
-| 1   | Agents and Workflows             | 14.7%  |
-| 2   | Applications and Integration     | 33.1%  |
-| 3   | Claude Code                      | 3.1%   |
-| 4   | Eval, Testing, and Debugging     | 2.6%   |
-| 5   | Model Selection and Optimization | 16.8%  |
-| 6   | Prompt and Context Engineering   | 11.0%  |
-| 7   | Security and Safety              | 8.1%   |
-| 8   | Tools and MCPs                   | 10.6%  |
+| #   | Domain                           | v1.1 weight | (v1.0) |
+| --- | -------------------------------- | ----------- | ------ |
+| 1   | Agents and Workflows             | **17%**     | 14.7%  |
+| 2   | Applications and Integration     | **20%**     | 33.1%  |
+| 3   | Claude Code                      | **8%**      | 3.1%   |
+| 4   | Eval, Testing, and Debugging     | **10%**     | 2.6%   |
+| 5   | Model Selection and Optimization | **12%**     | 16.8%  |
+| 6   | Prompt and Context Engineering   | **15%**     | 11.0%  |
+| 7   | Security and Safety              | **8%**      | 8.1%   |
+| 8   | Tools and MCP                    | **10%**     | 10.6%  |
 
-Skills (weight of whole exam):
+Skills (exact names — use these strings in `skill` fields):
 
-- D1: Agent Architecture 4.5 (workflow vs agent criteria, manager/supervisor, subagents) · Agent Construction with Claude 5.3
-  (Agent SDK, custom loops/harness, managed agents self-hosted vs Anthropic-hosted, hooks) · Agent Patterns and Frameworks 4.9
-  (tool-use loops, subagents, memory, context mgmt; Strands, LangGraph, PydanticAI)
-- D2: Understanding Requirements 3.4 · Systems Life Cycle 2.8 · Claude API Mechanics 6.8 (messages, tools, streaming, vision,
-  thinking, caching, third-party vendors, data access patterns, batch API, realtime vs batch) · Software Engineering Foundations 7.4
-  (REST, JSON, async, version control, SDLC integration, code review, refactoring) · Claude Application Design 8.6 (instruction
-  interpretation across Claude Code/Desktop/claude.ai/API/SDKs, content boundaries, schema design, session hygiene, plugin mgmt)
-  · Configuration Management 4.1 (CLAUDE.md, settings.json, model version pinning, prompt versioning, plugin dependencies)
-- D3: Claude Code Operation 3.1 (Rules, Skills, Commands, Agents, Agent Memory; session mgmt, slash commands, headless,
-  streaming, auto-mode; CLAUDE.md hierarchy; repo init; settings.json)
-- D4: Debugging and Error Handling 2.6 (error types, recovery strategy, trace analysis, integration-layer vs model-output isolation)
-- D5: LLM Fundamentals 5.2 (tokens, context windows, sampling, non-determinism, next-token; fast mode, extended/adaptive thinking,
-  effort levels; zero/single/multi-shot) · Technical Fundamentals 6.1 (SDKs wrapping REST, websockets) · Model Selection and
-  Tradeoffs 2.7 (Opus vs Sonnet vs Haiku, adaptive thinking support, quality/latency/cost, breaking changes across releases)
-  · Cost and Token Management 2.8 (usage tracking, cost modeling, prompt caching, cache check-pointing)
-- D6: Context Engineering 3.8 (window mgmt, drift/bloat, tool-output pruning, compaction, subagent isolation) · Prompt Engineering
-  4.6 (clarity, few-shot, system vs user placement, output constraints, iterative refinement, input sanitization) · Output
-  Handling 2.6 (structured output, response validation, defensive parsing, skepticism toward confident output)
-- D7: AI Application Security 3.2 (prompt injection, jailbreak, untrusted input, data leakage, PII, authn/authz) · Guardrails and
-  Safe Deployment 2.3 (content policy, guardrail layering, least privilege, IAM) · Claude Hooks 1.0 · Identity, Secrets, Key Mgmt 1.6
-- D8: Tool Implementation 4.4 (function calling, tool descriptions, error handling, harness dispatch, client vs server tools,
-  approval patterns, tool-set best practices) · MCP Server Development 2.1 (resources/tools/prompts, stdio/sockets) ·
-  Agentic Customization 4.1 (built-in tools vs custom tools vs Skills vs MCPs tradeoffs)
+- **D1 Agents and Workflows**
+  - Architecture and Runtime Selection — workflow vs agentic architecture against business requirements, error tolerance, audit constraints;
+    orchestrator + subagent decomposition; execution environment: self-hosted harness vs managed, sandboxed agent runtime (Claude Managed Agents)
+  - Agent SDK Construction and Hooks — build/correct Claude Agent SDK agent definitions, custom agent loops and harnesses, hook configs so
+    required actions run deterministically rather than at the model's discretion
+  - Agent Pattern Diagnosis — read a trace/description of a misbehaving agent, find the missing/misapplied pattern (tool-use loop termination,
+    subagent isolation, memory, context-window management) and pick the corrective pattern
+- **D2 Applications and Integration**
+  - Messages API Mechanics — message structure, tool use, streaming, vision, thinking, prompt caching, structured output, stop reasons;
+    realtime vs batch
+  - Application Boundary and Surface Behavior — how Claude interprets instructions on different surfaces (API, Claude Code, Desktop, claude.ai,
+    SDKs), what content crosses the application boundary, schema and session decisions vs stated requirements
+  - Configuration and SDLC Integration — CLAUDE.md, settings.json, model version pinning, prompt versioning, plugin dependencies, CI integration;
+    how a configuration change affects each environment
+  - Integration Resilience — find defects in failing integration code/error output: mishandled streaming events and terminal-event semantics,
+    retry/fallback that does not distinguish error classes (rate limit, overloaded, invalid request, timeout), faulty multi-format ingestion via Files API
+- **D3 Claude Code**
+  - Claude Code Operation — CLI, desktop, IDE, web, mobile; session management; CLAUDE.md hierarchy and precedence; settings.json; permission modes;
+    headless and streaming modes; built-in commands
+  - Claude Code Customization and Extension — pick the extension mechanism for a repeatable team workflow (Skill, plugin, Rules file, hook,
+    subagent, slash command); author and package it for distribution
+- **D4 Eval, Testing, and Debugging**
+  - Evaluation Design — eval that measures a stated quality goal: LLM-as-judge calibrated against human-labeled data, golden sets, regression tests,
+    behavioral checks, defensible metrics
+  - Failure-Mode Diagnosis — from a trace/repro identify hallucination, refusal, under-acting, context loss, format drift, inconsistent output;
+    isolate integration layer vs model output; recovery that fixes the cause, not the symptom
+- **D5 Model Selection and Optimization**
+  - Generation Mechanics and Model Options — tokens, context windows, sampling and non-determinism, adaptive thinking, effort levels:
+    predict, explain, control observed behavior
+  - Model Tier Selection and Release Planning — tier vs quality/latency/cost and binding constraints; justify; plan for behavior change across
+    model releases with regression evals
+  - Cost Diagnosis and Optimization — read usage/cost data, find the dominant driver, pick the fix (prompt caching: single, layered and rolling
+    breakpoints, checkpoint placement; batch; token budgets) and quantify the impact
+- **D6 Prompt and Context Engineering**
+  - Context Management for Long-Running Sessions — bloat/drift → compaction, tool-output pruning, subagent isolation, criteria for a fresh session
+  - Prompt Revision — close a gap exposed by regression evals: instruction clarity, system vs user placement, zero/single/multi-shot, output
+    constraints, input sanitization; keep it closed
+  - Structured Output and Defensive Parsing — structured outputs with strict schema validation, response validation, defensive parsing of free-text fallbacks
+  - Grounding and Source Citation — answer only from supplied docs, cite sources, return "not found"; full docs in context vs retrieval by corpus
+    size, cost, freshness
+- **D7 Security and Safety**
+  - Prompt Injection and Jailbreak Defense — exposure of an agent processing untrusted content; layered mitigations preventing data leakage and
+    unintended actions without breaking function
+  - Deterministic Guardrails and Least Privilege — guardrail layering, least privilege, hooks as deterministic enforcement so destructive actions
+    cannot run even under adversarial instruction
+  - API Key and Credential Handling — server-side proxying (never client embedding), workspace-scoped keys vs admin keys, environment separation,
+    rotation, access monitoring
+- **D8 Tools and MCP**
+  - Tool Design and Response Shaping — function schema, description that drives correct invocation, minimal actionable response, error handling,
+    execution side (client vs server), approval pattern, tool-set assembly for performance
+  - MCP Server Development and Integration — resources, tools, prompts; transport (stdio or HTTP); authentication; deploy and integrate
+  - Capability Mechanism Selection — built-in tools vs custom tools vs Skills vs MCP servers: where the capability lives, who maintains it,
+    how Claude discovers and invokes it
 
-Sample item style (from the guide): short realistic scenario → "which approach best fits?" with 4 options, one clearly best,
-distractors that are plausible-but-wrong (e.g. "raise temperature to stop prompt injection").
+Sample item style (Section 7 of the guide): realistic scenario with code/trace/usage detail → "Which change most directly fixes / produces the
+largest reduction / most reliably corrects…" — 4 options that are all plausible, one fixes the **cause**; distractors are partial fixes,
+symptom fixes, over-engineering, or changes that alter behavior.
 
-## Question distribution
+## Mock-exam question distribution (our course)
 
-Per 53-item exam: D1 8, D2 17, D5 9, D6 6, D7 4, D8 6, and D3+D4 = 3 (six exams have D3=2,D4=1; four exams have D3=1,D4=2).
-Across 10 exams (530): D1 80, D2 170, D3 16, D4 14, D5 90, D6 60, D7 40, D8 60.
+Per 70-item mock: D1 12, D2 14, D3 6, D4 7, D5 8, D6 10, D7 6, D8 7.
+Across 10 mocks (700): D1 120, D2 140, D3 60, D4 70, D5 80, D6 100, D7 60, D8 70. Per-skill targets: `apps/frontend/src/lib/data/ccdv/blueprint.ts`.
 
 ## Study schedule
 
-24 study days (2 h/day, 6 days/week): Days 1–14 = chapters ch00–ch14 (ch00 + ch01 share Day 1), Days 15–24 = Mock Exam 1–10.
-Source of truth: `apps/frontend/src/lib/data/ccdv/schedule.ts`.
+Days 1–15 = chapters ch00–ch15 (ch00 + ch01 share Day 1), then Mock Exam 1–10. Source of truth: `apps/frontend/src/lib/data/ccdv/schedule.ts`.

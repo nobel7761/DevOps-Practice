@@ -1,52 +1,65 @@
-# CCDV-F mock-exam question brief (for question-writing agents)
+# CCDV-F mock-exam question brief v1.1 (for question-writing agents)
 
-You write a POOL of realistic exam questions for one slice of the blueprint. A script later deals the pools into 10 mock exams
-of 53 questions, so each question must stand alone. **Questions are in English only** (the real exam has no Bangla).
-Explanations are also English.
+You write a POOL of realistic exam questions for one slice of the **v1.1 blueprint** (exam guide effective 2026-12-07). A script later deals
+all pools into 10 mock exams of **70 questions / 120 minutes** (same as the real exam), so each question must stand alone.
+**Questions and explanations are in English** (the real exam is English).
+
+The learner's goal: the mocks should be at least as hard as the real exam, so the real exam feels easy. Reports from candidates: v1.1-style
+items are **long scenarios with nearly identical options** — you must read carefully. Write that way.
 
 ## Read first
 
-1. `docs/ccdv/FACTS.md` (blueprint, skills, distribution) and `docs/ccdv/exam-guide.txt` (official skill text + 3 sample questions — copy their style).
-2. Official Anthropic docs for accuracy (platform.claude.com/docs, docs.claude.com, Claude Code docs, modelcontextprotocol.io, Anthropic engineering
-   blog). Use WebFetch/WebSearch to confirm any API/feature/limit claim you are not 100% sure of. Never invent parameters, flags or numbers.
+1. `docs/ccdv/FACTS.md` (v1.1 blueprint, the 24 skills and their official descriptions) and `docs/ccdv/exam-guide.txt`
+   (official v1.1 text; Section 7 has 3 sample items — copy their style and depth, never their content).
+2. The old v1.0 pool files in `apps/frontend/src/lib/data/ccdv/question-pools/` (d1-agents, d2a, d2b, d5, d6-d4, d7-d3, d8). They use v1.0 skill
+   names. You MAY reuse a good old question: re-tag it to the right v1.1 skill, update facts, and usually lengthen/harden it. Drop questions on
+   topics v1.1 removed (requirements gathering, systems life cycle theory, async/refactoring/version-control theory, websockets, named
+   third-party frameworks).
+3. Official docs for accuracy (platform.claude.com/docs, code.claude.com/docs, modelcontextprotocol.io, Anthropic engineering blog). Use
+   WebFetch/WebSearch to confirm any API/feature/limit claim you are not 100% sure of. Never invent parameters, flags, event names or numbers.
    If a fact is version-dependent or uncertain, do not build a question on it.
 
-## Question style (match the real exam)
+## Question style (v1.1)
 
-- Scenario-first: 2–5 sentences describing a realistic engineering situation, then one clear ask ("Which approach best fits?", "What is the most likely
-  cause?", "Which TWO changes ...?"). Test **judgment/tradeoffs**, not trivia or memorised numbers.
-- 4 options (A–D) for single-answer; 5 options (A–E) allowed for "Select TWO" / "Select THREE". Exactly one clearly best answer (or exactly N correct for multi-response).
-  Distractors must be plausible-but-wrong (common misconceptions, over-engineering, partial fixes, the wrong tool for the job).
-- ~20% of questions are multiple-response: question text ends with "Select TWO." (or THREE) and `answerIndexes` has that many entries.
-- No "all of the above", "none of the above", "both A and B", or options that reference other options by letter (a script reshuffles option order).
-- Vary difficulty: ~30% straightforward, ~50% moderate, ~20% hard (subtle distractors). Vary the scenario domain (support bot, document pipeline,
-  coding agent, data extraction, internal tooling, healthcare/finance-compliance, e-commerce, ...). Do not repeat the same scenario twice.
-- Each question needs a concise English `explanation` (2–5 sentences): why the correct answer is right and why the most tempting distractors are wrong.
-- No duplicates or near-duplicates inside your pool. Do not copy the three official sample questions.
+- Scenario-first, 3–7 sentences, often with a short code snippet, trace excerpt, error output, config file or usage/cost numbers. Then one ask:
+  "Which change most directly fixes the defect?", "What is the most likely cause?", "Which configuration…", "Which TWO changes…".
+  Test diagnosis and judgment, not trivia.
+- Options: 4 for single-answer; 5 allowed for select-N. All options similar in length and shape; distractors are plausible: symptom fixes,
+  partial fixes, over-engineering, a change that alters model behavior, the right fix in the wrong place, the right idea with one wrong detail.
+- ~20% multi-response: question ends with "Select TWO." (or "Select THREE.") and `answerIndexes` has exactly that many entries.
+- No "all of the above", "none of the above", "both A and B", no option referring to another option's letter (options get reshuffled).
+- Difficulty: ~25% moderate, ~50% hard, ~25% very hard (subtle one-detail differences). Vary scenario domains (support bot, document pipeline,
+  coding agent, data extraction, internal tooling, healthcare/fintech compliance, retail, enterprise SaaS). No repeated scenarios.
+- Cover corner cases: limits, interactions between features (caching + thinking, streaming + tool use, batch + caching, hooks + permissions…),
+  version differences, error semantics.
+- `explanation` (3–6 sentences): why the correct answer fixes the cause, and why each tempting distractor is wrong.
+- No duplicates or near-duplicates in your pool or with other domains' typical items. Do not copy the official samples.
 
 ## Deliverable
 
-ONE JSON file: `apps/frontend/src/lib/data/ccdv/question-pools/<poolName>.json` — an array of objects:
+ONE JSON file per assignment: `apps/frontend/src/lib/data/ccdv/question-pools/<poolName>.json` — an array of:
 
 ```
-{ "domain": 2, "skill": "Claude API Mechanics", "chapterId": "ch03",
+{ "domain": 2, "skill": "Integration Resilience", "chapterId": "ch04",
   "question": "...", "options": ["...","...","...","..."], "answerIndexes": [1], "explanation": "..." }
 ```
 
-- `domain` = blueprint domain 1–8; `skill` = the exact skill name from FACTS.md; `chapterId` = the chapter that teaches it (see map below).
-- Write with a small Python script (`json.dump(..., ensure_ascii=False, indent=2)`, run via `python3 -I`); keep the script outside the repo.
-- Hit the **exact counts per skill** given in your assignment (they follow the exam weights). Count before finishing.
-- Validate: from `apps/frontend` run
-  `source ~/.nvm/nvm.sh && nvm use 24 >/dev/null && npx vitest run src/lib/data/ccdv` and fix everything reported for your file.
+- `skill` = exact v1.1 skill name; `chapterId` from the map below. Hit the **exact count per skill** in your assignment. Count before finishing.
+- Write with a Python script (`json.dump(..., ensure_ascii=False, indent=2)`, `python3 -I`); keep the script outside the repo.
+- Validate your file: from `apps/frontend` run
+  `source ~/.nvm/nvm.sh && nvm use 24 >/dev/null && npx vitest run src/lib/data/ccdv/ccdv.test.ts -t "<poolName>.json"`.
 
-Skill → chapter map: LLM Fundamentals/Technical Fundamentals → ch01 (and ch05 for SDK/REST/websocket); Model Selection and Tradeoffs, Cost and Token
-Management → ch02; Claude API Mechanics → ch03; Understanding Requirements, Systems Life Cycle, Claude Application Design → ch04; Software Engineering
-Foundations, Configuration Management → ch05; Prompt Engineering, Output Handling → ch06; Context Engineering → ch07; Tool Implementation → ch08;
-MCP Server Development → ch09; Agentic Customization, Claude Code Operation → ch10; Agent Architecture, Agent Patterns and Frameworks → ch11;
-Agent Construction with Claude → ch12; Debugging and Error Handling → ch13; AI Application Security, Guardrails and Safe Deployment, Claude Hooks,
-Identity Secrets and Key Management → ch14.
+Skill → chapter map (v1.1):
+Generation Mechanics and Model Options → ch01 (thinking/effort items → ch02); Model Tier Selection and Release Planning, Cost Diagnosis and
+Optimization → ch02; Messages API Mechanics → ch03; Integration Resilience, Application Boundary and Surface Behavior → ch04; Configuration and
+SDLC Integration → ch05; Prompt Revision, Structured Output and Defensive Parsing → ch06; Context Management for Long-Running Sessions, Grounding
+and Source Citation → ch07; Tool Design and Response Shaping → ch08; MCP Server Development and Integration → ch09; Claude Code Operation,
+Claude Code Customization and Extension, Capability Mechanism Selection → ch10; Architecture and Runtime Selection, Agent Pattern Diagnosis →
+ch11; Agent SDK Construction and Hooks → ch12; Evaluation Design → ch13; Failure-Mode Diagnosis → ch14; Prompt Injection and Jailbreak Defense,
+Deterministic Guardrails and Least Privilege, API Key and Credential Handling → ch15.
 
 ## Hard rules
 
-- Only create your own pool file. Do not edit any other repo file. Never run git add/commit/push/reset/checkout/stash.
-- Final report (short): file written, counts per skill, any topic you avoided because the docs were unclear.
+- Only create your own pool file(s). Do not edit or delete any other repo file (the orchestrator removes the old v1.0 pools).
+  Never run git add/commit/push/reset/checkout/stash.
+- Final report (short): file written, counts per skill, multi-response count, topics avoided because the docs were unclear.

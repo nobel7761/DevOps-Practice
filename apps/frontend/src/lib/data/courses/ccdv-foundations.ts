@@ -1,5 +1,5 @@
 // "CCDV-F Prep" — our own Bangla course for the Claude Certified Developer – Foundations
-// exam. 24 study days: 14 chapter days (each day = a module, each trackable part = a
+// exam (Exam Guide v1.1). 25 study days: 15 chapter days (each day = a module, each trackable part = a
 // content item) followed by 10 full mock exams and an analytics page.
 //
 // Chapter content lives in lib/data/ccdv/chapters/<id>.json, exams in lib/data/ccdv/exams/.
@@ -20,7 +20,11 @@ import {
   examContentId,
   lessonContentId,
 } from "@/lib/data/ccdv/schedule";
-import { EXAM_COUNT, EXAM_MINUTES } from "@/lib/data/ccdv/blueprint";
+import {
+  EXAM_COUNT,
+  EXAM_ITEMS,
+  EXAM_MINUTES,
+} from "@/lib/data/ccdv/blueprint";
 
 export const CCDV_COURSE_ID = "ccdv-foundations-prep";
 
@@ -63,7 +67,7 @@ function examModule(number: number): CourseModule {
   const contents: CourseContentItem[] = [
     {
       type: "ccdv_exam",
-      title: `Mock Exam ${number} (53 প্রশ্ন · ${EXAM_MINUTES} মিনিট)`,
+      title: `Mock Exam ${number} (${EXAM_ITEMS} প্রশ্ন · ${EXAM_MINUTES} মিনিট)`,
       completed: false,
       contentId: examContentId(number),
     },
@@ -114,7 +118,7 @@ export const ccdvFoundationsCourse: CourseSummary = {
   milestones: [
     weekMilestone(1, dayModules.slice(0, 6)),
     weekMilestone(2, dayModules.slice(6, 12)),
-    weekMilestone(3, [...dayModules.slice(12, 14), ...examModules.slice(0, 4)]),
+    weekMilestone(3, [...dayModules.slice(12), ...examModules.slice(0, 4)]),
     weekMilestone(4, [...examModules.slice(4), analyticsModule()]),
   ],
 };
