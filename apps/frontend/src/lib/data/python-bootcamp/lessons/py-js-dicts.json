@@ -1,0 +1,136 @@
+{
+  "contentId": "py-js-dicts",
+  "title": "Dict (JS object-এর ভাই)",
+  "sourceUrl": "https://docs.python.org/3/tutorial/datastructures.html",
+  "oneLiner": "এই lesson শেষে তুমি dict বানাতে, নিরাপদে value পড়তে (`get`), merge করতে, loop চালাতে আর API-র nested JSON সামলাতে পারবে।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## একটা ছোট্ট গল্প দিয়ে শুরু করি\n\nতুমি NestJS-এ একটা API লিখেছ। `GET /users/1` ফেরত দেয়:\n\n```ts\nconst user = { id: 1, name: \"Nobel\", isAdmin: true };\nconsole.log(user.name);       // \"Nobel\"\nconsole.log(user.phone);      // undefined (key নেই, তবু error নেই)\n```\n\nPython-এ এই কাজের জন্য আছে **`dict`**। দেখতে JS object-এর মতোই, কিন্তু কয়েকটা বড় পার্থক্য আছে। Dict হলো একটা **ফোনবুক**: নাম (key) দিয়ে নম্বর (value) খুঁজে বের করো।\n\n```python\nuser = {\"id\": 1, \"name\": \"Nobel\", \"is_admin\": True}\nprint(user[\"name\"])    # Nobel\n```\n\nখেয়াল করো: key-গুলো **সবসময় quote-এর ভেতরে** (`\"name\"`), আর পড়তে হয় `user[\"name\"]` দিয়ে, `user.name` দিয়ে নয়। AI Engineer হিসেবে তুমি প্রতিদিন dict ব্যবহার করবে: API response, LLM-এর message (`{\"role\": \"user\", \"content\": \"...\"}`), config, সবই dict।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "compare",
+        "caption": "একই কাজ: TypeScript object বনাম Python dict",
+        "beforeTitle": "TypeScript",
+        "before": "const user = { id: 1, name: \"Nobel\" };\n\nuser.email = \"n@x.com\";\nconsole.log(user[\"name\"]);\nconsole.log(user.phone ?? \"N/A\");\ndelete user.email;\nconsole.log(\"name\" in user);\nfor (const [k, v] of Object.entries(user)) {\n  console.log(k, v);\n}",
+        "afterTitle": "Python",
+        "after": "user = {\"id\": 1, \"name\": \"Nobel\"}\n\nuser[\"email\"] = \"n@x.com\"\nprint(user[\"name\"])\nprint(user.get(\"phone\", \"N/A\"))\ndel user[\"email\"]\nprint(\"name\" in user)\nfor k, v in user.items():\n    print(k, v)"
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Dict বানানো, পড়া আর বদলানো\n\n```python\nproduct = {\"sku\": \"A-100\", \"price\": 250, \"stock\": 12}\n\nproduct[\"price\"] = 300          # বদলানো\nproduct[\"discount\"] = 10        # নতুন key যোগ\nprint(len(product))             # 4\nprint(product)                  # {'sku': 'A-100', 'price': 300, 'stock': 12, 'discount': 10}\n```\n\n| কাজ | TypeScript | Python |\n|---|---|---|\n| বানানো | `{ a: 1 }` | `{\"a\": 1}` |\n| পড়া | `obj.a` বা `obj[\"a\"]` | `d[\"a\"]` (শুধু এই উপায়) |\n| key আছে কিনা | `\"a\" in obj` | `\"a\" in d` |\n| key মুছে ফেলা | `delete obj.a` | `del d[\"a\"]` |\n| key-এর সংখ্যা | `Object.keys(obj).length` | `len(d)` |\n| ফাঁকা বানানো | `{}` | `{}` |\n\n**Key কেমন হতে পারে?** JS-এ key সবসময় string (বা Symbol)। Python-এ key হতে পারে যেকোনো **hashable** value: `str`, `int`, `tuple`, `bool`। কিন্তু `list` বা `dict` key হতে পারে না, কারণ ওগুলো বদলানো যায় (mutable):\n\n```python\nscores = {1: \"gold\", 2: \"silver\"}      # int key, ঠিক আছে\nbad = {[1, 2]: \"x\"}                    # TypeError: unhashable type: 'list'\n```\n\nDict বানানোর আরেকটা উপায় আছে, `dict(name=\"Nobel\", age=30)`, কিন্তু literal `{...}` সবচেয়ে বেশি চলে।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## key না থাকলে কী হয়: `d[\"k\"]` বনাম `d.get(\"k\")`\n\nএটাই JS developer-দের সবচেয়ে বড় ধাক্কা। JS চুপচাপ `undefined` দেয়। Python **চিৎকার করে**:\n\n```python\nuser = {\"name\": \"Nobel\"}\nprint(user[\"phone\"])      # KeyError: 'phone'\n```\n\nPython-এর দর্শন: \"ভুল হলে লুকিয়ে রেখো না।\" তাই key নিশ্চিত না হলে `.get()` ব্যবহার করো:\n\n```python\nprint(user.get(\"phone\"))            # None (error নেই)\nprint(user.get(\"phone\", \"N/A\"))     # N/A  (default value)\n```\n\n| | JavaScript | Python |\n|---|---|---|\n| key নেই, error চাই | (সরাসরি নেই) | `d[\"k\"]` → `KeyError` |\n| key নেই, ফাঁকা চাই | `obj.k` → `undefined` | `d.get(\"k\")` → `None` |\n| key নেই, default চাই | `obj.k ?? \"N/A\"` | `d.get(\"k\", \"N/A\")` |\n\n**সূক্ষ্ম পার্থক্য:** `get`-এর default শুধু তখনই কাজ করে যখন **key-ই নেই**। key আছে কিন্তু value `None`, তখন `None`-ই ফেরত আসে। JS-এর `??` কিন্তু `null`-ও ধরে।\n\n```python\nd = {\"nick\": None}\nprint(d.get(\"nick\", \"anon\"))        # None  (key আছে, তাই default আসে না)\nprint(d.get(\"nick\") or \"anon\")      # anon  (None ফাঁকা বলে `or` দিয়ে ধরা গেল)\n```\n\n### `setdefault`: নেই হলে বসিয়ে দাও\n\n`d.setdefault(key, default)` key থাকলে তার value দেয়। না থাকলে `default` বসিয়ে সেটাই ফেরত দেয়। গ্রুপ করার সময় দারুণ কাজে লাগে:\n\n```python\ngroups = {}\nfor name, role in [(\"Rina\", \"admin\"), (\"Karim\", \"user\"), (\"Sumi\", \"admin\")]:\n    groups.setdefault(role, []).append(name)\nprint(groups)    # {'admin': ['Rina', 'Sumi'], 'user': ['Karim']}\n```"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Merge, update, pop আর delete\n\n```python\ndefaults = {\"model\": \"gpt-4o-mini\", \"temperature\": 0.7}\noverride = {\"temperature\": 0.2, \"max_tokens\": 500}\n\n# JS: { ...defaults, ...override }\nmerged = defaults | override\nprint(merged)\n# {'model': 'gpt-4o-mini', 'temperature': 0.2, 'max_tokens': 500}\n```\n\nএকই key দুই dict-এ থাকলে **ডান দিকেরটা জেতে**, ঠিক JS spread-এর মতো। `|` দিয়ে নতুন dict তৈরি হয়, আগেরগুলো বদলায় না।\n\nআগের dict-টাই বদলাতে চাইলে:\n\n```python\nconfig = {\"debug\": False}\nconfig.update({\"debug\": True, \"port\": 8000})   # JS: Object.assign(config, {...})\nconfig |= {\"port\": 9000}                       # একই কাজ, ছোট করে\nprint(config)    # {'debug': True, 'port': 9000}\n```\n\nমোছার দুটো উপায়:\n\n```python\nuser = {\"id\": 1, \"name\": \"Nobel\", \"temp\": \"x\"}\n\nremoved = user.pop(\"temp\")            # মুছে value ফেরত দেয়: \"x\"\nuser.pop(\"nothing\", None)             # key না থাকলে default, তাই error নেই\ndel user[\"id\"]                        # শুধু মোছে; key না থাকলে KeyError\nprint(user)    # {'name': 'Nobel'}\n```\n\nকখন কোনটা? **value টা লাগলে `pop`**, শুধু ফেলে দিতে চাইলে `del`। দুটোতেই key না থাকলে সাবধান: `pop(key)` আর `del d[key]` দুটোই `KeyError` দেয়। নিরাপদ করতে `pop(key, None)`।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## keys, values, items আর loop\n\n```python\nstock = {\"apple\": 5, \"mango\": 0, \"banana\": 12}\n\nprint(list(stock.keys()))      # ['apple', 'mango', 'banana']\nprint(list(stock.values()))    # [5, 0, 12]\nprint(list(stock.items()))     # [('apple', 5), ('mango', 0), ('banana', 12)]\n\nfor fruit in stock:                    # শুধু dict লিখলে key পাওয়া যায়\n    print(fruit)\n\nfor fruit, qty in stock.items():       # JS: Object.entries(stock)\n    print(f\"{fruit}: {qty}\")\n```\n\n| কাজ | JavaScript | Python |\n|---|---|---|\n| সব key | `Object.keys(o)` | `d.keys()` |\n| সব value | `Object.values(o)` | `d.values()` |\n| key-value জোড়া | `Object.entries(o)` | `d.items()` |\n\n`keys()`, `values()`, `items()` সরাসরি list নয়, এগুলো dict-এর সাথে **জীবন্ত view**। list চাইলে `list(...)` দিয়ে মুড়ে নাও।\n\n**Insertion order:** Python 3.7 থেকে dict-এ key যে ক্রমে ঢুকিয়েছ সেই ক্রমেই থাকে (language-এর গ্যারান্টি)। তাই LLM-এর message বা JSON-এর field-এর ক্রম নিয়ে চিন্তা নেই।\n\n> Loop চলার সময় dict-এ key যোগ বা মুছলে `RuntimeError: dictionary changed size during iteration` আসে। দরকার হলে `list(d.items())` দিয়ে কপির ওপর loop চালাও।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Nested dict আর JSON\n\nAPI-র response মানেই nested dict আর list:\n\n```python\nresponse = {\n    \"status\": \"ok\",\n    \"data\": {\n        \"user\": {\"id\": 7, \"name\": \"Rina\", \"tags\": [\"pro\", \"beta\"]},\n        \"usage\": {\"prompt_tokens\": 120, \"completion_tokens\": 80},\n    },\n}\n\nprint(response[\"data\"][\"user\"][\"tags\"][0])      # pro\ntotal = response[\"data\"][\"usage\"][\"prompt_tokens\"] + response[\"data\"][\"usage\"][\"completion_tokens\"]\nprint(total)                                    # 200\n```\n\nকোনো স্তরে key না-ও থাকতে পারলে JS-এ লিখতে `response.data?.user?.age`। Python-এ `?.` নেই, তাই `get` চেইন করো, প্রতিবার ফাঁকা `{}` default দিয়ে:\n\n```python\nage = response.get(\"data\", {}).get(\"user\", {}).get(\"age\")\nprint(age)    # None\n```\n\n### JSON এর সাথে dict: `json` module\n\n```python\nimport json\n\ntext = '{\"id\": 7, \"name\": \"রিনা\", \"active\": true, \"manager\": null}'\ndata = json.loads(text)          # string → dict   (JS: JSON.parse)\nprint(data[\"active\"])            # True  (JSON-এর true হয়ে গেল Python-এর True)\nprint(data[\"manager\"])           # None\n\nout = json.dumps(data, ensure_ascii=False, indent=2)   # dict → string (JS: JSON.stringify)\nprint(out)\n```\n\nমনে রাখার উপায়: `loads` = string থেকে dict, `dumps` = dict থেকে string (নামের `s` মানে string)। JSON-এর `true/false/null` Python-এ `True/False/None` হয়ে যায়। আর বাংলা লেখা সুন্দর রাখতে `ensure_ascii=False` দিতে হয়, নইলে `\\u09b0...` আসে।"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "JS developer-দের সাধারণ ভুল",
+      "markdown": "- `user.name` লেখা → Python dict-এ `AttributeError`। লিখতে হবে `user[\"name\"]`।\n- Key-তে quote না দেওয়া: `{name: \"x\"}` Python-এ `name` নামের **variable**-এর মান key বানায়, `NameError` হবে। লিখো `{\"name\": \"x\"}`।\n- `d[\"k\"]` দিয়ে সন্দেহজনক key পড়া → `KeyError`। অনিশ্চিত হলে `d.get(\"k\")`।\n- ধরে নেওয়া `get(\"k\", default)` `None` value-ও ধরে। ধরে না, key থাকলে `None`-ই আসে।\n- `a | b` ভেবে a বদলে গেছে → `|` নতুন dict দেয়। a বদলাতে `a |= b` বা `a.update(b)`।\n- Loop চলার সময় সেই dict-ই বদলানো → `RuntimeError`।\n- `{}` লিখলে খালি **dict** হয়। খালি set বানাতে `set()` লাগে (পরের lesson-এ দেখব)।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "API response থেকে নিরাপদে value বের করার রাস্তা",
+        "steps": [
+          {
+            "title": "response পাও",
+            "body": "`resp = json.loads(text)` দিয়ে string থেকে dict বানাও।"
+          },
+          {
+            "title": "নিশ্চিত key হলে সরাসরি",
+            "body": "`resp[\"status\"]`। না থাকা মানে সত্যিকারের bug, তাই `KeyError` আসুক।"
+          },
+          {
+            "title": "ঐচ্ছিক key হলে get",
+            "body": "`resp.get(\"error\")` বা `resp.get(\"retries\", 3)`। key না থাকলে `None` বা default।"
+          },
+          {
+            "title": "গভীরে গেলে get চেইন",
+            "body": "`resp.get(\"data\", {}).get(\"user\", {}).get(\"age\")`। প্রতি স্তরে `{}` default দাও।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\nপ্রথমে নিজে চেষ্টা করো, তারপর নিচে সমাধান মিলিয়ে নাও।\n\n1. **(সহজ)** `{\"id\": 1, \"name\": \"Rina\", \"age\": 28}` নামের `user` dict বানাও। `name` print করো, তারপর `email` key যোগ করো `\"rina@x.com\"` দিয়ে।\n2. **(সহজ)** একই `user` থেকে `phone` key পড়ার চেষ্টা করো এমনভাবে যাতে error না হয় আর ফল হয় `\"unknown\"`।\n3. **(সহজ)** `prices = {\"tea\": 10, \"coffee\": 25, \"juice\": 30}`। সব `key: value` লাইন প্রতিটা আলাদা লাইনে print করো।\n4. **(মাঝারি)** `base = {\"retries\": 3, \"timeout\": 30}` আর `custom = {\"timeout\": 60, \"verbose\": True}` merge করো যাতে `custom` জেতে। `base` যেন না বদলায়।\n5. **(মাঝারি)** `text = \"to be or not to be\"`। প্রতিটা শব্দ কতবার এসেছে তার dict বানাও (`get` দিয়ে)।\n6. **(মাঝারি)** `orders = [(\"Rina\", 500), (\"Karim\", 300), (\"Rina\", 200)]`। প্রতি ক্রেতার মোট টাকার dict বানাও।\n7. **(চ্যালেঞ্জ)** `{\"data\": {\"user\": {\"name\": \"Rina\"}}}` থেকে `data.user.age` নিরাপদে পড়ো (না থাকলে `-1`)। তারপর `user`-এর `name` বড় হাতের অক্ষরে করে নতুন dict-এ রাখো।\n8. **(চ্যালেঞ্জ)** এই JSON string থেকে সব item-এর `qty * price` যোগ করে মোট দাম বের করো: `'{\"items\": [{\"qty\": 2, \"price\": 150}, {\"qty\": 1, \"price\": 400}]}'`। তারপর পুরো dict আবার সুন্দর (indent=2) JSON string-এ print করো।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n```python\n# 1\nuser = {\"id\": 1, \"name\": \"Rina\", \"age\": 28}\nprint(user[\"name\"])                 # Rina\nuser[\"email\"] = \"rina@x.com\"\n\n# 2\nprint(user.get(\"phone\", \"unknown\"))   # unknown\n\n# 3\nprices = {\"tea\": 10, \"coffee\": 25, \"juice\": 30}\nfor item, price in prices.items():\n    print(f\"{item}: {price}\")\n# tea: 10\n# coffee: 25\n# juice: 30\n\n# 4\nbase = {\"retries\": 3, \"timeout\": 30}\ncustom = {\"timeout\": 60, \"verbose\": True}\nmerged = base | custom\nprint(merged)   # {'retries': 3, 'timeout': 60, 'verbose': True}\nprint(base)     # {'retries': 3, 'timeout': 30}\n\n# 5\ntext = \"to be or not to be\"\ncounts = {}\nfor word in text.split():\n    counts[word] = counts.get(word, 0) + 1\nprint(counts)   # {'to': 2, 'be': 2, 'or': 1, 'not': 1}\n\n# 6\norders = [(\"Rina\", 500), (\"Karim\", 300), (\"Rina\", 200)]\ntotals = {}\nfor customer, amount in orders:\n    totals[customer] = totals.get(customer, 0) + amount\nprint(totals)   # {'Rina': 700, 'Karim': 300}\n\n# 7\npayload = {\"data\": {\"user\": {\"name\": \"Rina\"}}}\nage = payload.get(\"data\", {}).get(\"user\", {}).get(\"age\", -1)\nprint(age)      # -1\nshout = {\"name\": payload[\"data\"][\"user\"][\"name\"].upper()}\nprint(shout)    # {'name': 'RINA'}\n\n# 8\nimport json\nraw = '{\"items\": [{\"qty\": 2, \"price\": 150}, {\"qty\": 1, \"price\": 400}]}'\ndata = json.loads(raw)\ntotal = 0\nfor item in data[\"items\"]:\n    total += item[\"qty\"] * item[\"price\"]\nprint(total)    # 700\nprint(json.dumps(data, ensure_ascii=False, indent=2))\n# {\n#   \"items\": [\n#     {\n#       \"qty\": 2,\n#       \"price\": 150\n#     },\n#     {\n#       \"qty\": 1,\n#       \"price\": 400\n#     }\n#   ]\n# }\n```"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "`user = {\"name\": \"Rina\"}` হলে `user[\"phone\"]` কী করবে?",
+      "options": [
+        "`None` ফেরত দেবে",
+        "`undefined` ফেরত দেবে",
+        "`KeyError` দেবে",
+        "খালি string `\"\"` দেবে"
+      ],
+      "answerIndex": 2,
+      "explanation": "Python-এ নেই এমন key `[]` দিয়ে পড়লে `KeyError`। নিরাপদ উপায় `.get()`।"
+    },
+    {
+      "question": "`d.get(\"k\", 0)`-এর default কখন কাজ করে?",
+      "options": [
+        "যখন key আছে আর value `None`",
+        "যখন key dict-এ নেই",
+        "সবসময়, key থাকুক বা না থাকুক",
+        "শুধু যখন value `0` হয়"
+      ],
+      "answerIndex": 1,
+      "explanation": "Default শুধু key-ই না থাকলে আসে। key থাকলে (এমনকি `None` হলেও) সেই value-ই আসে।"
+    },
+    {
+      "question": "`{\"a\": 1, \"b\": 2} | {\"b\": 9}`-এর ফল কী?",
+      "options": [
+        "`{'a': 1, 'b': 2}`",
+        "`{'b': 9}`",
+        "`{'a': 1, 'b': 9}`",
+        "`TypeError`"
+      ],
+      "answerIndex": 2,
+      "explanation": "`|` দিয়ে merge হয় আর ডান দিকের value জেতে, JS-এর `{...a, ...b}`-এর মতো।"
+    },
+    {
+      "question": "কোনটা dict-এর key হতে পারে না?",
+      "options": ["`\"name\"`", "`42`", "`(1, 2)`", "`[1, 2]`"],
+      "answerIndex": 3,
+      "explanation": "Key অবশ্যই hashable হতে হয়। `list` mutable, তাই `unhashable type` TypeError।"
+    },
+    {
+      "question": "JS-এর `Object.entries(obj)`-এর Python সমতুল্য কী?",
+      "options": ["`d.entries()`", "`d.keys()`", "`d.items()`", "`list(d)`"],
+      "answerIndex": 2,
+      "explanation": "`d.items()` key-value জোড়া দেয়, যা `for k, v in d.items()` দিয়ে loop করা হয়।"
+    }
+  ],
+  "recap": [
+    "Dict হলো JS object-এর মতো, কিন্তু key-তে quote লাগে আর পড়তে হয় `d[\"key\"]` দিয়ে (`d.key` নয়)।",
+    "`d[\"k\"]` key না থাকলে `KeyError` দেয়। নিরাপদ উপায় `d.get(\"k\", default)`, যা শুধু key না থাকলেই default দেয়।",
+    "Merge করো `a | b` (ডান জেতে, নতুন dict), বদলাতে `a.update(b)` বা `a |= b`। মুছতে `pop` (value পাও) বা `del`।",
+    "`keys()`, `values()`, `items()` দিয়ে loop করো। Insertion order সবসময় বজায় থাকে।",
+    "Nested API response-এ `get` চেইন করো, আর JSON-এর জন্য `json.loads` / `json.dumps` ব্যবহার করো।"
+  ]
+}

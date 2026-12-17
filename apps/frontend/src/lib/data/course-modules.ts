@@ -10,6 +10,10 @@ import {
   CCDV_COURSE_ID,
   ccdvFoundationsCourse,
 } from "./courses/ccdv-foundations";
+import {
+  PYTHON_BOOTCAMP_COURSE_ID,
+  pythonBootcampCourse,
+} from "./courses/python-bootcamp-js";
 
 export type CourseContentType =
   | "lab"
@@ -98,6 +102,7 @@ function getSearchableCourses(): { courseId: string; course: CourseSummary }[] {
     },
     { courseId: HERMES_COURSE_ID, course: hermesAgentMasteryCourse },
     { courseId: CCDV_COURSE_ID, course: ccdvFoundationsCourse },
+    { courseId: PYTHON_BOOTCAMP_COURSE_ID, course: pythonBootcampCourse },
   ];
 }
 

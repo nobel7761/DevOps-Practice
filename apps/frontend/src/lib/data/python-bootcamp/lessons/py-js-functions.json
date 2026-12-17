@@ -1,0 +1,128 @@
+{
+  "contentId": "py-js-functions",
+  "title": "Function: default, *args, **kwargs, lambda",
+  "sourceUrl": "https://docs.python.org/3/tutorial/controlflow.html",
+  "oneLiner": "এই lesson শেষে তুমি `def` দিয়ে function লিখতে পারবে, default আর keyword argument, `*args`/`**kwargs` ও lambda ব্যবহার করবে, আর mutable default-এর ফাঁদ এড়াবে।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## একটা ছোট্ট গল্প দিয়ে শুরু করি\n\nতুমি LLM API-তে prompt পাঠানোর একটা helper লিখছ। TypeScript-এ:\n\n```ts\nfunction ask(prompt: string, temperature = 0.7): string {\n  return `[${temperature}] ${prompt}`;\n}\n```\n\nPython-এ লিখলে:\n\n```python\ndef ask(prompt, temperature=0.7):\n    return f\"[{temperature}] {prompt}\"\n```\n\n`function` এর বদলে `def`, `{ }` এর বদলে কোলন আর indentation, আর type লেখা ঐচ্ছিক। default value আগের মতোই `=` দিয়ে।\n\nভাবো function একটা **রেসিপি কার্ড**। উপরে নাম আর উপকরণের তালিকা (parameter), নিচে ধাপগুলো (body), শেষে `return` দিয়ে রান্না করা পদটা তুলে দেওয়া। `return` না থাকলে রেসিপি শেষ হয় কিন্তু প্লেটে কিছু আসে না, মানে `None` ফেরত যায়।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "compare",
+        "caption": "একই কাজ: TypeScript বনাম Python",
+        "beforeTitle": "TypeScript",
+        "before": "function ask(prompt: string, temperature = 0.7) {\n  return `[${temperature}] ${prompt}`;\n}\n\nask(\"hi\", 0.2);\n\nfunction total(...nums: number[]) {\n  return nums.reduce((a, b) => a + b, 0);\n}\ntotal(...[1, 2, 3]);\n\nconst double = (x: number) => x * 2;",
+        "afterTitle": "Python",
+        "after": "def ask(prompt, temperature=0.7):\n    return f\"[{temperature}] {prompt}\"\n\nask(\"hi\", temperature=0.2)\n\ndef total(*nums):\n    return sum(nums)\n\ntotal(*[1, 2, 3])\n\ndouble = lambda x: x * 2"
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## def, return, default আর keyword argument\n\n```python\ndef greet(name):\n    return f\"Hello, {name}!\"\n\nprint(greet(\"Nobel\"))     # Hello, Nobel!\n```\n\n**return না থাকলে `None` ফেরত যায়।** JS-এ `undefined`, Python-এ `None`:\n\n```python\ndef log(msg):\n    print(msg)\n\nprint(log(\"hi\"))   # hi  তারপর  None\n```\n\n### Default parameter\n\n```python\ndef total_price(price, qty=1, tax=0.0):\n    return round(price * qty * (1 + tax), 2)\n\ntotal_price(100)            # 100.0\ntotal_price(100, 3)         # 300.0\ntotal_price(100, tax=0.15)  # 115.0   <- keyword argument, নাম দিয়ে পাঠানো\ntotal_price(qty=2, price=50)  # 100.0  <- keyword হলে ক্রম বদলালেও চলে\n```\n\nJS-এ নাম দিয়ে argument পাঠাতে object destructuring (`fn({ tax: 0.15 })`) লাগে। **Python-এ প্রতিটা parameter-ই নাম দিয়ে পাঠানো যায়**, আলাদা কিছু লাগে না। নিয়ম: default-ওয়ালা parameter থাকবে default-ছাড়াদের পরে।\n\n### Mutable default-এর ফাঁদ\n\nএটা Python-এর সবচেয়ে বিখ্যাত bug-গুলোর একটা:\n\n```python\ndef add_tag(tag, tags=[]):      # বিপজ্জনক!\n    tags.append(tag)\n    return tags\n\nprint(add_tag(\"a\"))   # ['a']\nprint(add_tag(\"b\"))   # ['a', 'b']  <- ফাঁকা list-এর বদলে আগেরটা আবার এল!\n```\n\nকেন? default value **function বানানোর সময় একবারই** তৈরি হয়, প্রতি call-এ নতুন হয় না। তাই একই list বারবার ব্যবহার হয়। JS-এ default প্রতি call-এ নতুন করে হিসাব হয়, তাই সেখানে এই সমস্যা নেই।\n\nসমাধান: default দাও `None`, ভেতরে নতুন বানাও।\n\n```python\ndef add_tag(tag, tags=None):\n    if tags is None:\n        tags = []\n    tags.append(tag)\n    return tags\n\nprint(add_tag(\"a\"))   # ['a']\nprint(add_tag(\"b\"))   # ['b']\n```\n\nনিয়ম: default হিসেবে `[]`, `{}` বা `set()` কখনো সরাসরি দিও না।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## *args আর **kwargs\n\nJS-এ `...rest` আর `...spread`। Python-এ এর দুটো রূপ: `*` (positional) আর `**` (keyword)।\n\n| কাজ | JavaScript | Python |\n|---|---|---|\n| বাকি positional argument জমানো | `function f(...nums)` | `def f(*nums):` (`nums` একটা tuple) |\n| বাকি keyword argument জমানো | object parameter `opts` | `def f(**opts):` (`opts` একটা dict) |\n| list খুলে argument দেওয়া | `f(...arr)` | `f(*arr)` |\n| object খুলে named argument দেওয়া | `f({ ...obj })` | `f(**d)` |\n\n```python\ndef total(*nums):\n    return sum(nums)\n\nprint(total(1, 2, 3))   # 6\nprint(total())          # 0\n\ndef show(**opts):\n    for key, value in opts.items():\n        print(key, value)\n\nshow(model=\"gpt\", temperature=0.2)\n# model gpt\n# temperature 0.2\n```\n\nখোলার দিকটা:\n\n```python\nnums = [1, 2, 3]\nprint(total(*nums))        # 6, মানে total(1, 2, 3)\n\ncfg = {\"temperature\": 0.5}\n\ndef call(prompt, **kwargs):\n    return {\"prompt\": prompt, **kwargs}    # dict মেলাতেও ** চলে (JS-এর { ...a, ...b })\n\nprint(call(\"x\", **cfg))    # {'prompt': 'x', 'temperature': 0.5}\n```\n\n`args` আর `kwargs` শুধু প্রথাগত নাম, `*` আর `**` আসল জিনিস। AI/LLM library-তে `**kwargs` সবখানে দেখবে, কারণ extra option-গুলো সোজা অন্য function-এ পাঠিয়ে দেওয়া যায়।\n\n### সবকিছু একসাথে, আর `*` / `/`\n\nparameter-এর সঠিক ক্রম: সাধারণ, `*args`, keyword-only, `**kwargs`।\n\n```python\ndef build_prompt(task, *examples, tone=\"formal\", **meta):\n    ...\n```\n\n`*` একা বসালে তার পরের parameter-গুলো **শুধু নাম দিয়ে** পাঠানো যায় (keyword-only)। flag-জাতীয় argument-এর জন্য ভালো:\n\n```python\ndef connect(host, *, port=80, tls=False):\n    return f\"{host}:{port} tls={tls}\"\n\nconnect(\"a.com\", port=443, tls=True)   # ঠিক\nconnect(\"a.com\", 443)                  # TypeError: connect() takes 1 positional argument but 2 were given\n```\n\n`/` বসালে তার **আগের** parameter-গুলো শুধু position দিয়ে পাঠানো যায় (positional-only)। এটা কম লাগে, library লেখকরা বেশি ব্যবহার করেন:\n\n```python\ndef area(w, h, /):\n    return w * h\n\narea(2, 3)         # 6\narea(w=2, h=3)     # TypeError\n```"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## lambda, function-কে value হিসেবে, docstring আর scope\n\n### lambda: নামহীন ছোট function\n\n```ts\nconst double = (x: number) => x * 2;\n```\n\n```python\ndouble = lambda x: x * 2\nprint(double(4))    # 8\n```\n\n**lambda-তে শুধু একটা expression চলে।** statement, `return`, একাধিক লাইন চলে না। বড় logic হলে `def` লেখো। সবচেয়ে বেশি কাজে লাগে `key=` দিয়ে sort করার সময়:\n\n```python\norders = [{\"id\": 1, \"total\": 50}, {\"id\": 2, \"total\": 20}, {\"id\": 3, \"total\": 90}]\n\nby_total = sorted(orders, key=lambda o: o[\"total\"])\n# id অনুযায়ী ক্রম: 2, 1, 3\n```\n\nJS-এর arrow function-এর সাথে পার্থক্য: arrow function-এ `{ }` দিয়ে একাধিক statement লেখা যায়, Python-এর lambda-তে যায় না।\n\n### function হলো value\n\nPython-এও function একটা সাধারণ value। variable-এ রাখা যায়, argument হিসেবে পাঠানো যায়, return করা যায়।\n\n```python\ndef apply(fn, value):\n    return fn(value)\n\nprint(apply(str.upper, \"abc\"))        # ABC\nprint(apply(lambda x: x + 1, 1))      # 2\nprint(list(map(lambda x: x * 2, [1, 2, 3])))   # [2, 4, 6]\n```\n\n(`map` আছে, তবে Python-এ `[x * 2 for x in nums]` comprehension বেশি প্রচলিত। সেটা পরের lesson-এ।)\n\n### একাধিক value return, docstring\n\n```python\ndef stats(nums):\n    return min(nums), max(nums), sum(nums) / len(nums)\n\nlo, hi, avg = stats([4, 8, 6])\nprint(lo, hi, avg)       # 4 8 6.0\n```\n\nআসলে একটা tuple ফেরত যাচ্ছে আর বাঁ দিকে unpack হচ্ছে। JS-এ এর জন্য array বা object লাগত।\n\nfunction-এর ঠিক নিচের প্রথম string-টা **docstring**। JS-এর JSDoc-এর মতো, তবে এটা সত্যিকারের string, যা `help()` আর IDE-ও দেখায়:\n\n```python\ndef square(x):\n    \"\"\"x এর বর্গ ফেরত দেয়।\"\"\"\n    return x * x\n\nprint(square.__doc__)    # x এর বর্গ ফেরত দেয়।\n```\n\n### Scope আর global (সংক্ষেপে)\n\nfunction-এর ভেতরে বানানো variable শুধু ভেতরেই থাকে। বাইরের variable **পড়া** যায়, কিন্তু function-এর ভেতরে তাতে `=` দিলে নতুন local variable তৈরি হয়:\n\n```python\ncounter = 0\n\ndef inc():\n    global counter     # বলে দাও: বাইরের counter-টাই বদলাতে চাই\n    counter += 1\n\ninc(); inc()\nprint(counter)    # 2\n```\n\n`global` ছাড়া `counter += 1` লিখলে `UnboundLocalError` হয়। বাস্তবে `global` যতটা পারো এড়িয়ে চলো, বরং value argument হিসেবে নাও আর return করো।"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "JS developer-দের সাধারণ ভুল",
+      "markdown": "- `function` / `=>` লেখা → Python-এ `def` বা `lambda`। `{ }` বা `;` নেই।\n- `def f(tags=[])` বা `def f(opts={})` লেখা → mutable default-এর ফাঁদ। `None` দাও।\n- `return` ভুলে যাওয়া → function `None` ফেরত দেয়, আর পরে `TypeError: 'NoneType' ...` অদ্ভুত error আসে।\n- `f(a=1, 2)` (keyword-এর পরে positional) → `SyntaxError`। positional আগে, keyword পরে।\n- default-ওয়ালা parameter আগে, default-ছাড়া পরে (`def f(a=1, b)`) → `SyntaxError`।\n- ভেবে বসা যে lambda-তে একাধিক লাইন লেখা যায় → যায় না। `def` ব্যবহার করো।\n- `*args` কে list ভাবা → এটা **tuple**। `**kwargs` একটা **dict**।\n- function-এর ভেতরে outer variable বদলাতে গিয়ে `UnboundLocalError` → `global` লাগবে, অথবা ভালো হয় return করলে।\n- `f(*args)` আর `f(args)` গুলিয়ে ফেলা। `*` ছাড়া পুরো list একটাই argument হয়ে যায়।\n- function-কে call না করে শুধু নাম লেখা (`log` বনাম `log(\"hi\")`)। নাম লিখলে function-টাই value, call হয় না। এটা JS-এর মতোই, তাই সাবধান।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "function call-এর argument কীভাবে parameter-এ বসে",
+        "steps": [
+          {
+            "title": "positional argument আগে বসে",
+            "body": "`total_price(100, 3)`-এ `100` যায় `price`-এ, `3` যায় `qty`-এ, ক্রম অনুযায়ী।"
+          },
+          {
+            "title": "keyword argument নাম ধরে বসে",
+            "body": "`tax=0.15` সরাসরি `tax` parameter খুঁজে নেয়, ক্রম বদলালেও সমস্যা নেই।"
+          },
+          {
+            "title": "বাকি থাকলে default নেওয়া হয়",
+            "body": "যে parameter-এ কিছু আসেনি, তার default বসে। default না থাকলে `TypeError: missing required argument`।"
+          },
+          {
+            "title": "বাড়তি argument গেল কোথায়",
+            "body": "`*args` থাকলে extra positional জমে, `**kwargs` থাকলে extra keyword জমে। না থাকলে `TypeError`।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\nপ্রথমে নিজে চেষ্টা করো, তারপর নিচে সমাধান মিলিয়ে নাও।\n\n1. **(সহজ)** `greet(name)` function লেখো যা `\"Hello, <name>!\"` return করে। তারপর `return`-ছাড়া একটা `log(msg)` function লেখো যা শুধু print করে, আর `print(log(\"hi\"))` চালালে কী আসে দেখো।\n2. **(সহজ)** `total_price(price, qty=1, tax=0.0)` লেখো, যা `round(price * qty * (1 + tax), 2)` return করে। চারভাবে call করো: শুধু price, price+qty, price+keyword `tax`, আর ক্রম উল্টে সব keyword দিয়ে।\n3. **(মাঝারি)** নিচের function-এ bug আছে। কেন দুবার call করলে `['a', 'b']` আসে? ঠিক করো:\n   `def add_tag(tag, tags=[]): tags.append(tag); return tags`\n4. **(মাঝারি)** `total(*nums)` লেখো, যা সব সংখ্যার যোগফল দেয় (কিছু না দিলে `0`)। তারপর `nums = [1, 2, 3]` list-টা `*` দিয়ে খুলে পাঠাও।\n5. **(মাঝারি)** `call(prompt, **kwargs)` লেখো যা `{\"prompt\": prompt, ...kwargs-এর সব}` dict return করে। `call(\"hi\", temperature=0.7, max_tokens=100)` আর `cfg = {\"temperature\": 0.5}` দিয়ে `call(\"x\", **cfg)` চালাও।\n6. **(মাঝারি)** `connect(host, *, port=80, tls=False)` লেখো যা `\"host:port tls=...\"` string দেয়। `connect(\"a.com\", 443)` কেন error দেয়, আর কীভাবে ঠিক করবে?\n7. **(চ্যালেঞ্জ)** `orders = [{\"id\": 1, \"total\": 50}, {\"id\": 2, \"total\": 20}, {\"id\": 3, \"total\": 90}]`। `lambda` আর `sorted(..., key=...)` দিয়ে `total` অনুযায়ী ছোট থেকে বড় সাজাও। তারপর সবচেয়ে বড় total-ওয়ালা order-এর `id` বের করো (`reverse=True` দিয়ে)।\n8. **(চ্যালেঞ্জ)** `build_prompt(task, *examples, tone=\"formal\", **meta)` লেখো। output হবে লাইন ধরে: `Task: ...`, `Tone: ...`, প্রতিটা example-এর জন্য `Example <n>: ...` (১ থেকে), আর বাকি `meta` থেকে `key=value`। `\"\\n\".join(lines)` দিয়ে জোড়া দিয়ে print করো।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n```python\n# 1\ndef greet(name):\n    return f\"Hello, {name}!\"\n\nprint(greet(\"Nobel\"))   # Hello, Nobel!\n\ndef log(msg):\n    print(msg)\n\nprint(log(\"hi\"))\n# hi\n# None   (log-এ return নেই, তাই None)\n\n# 2\ndef total_price(price, qty=1, tax=0.0):\n    return round(price * qty * (1 + tax), 2)\n\nprint(total_price(100))                # 100.0\nprint(total_price(100, 3))             # 300.0\nprint(total_price(100, tax=0.15))      # 115.0\nprint(total_price(qty=2, price=50))    # 100.0\n\n# 3\n# bug: default list function বানানোর সময় একবারই তৈরি হয়, তাই call-গুলোর মধ্যে ভাগ হয়।\ndef add_tag(tag, tags=None):\n    if tags is None:\n        tags = []\n    tags.append(tag)\n    return tags\n\nprint(add_tag(\"a\"), add_tag(\"b\"))   # ['a'] ['b']\n\n# 4\ndef total(*nums):\n    return sum(nums)\n\nprint(total(1, 2, 3), total())   # 6 0\nnums = [1, 2, 3]\nprint(total(*nums))              # 6\n\n# 5\ndef call(prompt, **kwargs):\n    return {\"prompt\": prompt, **kwargs}\n\nprint(call(\"hi\", temperature=0.7, max_tokens=100))\n# {'prompt': 'hi', 'temperature': 0.7, 'max_tokens': 100}\ncfg = {\"temperature\": 0.5}\nprint(call(\"x\", **cfg))\n# {'prompt': 'x', 'temperature': 0.5}\n\n# 6\ndef connect(host, *, port=80, tls=False):\n    return f\"{host}:{port} tls={tls}\"\n\nprint(connect(\"a.com\", port=443, tls=True))   # a.com:443 tls=True\n# connect(\"a.com\", 443) -> TypeError: connect() takes 1 positional argument but 2 were given\n# কারণ `*`-এর পরের parameter শুধু নাম দিয়ে পাঠানো যায়: connect(\"a.com\", port=443)\n\n# 7\norders = [{\"id\": 1, \"total\": 50}, {\"id\": 2, \"total\": 20}, {\"id\": 3, \"total\": 90}]\nprint(sorted(orders, key=lambda o: o[\"total\"]))\n# [{'id': 2, 'total': 20}, {'id': 1, 'total': 50}, {'id': 3, 'total': 90}]\ntop = sorted(orders, key=lambda o: o[\"total\"], reverse=True)[0]\nprint(top[\"id\"])   # 3\n\n# 8\ndef build_prompt(task, *examples, tone=\"formal\", **meta):\n    lines = [f\"Task: {task}\", f\"Tone: {tone}\"]\n    for i, ex in enumerate(examples, start=1):\n        lines.append(f\"Example {i}: {ex}\")\n    for k, v in meta.items():\n        lines.append(f\"{k}={v}\")\n    return \"\\n\".join(lines)\n\nprint(build_prompt(\"summarize\", \"a\", \"b\", tone=\"casual\", lang=\"bn\"))\n# Task: summarize\n# Tone: casual\n# Example 1: a\n# Example 2: b\n# lang=bn\n```\n\n**৩-এর ব্যাখ্যা:** `tags=[]` একটাই list object, যেটা function-এর সাথে বাঁধা থাকে। প্রতি call-এ সেটাতেই `append` হয়। `None` দিয়ে শুরু করলে প্রতি call-এ নতুন ফাঁকা list বানানো হয়।"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "`return` ছাড়া function call করলে কী পাওয়া যায়?",
+      "options": ["`undefined`", "`0`", "`None`", "`\"\"` (ফাঁকা string)"],
+      "answerIndex": 2,
+      "explanation": "Python-এ return না থাকলে function `None` ফেরত দেয়।"
+    },
+    {
+      "question": "`def f(items=[])` কেন বিপজ্জনক?",
+      "options": [
+        "`[]` Python-এ বৈধ নয়",
+        "default list একবারই তৈরি হয়, তাই call-গুলোর মধ্যে ভাগ হয়",
+        "default parameter শুধু number হতে পারে",
+        "প্রতি call-এ নতুন list তৈরি হয়ে ধীর হয়"
+      ],
+      "answerIndex": 1,
+      "explanation": "default value function বানানোর সময় একবার তৈরি হয়, mutable হলে পরের call-এও সেটাই থাকে।"
+    },
+    {
+      "question": "`def f(*args)`-এ `args`-এর type কী?",
+      "options": ["list", "dict", "tuple", "set"],
+      "answerIndex": 2,
+      "explanation": "`*args` extra positional argument-গুলো একটা tuple-এ জমায়।"
+    },
+    {
+      "question": "`def f(a, *, b)` তে `f(1, 2)` কী করে?",
+      "options": [
+        "`a=1, b=2` ধরে নেয়",
+        "`TypeError`, কারণ `b` শুধু নাম দিয়ে পাঠাতে হবে",
+        "`b` কে `None` ধরে",
+        "`SyntaxError`"
+      ],
+      "answerIndex": 1,
+      "explanation": "`*`-এর পরের parameter keyword-only: `f(1, b=2)` লিখতে হয়।"
+    },
+    {
+      "question": "lambda সম্পর্কে কোনটা সত্য?",
+      "options": [
+        "শুধু একটা expression লেখা যায়",
+        "একাধিক statement লেখা যায়",
+        "`return` লিখতে হয়",
+        "`def`-এর চেয়ে সবসময় দ্রুত"
+      ],
+      "answerIndex": 0,
+      "explanation": "lambda-তে শুধু একটাই expression চলে, আর তার ফলই return হয়।"
+    }
+  ],
+  "recap": [
+    "`def name(params):` দিয়ে function বানাও। `return` না থাকলে `None` ফেরত যায়। argument নাম দিয়েও পাঠানো যায় (`f(tax=0.15)`)।",
+    "default parameter-এ `[]` বা `{}` কখনো দিও না। `None` দিয়ে ভেতরে নতুন বানাও।",
+    "`*args` বাড়তি positional জমায় (tuple), `**kwargs` বাড়তি keyword জমায় (dict)। কল করার সময় `*list` আর `**dict` দিয়ে খোলা যায়।",
+    "`*` এর পরের parameter keyword-only, `/` এর আগের parameter positional-only।",
+    "lambda শুধু এক expression-এর নামহীন function, `key=` দিয়ে sort-এ কাজে লাগে। function নিজেও value, তাই argument হিসেবে পাঠানো যায়। scope-এ বাইরের variable বদলাতে `global` লাগে, কিন্তু যথাসম্ভব এড়াও।"
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "contentId": "py-js-lists-slicing",
+  "title": "List ও Slicing",
+  "sourceUrl": "https://docs.python.org/3/tutorial/datastructures.html",
+  "oneLiner": "এই lesson শেষে তুমি Python list-এর সব দরকারি method চালাতে পারবে, `[start:stop:step]` slicing আর negative index বুঝবে, আর sort/sorted দিয়ে সাজাতে পারবে।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## একটা ছোট্ট গল্প দিয়ে শুরু করি\n\nতুমি একটা shopping cart বানাচ্ছ। TypeScript-এ:\n\n```ts\nconst cart: string[] = [\"apple\", \"banana\"];\ncart.push(\"mango\");\nconsole.log(cart.length);          // 3\nconsole.log(cart[cart.length - 1]); // \"mango\"\n```\n\nPython-এ একই জিনিস:\n\n```python\ncart = [\"apple\", \"banana\"]\ncart.append(\"mango\")\nprint(len(cart))     # 3\nprint(cart[-1])      # mango\n```\n\nতিনটা জিনিস চোখে পড়ল: `push`-এর বদলে `append`, `.length` এর বদলে `len(...)`, আর শেষ উপাদান পেতে `cart[-1]`। ভাবো list হলো **ট্রেনের বগি**: প্রতিটা বগির সামনের দিক থেকে নম্বর (০, ১, ২...), আবার পিছন দিক থেকেও নম্বর (-১, -২, ...)। আর slicing মানে \"বগি ৩ থেকে ৬ পর্যন্ত আলাদা করো\"।\n\nPython-এর `list` হলো JS-এর `Array`-এর কাছাকাছি: ক্রমবদ্ধ, বদলানো যায়, ভেতরে যেকোনো type রাখা যায়।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "compare",
+        "caption": "একই কাজ: TypeScript বনাম Python",
+        "beforeTitle": "TypeScript",
+        "before": "const nums = [10, 20, 30, 40, 50];\n\nnums.push(60);\nnums.length;\nnums.includes(30);\nnums.indexOf(30);\nnums[nums.length - 1];\nnums.slice(1, 3);\nnums.slice(-3);\n[...nums].reverse();\nconst copy = [...nums];\n[...nums, ...other];",
+        "afterTitle": "Python",
+        "after": "nums = [10, 20, 30, 40, 50]\n\nnums.append(60)\nlen(nums)\n30 in nums\nnums.index(30)\nnums[-1]\nnums[1:3]\nnums[-3:]\nnums[::-1]\ncopy = nums[:]\nnums + other"
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## list বানানো আর বদলানো\n\n```python\nempty = []\nnums = [10, 20, 30]\nmixed = [1, \"two\", 3.0, None, [4, 5]]    # যেকোনো type মেশানো যায়\n```\n\n| কাজ | কোড | list-এর পরে |\n|---|---|---|\n| শেষে একটা যোগ | `cart.append(\"mango\")` | `[..., \"mango\"]` |\n| শেষে অনেকগুলো যোগ | `cart.extend([\"kiwi\", \"fig\"])` | `[..., \"kiwi\", \"fig\"]` |\n| নির্দিষ্ট জায়গায় বসানো | `cart.insert(1, \"pear\")` | index ১-এ `\"pear\"` |\n| শেষেরটা বের করা | `cart.pop()` | শেষ উপাদান ফেরত দেয় ও মুছে |\n| index ধরে বের করা | `cart.pop(0)` | প্রথমটা ফেরত দেয় ও মুছে |\n| value ধরে মোছা | `cart.remove(\"banana\")` | প্রথম মিলটা মোছে |\n| আকার | `len(cart)` | সংখ্যা |\n| আছে কিনা | `\"mango\" in cart` | `True` / `False` |\n\n```python\ncart = [\"apple\", \"banana\"]\ncart.append(\"mango\")          # ['apple', 'banana', 'mango']\ncart.extend([\"kiwi\", \"fig\"])  # ['apple', 'banana', 'mango', 'kiwi', 'fig']\ncart.insert(1, \"pear\")        # ['apple', 'pear', 'banana', 'mango', 'kiwi', 'fig']\nprint(cart.pop())             # fig\nprint(cart.pop(0))            # apple\ncart.remove(\"banana\")         # ['pear', 'mango', 'kiwi']\nprint(len(cart), \"mango\" in cart)   # 3 True\n```\n\n`append` আর `extend`-এর পার্থক্য খেয়াল রাখো: `append([3, 4])` পুরো list-টাকে **একটা উপাদান** হিসেবে বসায়, `extend([3, 4])` ভেতরের উপাদানগুলো **আলাদা করে** যোগ করে।\n\n```python\nx = [1, 2]; x.append([3, 4]);  print(x)   # [1, 2, [3, 4]]\ny = [1, 2]; y.extend([3, 4]);  print(y)   # [1, 2, 3, 4]\n```\n\n**মনে রেখো:** `append`, `extend`, `insert`, `remove`, `sort`, `reverse` সবই list-কে **জায়গাতেই বদলায়** আর `None` ফেরত দেয়। `x = x.append(1)` লিখলে `x` হয়ে যাবে `None`!"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Index আর Slicing\n\n### Negative index\n\n```python\nnums = [10, 20, 30, 40, 50]\nprint(nums[0])     # 10   (প্রথম)\nprint(nums[-1])    # 50   (শেষ)\nprint(nums[-2])    # 40   (শেষের আগেরটা)\n```\n\nJS-এ `nums[-1]` হলো `undefined`। Python-এ এটা শেষ থেকে গোনা। index সীমার বাইরে গেলে `IndexError: list index out of range` (JS-এর মতো চুপচাপ `undefined` নয়)।\n\n### Slicing: `[start:stop:step]`\n\n**start অন্তর্ভুক্ত, stop বাদ।** `range`-এর মতোই। তিনটা অংশই ঐচ্ছিক।\n\n| লেখা | মানে | ফল (`nums = [10, 20, 30, 40, 50]`) |\n|---|---|---|\n| `nums[1:3]` | index ১ থেকে ৩-এর আগে | `[20, 30]` |\n| `nums[:2]` | শুরু থেকে ২-এর আগে | `[10, 20]` |\n| `nums[3:]` | ৩ থেকে শেষ পর্যন্ত | `[40, 50]` |\n| `nums[-3:]` | শেষ ৩টা | `[30, 40, 50]` |\n| `nums[::2]` | একটা করে বাদ দিয়ে | `[10, 30, 50]` |\n| `nums[::-1]` | উল্টো ক্রমে | `[50, 40, 30, 20, 10]` |\n| `nums[:]` | পুরোটার কপি | `[10, 20, 30, 40, 50]` |\n\nslicing **নতুন list** বানায়, আর সীমা পার হলেও error দেয় না: `nums[1:100]` থেকে ১ নম্বর থেকে শেষ পর্যন্ত সবই আসে, আর `nums[10:]` থেকে `[]` আসে।\n\n### কপি: `=` কপি করে না!\n\n```python\na = [1, 2, 3]\nb = a          # একই list-এর আরেকটা নাম\nc = a[:]       # নতুন কপি (বা a.copy() বা list(a))\na.append(4)\nprint(a)       # [1, 2, 3, 4]\nprint(b)       # [1, 2, 3, 4]   <- b-ও বদলে গেছে!\nprint(c)       # [1, 2, 3]\n```\n\nJS-এ `const b = a` একই সমস্যা দেয়, আর সমাধান `[...a]`। Python-এ সমাধান `a[:]`। মনে রেখো, এটা **shallow copy**: ভেতরের list/dict আবার ভাগ হয়ে থাকে।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## sort() বনাম sorted()\n\n| | `list.sort()` | `sorted(list)` |\n|---|---|---|\n| list বদলায় কি | হ্যাঁ, জায়গাতেই | না, নতুন list বানায় |\n| ফেরত দেয় | `None` | নতুন সাজানো list |\n| অন্য iterable-এ চলে কি | না, শুধু list | হ্যাঁ (tuple, dict key, string...) |\n\n```python\nscores = [72, 95, 60, 88]\n\nranked = sorted(scores, reverse=True)\nprint(ranked)    # [95, 88, 72, 60]\nprint(scores)    # [72, 95, 60, 88]  (অপরিবর্তিত)\n\nresult = scores.sort()\nprint(result)    # None   <- সাবধান!\nprint(scores)    # [60, 72, 88, 95]\n```\n\n**`key=`** দিয়ে বলে দাও কীসের উপর সাজাবে:\n\n```python\nwords = [\"banana\", \"kiwi\", \"apple\"]\nprint(sorted(words, key=len))     # ['kiwi', 'apple', 'banana']\n\nusers = [{\"name\": \"Rahim\", \"age\": 30}, {\"name\": \"Salma\", \"age\": 22}]\nby_age = sorted(users, key=lambda u: u[\"age\"])\n# Salma (22) আগে, তারপর Rahim (30)\n```\n\nJS-এর `sort`-এর সাথে বড় পার্থক্য: JS-এ default sort সবকিছুকে **string ধরে** সাজায় (`[10, 9, 1].sort()` থেকে `[1, 10, 9]`), তাই `(a, b) => a - b` লাগে। Python-এ সংখ্যা সংখ্যার মতোই সাজে, আর comparator function-এর বদলে `key=` দিতে হয়।\n\n### map / filter বনাম comprehension (এক ঝলক)\n\n```python\nnums = [1, 2, 3]\nlist(map(lambda x: x * 2, nums))        # [2, 4, 6]\nlist(filter(lambda x: x > 1, nums))     # [2, 3]\n\n# Python-এ বেশি প্রচলিত, সরাসরি পড়া যায়: list comprehension\n[x * 2 for x in nums]                   # [2, 4, 6]\n[x for x in nums if x > 1]              # [2, 3]\n```\n\n`map`/`filter` একটা lazy object দেয়, তাই `list(...)` দিয়ে মুড়তে হয়। comprehension সরাসরি list দেয়। এর বিস্তারিত পরের lesson-এ।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## JS array method থেকে Python\n\n| JavaScript | Python | মন্তব্য |\n|---|---|---|\n| `arr.push(x)` | `arr.append(x)` | |\n| `arr.pop()` | `arr.pop()` | `pop(i)` দিয়ে যেকোনো index |\n| `arr.shift()` | `arr.pop(0)` | বড় list-এ ধীর |\n| `arr.unshift(x)` | `arr.insert(0, x)` | |\n| `arr.length` | `len(arr)` | method নয়, function |\n| `arr.includes(x)` | `x in arr` | |\n| `arr.indexOf(x)` | `arr.index(x)` | না পেলে `-1` নয়, `ValueError` |\n| `arr.slice(a, b)` | `arr[a:b]` | |\n| `arr.at(-1)` | `arr[-1]` | |\n| `a.concat(b)` / `[...a, ...b]` | `a + b` | নতুন list, বা `a.extend(b)` (জায়গাতেই) |\n| `arr.reverse()` | `arr.reverse()` | জায়গাতেই, বা নতুন list: `arr[::-1]` |\n| `arr.sort()` | `arr.sort()` / `sorted(arr)` | সংখ্যা ঠিকভাবে সাজে |\n| `[...arr]` | `arr[:]` বা `arr.copy()` | |\n| `arr.join(\", \")` | `\", \".join(arr)` | **string-এর method**, উল্টো ক্রম! |\n| `arr.map(f)` | `[f(x) for x in arr]` | comprehension |\n| `arr.filter(f)` | `[x for x in arr if cond]` | comprehension |\n| `arr.splice(i, 1)` | `del arr[i]` | |\n| `arr.fill(0)` / `new Array(3).fill(0)` | `[0] * 3` | |\n\n```python\nprint([1, 2] + [3])          # [1, 2, 3]\nprint([0] * 3)               # [0, 0, 0]\nprint(\", \".join([\"a\", \"b\"])) # a, b\nprint([1, 2, 3].index(2))    # 1\nprint(max([3, 9, 2]), min([3, 9, 2]), sum([3, 9, 2]))   # 9 2 14\n\nfirst, *rest = [1, 2, 3]     # destructuring, JS-এর const [first, ...rest]\nprint(first, rest)           # 1 [2, 3]\n```"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "JS developer-দের সাধারণ ভুল",
+      "markdown": "- `arr.push(x)` / `arr.length` লেখা → `AttributeError`। লিখো `arr.append(x)` আর `len(arr)`।\n- `x = x.sort()` বা `x = x.append(1)` → `x` হয়ে যায় `None`। এগুলো জায়গাতেই বদলায়, কিছু ফেরত দেয় না।\n- `b = a` ভেবে কপি হয়েছে → আসলে একই list-এর দুটো নাম। কপি চাইলে `a[:]` বা `a.copy()`।\n- `[[0] * 2] * 2` দিয়ে ২D grid বানানো → ভেতরের দুটো row আসলে **একই list**। একটা বদলালে দুটোই বদলায়: `m = [[0] * 2] * 2; m[0][0] = 1` থেকে `[[1, 0], [1, 0]]` আসে। ঠিক উপায়: `[[0] * 2 for _ in range(2)]`।\n- `arr.indexOf(x) === -1` ভেবে চেক করা → Python-এর `index` না পেলে `ValueError` দেয়। আগে `if x in arr` দিয়ে দেখো।\n- `nums[1:3]`-এ ভাবা ৩ নম্বর index-ও আসবে → **stop বাদ যায়**।\n- slice-এ `IndexError` আশা করা → slice কখনো error দেয় না, সীমা পার হলে ছোট বা ফাঁকা list আসে। কিন্তু একক index (`nums[10]`) `IndexError` দেয়।\n- `arr.join(\",\")` লেখা → `\", \".join(arr)`। আর list-এ সংখ্যা থাকলে আগে `str` বানাতে হবে।\n- `pop(0)` / `insert(0, x)` বড় list-এ বারবার চালালে ধীর, কারণ সব উপাদান সরাতে হয়।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "[start:stop:step] পড়ার ধাপ",
+        "steps": [
+          {
+            "title": "start ঠিক করো",
+            "body": "না দিলে শুরু (বা step ঋণাত্মক হলে শেষ)। ঋণাত্মক হলে শেষ থেকে গোনা: `-3` মানে শেষের ৩ নম্বর।"
+          },
+          {
+            "title": "stop ঠিক করো (বাদ যায়)",
+            "body": "stop নিজে **অন্তর্ভুক্ত হয় না**। না দিলে শেষ পর্যন্ত। `nums[1:3]` থেকে index ১ আর ২ আসে।"
+          },
+          {
+            "title": "step ঠিক করো",
+            "body": "না দিলে ১। `2` দিলে একটা করে বাদ, `-1` দিলে উল্টো দিকে হাঁটা।"
+          },
+          {
+            "title": "নতুন list পাও",
+            "body": "slicing সবসময় নতুন list বানায়, মূল list বদলায় না। সীমার বাইরে গেলে error নয়, ছোট বা ফাঁকা ফল।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\nপ্রথমে নিজে চেষ্টা করো, তারপর নিচে সমাধান মিলিয়ে নাও।\n\n1. **(সহজ)** `cart = [\"apple\", \"banana\"]` থেকে শুরু করো। `\"mango\"` যোগ করো, তারপর `[\"kiwi\", \"fig\"]` একসাথে যোগ করো, index ১-এ `\"pear\"` বসাও। এরপর শেষেরটা আর প্রথমটা `pop` করো, `\"banana\"` `remove` করো, আর শেষে list, `len` আর `\"mango\"` আছে কিনা print করো।\n2. **(সহজ)** `nums = [10, 20, 30, 40, 50]`। শেষ উপাদান, শেষের আগেরটা, প্রথম ৩টা আর শেষ ৩টা বের করো।\n3. **(সহজ)** একই `nums` থেকে উল্টো ক্রমের list আর একটা-বাদ-দিয়ে-একটা (index ০, ২, ৪) list বানাও। মূল `nums` বদলাবে না।\n4. **(মাঝারি)** `a = [1, 2, 3]`, `b = a`, `c = a[:]`। তারপর `a.append(4)` করে তিনটাই print করো। কোনটা কেন বদলাল?\n5. **(মাঝারি)** `scores = [72, 95, 60, 88]`। `sorted` দিয়ে বড় থেকে ছোট ক্রমে একটা নতুন list বানাও (মূলটা না বদলে)। তারপর `scores.sort()` চালিয়ে তার return value দেখো।\n6. **(মাঝারি)** `users` একটা dict-এর list (`name`, `age`)। `key=lambda` দিয়ে age অনুযায়ী সাজিয়ে শুধু নামগুলোর list বের করো। তারপর `words = [\"banana\", \"kiwi\", \"apple\"]` দৈর্ঘ্য অনুযায়ী সাজাও।\n7. **(চ্যালেঞ্জ)** `scores = [72, 95, 60, 88, 91]` থেকে সেরা ৩টা বের করো। তারপর `page(items, n, size)` function লেখো যা `n`-তম page (১ থেকে শুরু) ফেরত দেয়। `items = list(range(1, 11))` আর `size = 4` দিয়ে page ১, ৩, ৪ চালাও।\n8. **(চ্যালেঞ্জ)** `m = [[0] * 2] * 2` লিখে `m[0][0] = 1` করলে কী আসবে আগে অনুমান করো, তারপর চালিয়ে দেখো। কেন এমন হলো? ঠিক উপায়ে `m2` বানাও।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n```python\n# 1\ncart = [\"apple\", \"banana\"]\ncart.append(\"mango\")\ncart.extend([\"kiwi\", \"fig\"])\ncart.insert(1, \"pear\")\nprint(cart)   # ['apple', 'pear', 'banana', 'mango', 'kiwi', 'fig']\nlast = cart.pop()\nfirst = cart.pop(0)\nprint(last, first, cart)   # fig apple ['pear', 'banana', 'mango', 'kiwi']\ncart.remove(\"banana\")\nprint(cart, len(cart), \"mango\" in cart)   # ['pear', 'mango', 'kiwi'] 3 True\n\n# 2\nnums = [10, 20, 30, 40, 50]\nprint(nums[-1], nums[-2], nums[:3], nums[-3:])\n# 50 40 [10, 20, 30] [30, 40, 50]\n\n# 3\nprint(nums[::-1])   # [50, 40, 30, 20, 10]\nprint(nums[::2])    # [10, 30, 50]\n\n# 4\na = [1, 2, 3]\nb = a\nc = a[:]\na.append(4)\nprint(a, b, c)   # [1, 2, 3, 4] [1, 2, 3, 4] [1, 2, 3]\n# b একই list-এর আরেকটা নাম, তাই বদলেছে। c নতুন কপি, তাই বদলায়নি।\n\n# 5\nscores = [72, 95, 60, 88]\nranked = sorted(scores, reverse=True)\nprint(ranked, scores)   # [95, 88, 72, 60] [72, 95, 60, 88]\nresult = scores.sort()\nprint(result, scores)   # None [60, 72, 88, 95]\n\n# 6\nusers = [{\"name\": \"Rahim\", \"age\": 30}, {\"name\": \"Salma\", \"age\": 22}, {\"name\": \"Karim\", \"age\": 27}]\nprint([u[\"name\"] for u in sorted(users, key=lambda u: u[\"age\"])])\n# ['Salma', 'Karim', 'Rahim']\nwords = [\"banana\", \"kiwi\", \"apple\"]\nprint(sorted(words, key=len))   # ['kiwi', 'apple', 'banana']\n\n# 7\nscores = [72, 95, 60, 88, 91]\nprint(sorted(scores, reverse=True)[:3])   # [95, 91, 88]\n\ndef page(items, n, size):\n    return items[(n - 1) * size : n * size]\n\nitems = list(range(1, 11))\nprint(page(items, 1, 4))   # [1, 2, 3, 4]\nprint(page(items, 3, 4))   # [9, 10]\nprint(page(items, 4, 4))   # []\n\n# 8\nm = [[0] * 2] * 2\nm[0][0] = 1\nprint(m)    # [[1, 0], [1, 0]]\nm2 = [[0] * 2 for _ in range(2)]\nm2[0][0] = 1\nprint(m2)   # [[1, 0], [0, 0]]\n```\n\n**৮-এর ব্যাখ্যা:** `[[0] * 2] * 2` একই ভেতরের list-কে দুবার বসায় (নতুন বানায় না), তাই `m[0]` আর `m[1]` একই object। comprehension প্রতিবার নতুন list বানায়।"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "JS-এর `arr.push(x)` Python-এ কী?",
+      "options": [
+        "`arr.add(x)`",
+        "`arr.append(x)`",
+        "`arr.push(x)`",
+        "`arr.insert(x)`"
+      ],
+      "answerIndex": 1,
+      "explanation": "Python-এর list-এ শেষে যোগ করতে `append`।"
+    },
+    {
+      "question": "`nums = [10, 20, 30, 40, 50]` হলে `nums[1:3]` কী?",
+      "options": [
+        "`[10, 20, 30]`",
+        "`[20, 30, 40]`",
+        "`[20, 30]`",
+        "`[30, 40]`"
+      ],
+      "answerIndex": 2,
+      "explanation": "start (১) অন্তর্ভুক্ত, stop (৩) বাদ, তাই index ১ আর ২।"
+    },
+    {
+      "question": "`nums[::-1]` কী করে?",
+      "options": [
+        "উল্টো ক্রমের নতুন list দেয়",
+        "শেষ উপাদান বাদ দেয়",
+        "মূল list-কে জায়গাতেই উল্টে দেয়",
+        "`IndexError` দেয়"
+      ],
+      "answerIndex": 0,
+      "explanation": "step `-1` মানে উল্টো দিকে হাঁটা, আর slicing নতুন list বানায়।"
+    },
+    {
+      "question": "`scores.sort()` কী ফেরত দেয়?",
+      "options": ["সাজানো নতুন list", "মূল list-টাই", "`True`", "`None`"],
+      "answerIndex": 3,
+      "explanation": "`sort()` জায়গাতেই সাজায় আর `None` ফেরত দেয়। নতুন list চাইলে `sorted()`।"
+    },
+    {
+      "question": "`b = a` লিখলে (`a` একটা list) কী হয়?",
+      "options": [
+        "`b` একটা স্বাধীন কপি",
+        "`b` আর `a` একই list-কে দেখায়",
+        "`b` ফাঁকা list হয়",
+        "`TypeError` হয়"
+      ],
+      "answerIndex": 1,
+      "explanation": "`=` শুধু আরেকটা নাম বাঁধে, কপি করে না। কপি চাইলে `a[:]`।"
+    }
+  ],
+  "recap": [
+    "`push` → `append`, `length` → `len(x)`, `includes` → `in`, `indexOf` → `index` (না পেলে `ValueError`)। `append`/`extend`/`insert`/`remove`/`sort`/`reverse` জায়গাতেই বদলায় আর `None` ফেরত দেয়।",
+    "negative index শেষ থেকে গোনে: `nums[-1]` শেষ উপাদান। একক index সীমার বাইরে গেলে `IndexError`।",
+    "slicing `[start:stop:step]`: start অন্তর্ভুক্ত, stop বাদ। `[::-1]` উল্টো, `[:]` কপি, আর slice কখনো error দেয় না।",
+    "`b = a` কপি নয়। কপি চাইলে `a[:]` বা `a.copy()`। `[[0]*2]*2` ভেতরের list ভাগ করে ফেলে।",
+    "`sort()` জায়গাতেই সাজায় (`None` ফেরত), `sorted()` নতুন list দেয়। দুটোতেই `key=` আর `reverse=` চলে। `map`/`filter`-এর বদলে comprehension প্রচলিত।"
+  ]
+}

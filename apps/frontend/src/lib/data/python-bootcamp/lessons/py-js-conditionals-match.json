@@ -1,0 +1,132 @@
+{
+  "contentId": "py-js-conditionals-match",
+  "title": "if / elif / else ও match",
+  "sourceUrl": "https://docs.python.org/3/tutorial/controlflow.html",
+  "oneLiner": "এই lesson শেষে তুমি indentation দিয়ে if / elif / else লিখতে পারবে, ternary ব্যবহার করবে, আর `match` / `case` দিয়ে JS-এর switch-এর চেয়ে শক্তিশালী pattern matching করবে।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## একটা ছোট্ট গল্প দিয়ে শুরু করি\n\nধরো তুমি একটা e-commerce API লিখছ। order-এর total দেখে shipping fee ঠিক করতে হবে। TypeScript-এ তুমি লেখো:\n\n```ts\nif (total >= 1000) {\n  fee = 0;\n} else if (total >= 500) {\n  fee = 50;\n} else {\n  fee = 100;\n}\n```\n\nPython-এ `{ }` নেই, `( )` নেই, `else if`-ও নেই। বদলে আছে **কোলন (`:`) আর indentation**:\n\n```python\nif total >= 1000:\n    fee = 0\nelif total >= 500:\n    fee = 50\nelse:\n    fee = 100\n```\n\nভাবো indentation হলো **ঘরের দরজা**: যে লাইনগুলো একটু ভেতরে ঢুকে আছে, সেগুলোই ওই `if`-এর ঘরের ভেতরে। দরজার বাইরে এলেই ঘর শেষ। `{ }` ব্লক যে কাজ করত, Python-এ সেই কাজ করে **৪ space-এর indentation**।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "compare",
+        "caption": "একই logic: TypeScript বনাম Python",
+        "beforeTitle": "TypeScript",
+        "before": "if (total >= 1000) {\n  fee = 0;\n} else if (total >= 500) {\n  fee = 50;\n} else {\n  fee = 100;\n}\n\nconst label = age >= 18 ? \"adult\" : \"minor\";\n\nif (!(items.length > 0 && isPaid)) { ... }",
+        "afterTitle": "Python",
+        "after": "if total >= 1000:\n    fee = 0\nelif total >= 500:\n    fee = 50\nelse:\n    fee = 100\n\nlabel = \"adult\" if age >= 18 else \"minor\"\n\nif not (items and is_paid):\n    ..."
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## if / elif / else-এর নিয়মগুলো\n\n| বিষয় | JavaScript / TypeScript | Python |\n|---|---|---|\n| block | `{ ... }` | `:` + indentation (৪ space) |\n| condition-এর চারপাশে | `( )` বাধ্যতামূলক | লাগে না |\n| else if | `else if` | `elif` |\n| এবং / অথবা / না | `&&`, `\\|\\|`, `!` | `and`, `or`, `not` |\n| সমান | `===` | `==` (Python-এ `===` নেই) |\n| ফাঁকা block | `{}` | `pass` লিখতে হয় |\n\n```python\nage = 25\nif age >= 18 and age < 65:\n    print(\"working age\")\n```\n\n**Chained comparison:** Python-এ গণিতের মতো লেখা যায়, যা JS-এ যায় না।\n\n```python\nif 18 <= age < 65:      # JS-এ লিখতে হতো: age >= 18 && age < 65\n    print(\"working age\")\n```\n\n**Truthiness:** `if` এর condition-এ যেকোনো value বসানো যায়। ফাঁকা জিনিস `False`-এর মতো আচরণ করে:\n\n```python\nitems = []\nif items:                 # ফাঁকা list, তাই False\n    print(\"কিছু আছে\")\nelse:\n    print(\"কার্ট ফাঁকা\")  # এটা print হবে\n```\n\n`False`-এর মতো (falsy) value: `False`, `None`, `0`, `0.0`, `\"\"` (ফাঁকা string), `[]`, `{}`, `()`, `set()`। বাকি সবই truthy। JS-এর সাথে বড় পার্থক্য: **ফাঁকা list `[]` আর ফাঁকা dict `{}` Python-এ falsy**, JS-এ truthy। তাই JS-এ `if (arr.length)` লিখতে হয়, Python-এ শুধু `if items:`।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Ternary: এক লাইনের if/else\n\nJS-এ `cond ? a : b`। Python-এ উল্টো ক্রমে, ইংরেজি বাক্যের মতো: `a if cond else b`।\n\n```ts\nconst label = age >= 18 ? \"adult\" : \"minor\";\n```\n\n```python\nlabel = \"adult\" if age >= 18 else \"minor\"\n```\n\n`None` থাকলে default দেওয়ার সময় `or` দিয়েও কাজ চলে, তবে সাবধান: `0` বা `\"\"` ও falsy।\n\n```python\nname = user_name or \"Guest\"     # user_name ফাঁকা বা None হলে \"Guest\"\n```\n\n(JS-এর `??` নেই। শুধু `None` ধরতে চাইলে লিখতে হয় `x if x is not None else default`।)"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## match / case: switch-এর বড় ভাই (Python 3.10+)\n\nPython-এ অনেক দিন `switch` ছিল না। এখন আছে `match`, আর এটা switch-এর চেয়ে অনেক বেশি পারে। HTTP status code-এর উদাহরণ:\n\n```ts\n// TypeScript\nswitch (code) {\n  case 200:\n    return \"OK\";\n  case 201:\n  case 204:\n    return \"Success\";   // fall-through দিয়ে দুটো case এক করা\n  case 404:\n    return \"Not Found\";\n  default:\n    return \"Unknown\";\n}\n```\n\n```python\n# Python\nmatch code:\n    case 200:\n        return \"OK\"\n    case 201 | 204:        # | দিয়ে একাধিক value, fall-through লাগে না\n        return \"Success\"\n    case 404:\n        return \"Not Found\"\n    case _:                # _ হলো wildcard, মানে default\n        return \"Unknown\"\n```\n\n**switch-এর সাথে পার্থক্য:**\n\n- **fall-through নেই, `break`-ও নেই।** প্রথম যে `case` মেলে, শুধু সেটাই চলে, তারপর `match` শেষ।\n- একাধিক value এক case-এ চাইলে `|` (`201 | 204`)।\n- `case _:` হলো default। কিছু না মিললে আর `_` না থাকলে চুপচাপ কিছুই হয় না, error হয় না।\n- `match` আর `case` শুধু এই জায়গায় বিশেষ keyword। এই নামে variable রাখলেও চলে।\n\n### Guard: case-এর সাথে extra শর্ত\n\n`case ... if শর্ত:` লিখলে pattern মিললেও শর্ত সত্য না হলে case বাদ যায়।\n\n```python\nmatch score:\n    case n if n >= 80:\n        print(\"A\")\n    case n if n >= 60:\n        print(\"B\")\n    case _:\n        print(\"F\")\n```\n\nএখানে `n` একটা **capture** variable: যা মিলেছে, সেটাকে নাম দিয়ে ধরে।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## match-এর আসল শক্তি: structure মেলানো\n\nswitch শুধু একটা value মেলাতে পারে। `match` পারে list, tuple আর dict-এর **আকার** মেলাতে, আর একই সাথে ভেতরের অংশ variable-এ তুলে আনতে।\n\n**Sequence pattern (list বা tuple):**\n\n```python\ndef run(command):\n    match command.split():\n        case [\"quit\"]:\n            return \"bye\"\n        case [\"go\", direction]:                 # ঠিক ২টা শব্দ, দ্বিতীয়টা direction\n            return f\"going {direction}\"\n        case [\"add\", *items]:                   # \"add\" এর পর যত খুশি শব্দ\n            return f\"added {len(items)} items\"\n        case _:\n            return \"unknown command\"\n\nprint(run(\"go north\"))              # going north\nprint(run(\"add apple banana\"))      # added 2 items\n```\n\n**Mapping pattern (dict):** API response ধরার জন্য দারুণ।\n\n```python\ndef handle(resp):\n    match resp:\n        case {\"status\": \"ok\", \"data\": data}:\n            return f\"data: {data}\"\n        case {\"status\": \"error\", \"message\": msg}:\n            return f\"error: {msg}\"\n        case _:\n            return \"bad response\"\n\nprint(handle({\"status\": \"ok\", \"data\": [1, 2]}))   # data: [1, 2]\n```\n\nDict pattern-এ শুধু যে key-গুলো লিখেছ সেগুলো থাকলেই মেলে। dict-এ বাড়তি key থাকলেও সমস্যা নেই।\n\n| Pattern | মানে | উদাহরণ |\n|---|---|---|\n| `200` | literal value | `case 200:` |\n| `201 \\| 204` | যেকোনো একটা | `case \"GET\" \\| \"HEAD\":` |\n| `n` | যেকোনো কিছু, নাম `n`-এ ধরো | `case n:` |\n| `_` | যেকোনো কিছু, ধরার দরকার নেই | `case _:` |\n| `[a, b]` | ঠিক ২ উপাদানের sequence | `case [x, y]:` |\n| `[first, *rest]` | ১ বা তার বেশি উপাদান | `case [\"add\", *items]:` |\n| `{\"k\": v}` | dict-এ `k` key আছে | `case {\"status\": s}:` |\n| `pat if cond` | guard | `case n if n > 0:` |"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "JS developer-দের সাধারণ ভুল",
+      "markdown": "- `else if` লেখা → Python-এ **`elif`**। `else if` লিখলে `SyntaxError`।\n- `if (x) {` অভ্যাসে কোলন ভুলে যাওয়া → `if x:`-এ `:` না থাকলে `SyntaxError`।\n- indentation গুলিয়ে ফেলা: এক block-এ ৪ space আর অন্য লাইনে tab মেশালে `IndentationError`। editor-এ \"Tab = ৪ space\" রাখো।\n- `&&`, `||`, `!` লেখা → Python-এ `and`, `or`, `not`।\n- `===` লেখা → `==`। আর `None`-এর সাথে তুলনায় `is None` / `is not None` লেখাই প্রথা।\n- `case RED:` লিখে একটা variable-এর সাথে মেলানোর চেষ্টা। **`case`-এ সাধারণ নাম মানে capture**, তুলনা নয়! `case RED:` সবকিছুর সাথে মিলে যায় আর `RED`-কে নতুন করে বসিয়ে দেয়। constant-এর সাথে মেলাতে dotted নাম লাগে (`case Color.RED:`) অথবা literal।\n- `break` লেখা। `match`-এ `break` লাগেই না, আর fall-through-ও নেই।\n- `case _:` সবসময় **শেষে** রাখো। `_` সবকিছু ধরে ফেলে, তাই তার পরের case-গুলো কখনো চলবে না (আসলে `_` এর পরে case থাকলে `SyntaxError` হয়)।\n- ফাঁকা `[]` আর `{}` falsy, তাই `if data:` ভুল করে \"data আছে কিনা\" না বুঝিয়ে \"data ফাঁকা নয় কিনা\" বোঝায়। `0` আর `\"\"` নিয়েও একই সতর্কতা।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "match কীভাবে case বাছাই করে",
+        "steps": [
+          {
+            "title": "subject হিসাব হয়",
+            "body": "`match command.split():`-এ প্রথমে `match`-এর পরের expression-এর মান বের হয়, একবারই।"
+          },
+          {
+            "title": "উপর থেকে নিচে case মেলানো",
+            "body": "প্রতিটা `case` pattern ক্রমানুসারে চেষ্টা হয়। pattern না মিললে পরের case-এ যায়।"
+          },
+          {
+            "title": "guard থাকলে শর্ত যাচাই",
+            "body": "pattern মিললে `if` guard দেখা হয়। শর্ত মিথ্যা হলে এই case বাদ, পরেরটায় যায়।"
+          },
+          {
+            "title": "প্রথম মিলের body চলে, তারপর শেষ",
+            "body": "capture variable (যেমন `direction`) বসে, body চলে, আর `match` শেষ। অন্য case আর দেখা হয় না।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\nপ্রথমে নিজে চেষ্টা করো, তারপর নিচে সমাধান মিলিয়ে নাও। `match` চালাতে Python 3.10 বা তার উপরে লাগবে (`uv run python --version` দিয়ে দেখো)।\n\n1. **(সহজ)** `age = 20`। ternary দিয়ে `label` variable-এ `\"adult\"` বা `\"minor\"` রাখো, তারপর print করো।\n2. **(সহজ)** `grade(score)` function লেখো: ৮০ বা তার বেশি হলে `\"A\"`, ৬০ বা বেশি হলে `\"B\"`, ৪০ বা বেশি হলে `\"C\"`, নইলে `\"F\"`। `if / elif / else` ব্যবহার করো।\n3. **(সহজ)** `status_text(code)` লেখো `match` দিয়ে: `200` → `\"OK\"`, `201` বা `204` → `\"Success\"`, `404` → `\"Not Found\"`, `500`/`502`/`503` → `\"Server Error\"`, বাকি সব `\"Unknown\"`।\n4. **(মাঝারি)** `shipping(total, is_member)`: total ১০০০ বা বেশি হলে fee `0`, ৫০০ বা বেশি হলে `50`, নইলে `100`। member হলে fee অর্ধেক (`//` দিয়ে)। শেষে ternary ব্যবহার করো।\n5. **(মাঝারি)** `run(command)`: string-কে `split()` করে `match` করো। `\"quit\"` → `\"bye\"`, `\"go <dir>\"` → `\"going <dir>\"`, `\"add a b c\"` → কয়টা item যোগ হলো আর কী কী, বাকি সব `\"unknown command\"`।\n6. **(মাঝারি)** `handle(resp)`: dict pattern দিয়ে `{\"status\": \"ok\", \"data\": ...}` আর `{\"status\": \"error\", \"message\": ...}` আলাদা করো। বাকি সব `\"bad response\"`।\n7. **(চ্যালেঞ্জ)** `route(method, path)`: tuple `(method, path)`-এ `match` করো। `(\"GET\", \"/users\")` → `\"list users\"`, `(\"GET\", \"/users/<id>\")` → `\"get user <id>\"` (guard আর `startswith` দিয়ে), `(\"POST\", \"/users\")` → `\"create user\"`, GET/POST ছাড়া কোনো method → `\"method not allowed\"`, বাকি `\"not found\"`।\n8. **(চ্যালেঞ্জ)** `values = [0, 1, \"\", \"0\", [], [0], {}, None, 0.0, \" \"]`। আগে মনে মনে বলো কোনগুলো truthy। তারপর `[bool(v) for v in values]` চালিয়ে মিলিয়ে নাও।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n```python\n# 1\nage = 20\nlabel = \"adult\" if age >= 18 else \"minor\"\nprint(label)   # adult\n\n# 2\ndef grade(score):\n    if score >= 80:\n        return \"A\"\n    elif score >= 60:\n        return \"B\"\n    elif score >= 40:\n        return \"C\"\n    else:\n        return \"F\"\n\nprint(grade(85), grade(60), grade(41), grade(10))   # A B C F\n\n# 3\ndef status_text(code):\n    match code:\n        case 200:\n            return \"OK\"\n        case 201 | 204:\n            return \"Success\"\n        case 404:\n            return \"Not Found\"\n        case 500 | 502 | 503:\n            return \"Server Error\"\n        case _:\n            return \"Unknown\"\n\nprint(status_text(200), status_text(204), status_text(503), status_text(418))\n# OK Success Server Error Unknown\n\n# 4\ndef shipping(total, is_member):\n    if total >= 1000:\n        fee = 0\n    elif total >= 500:\n        fee = 50\n    else:\n        fee = 100\n    return fee // 2 if is_member else fee\n\nprint(shipping(1200, False), shipping(700, False), shipping(300, True))   # 0 50 50\n\n# 5\ndef run(command):\n    match command.split():\n        case [\"quit\"]:\n            return \"bye\"\n        case [\"go\", direction]:\n            return f\"going {direction}\"\n        case [\"add\", *items]:\n            return f\"added {len(items)} items: {items}\"\n        case _:\n            return \"unknown command\"\n\nprint(run(\"quit\"))                      # bye\nprint(run(\"go north\"))                  # going north\nprint(run(\"add apple banana mango\"))    # added 3 items: ['apple', 'banana', 'mango']\nprint(run(\"dance\"))                     # unknown command\n\n# 6\ndef handle(resp):\n    match resp:\n        case {\"status\": \"ok\", \"data\": data}:\n            return f\"data: {data}\"\n        case {\"status\": \"error\", \"message\": msg}:\n            return f\"error: {msg}\"\n        case _:\n            return \"bad response\"\n\nprint(handle({\"status\": \"ok\", \"data\": [1, 2]}))                  # data: [1, 2]\nprint(handle({\"status\": \"error\", \"message\": \"timeout\"}))         # error: timeout\nprint(handle({\"hello\": 1}))                                      # bad response\n\n# 7\ndef route(method, path):\n    match (method, path):\n        case (\"GET\", \"/users\"):\n            return \"list users\"\n        case (\"GET\", p) if p.startswith(\"/users/\"):\n            return f\"get user {p.split('/')[-1]}\"\n        case (\"POST\", \"/users\"):\n            return \"create user\"\n        case (m, _) if m not in (\"GET\", \"POST\"):\n            return \"method not allowed\"\n        case _:\n            return \"not found\"\n\nprint(route(\"GET\", \"/users\"))        # list users\nprint(route(\"GET\", \"/users/42\"))     # get user 42\nprint(route(\"POST\", \"/users\"))       # create user\nprint(route(\"DELETE\", \"/users\"))     # method not allowed\nprint(route(\"GET\", \"/orders\"))       # not found\n\n# 8\nvalues = [0, 1, \"\", \"0\", [], [0], {}, None, 0.0, \" \"]\nprint([bool(v) for v in values])\n# [False, True, False, True, False, True, False, False, False, True]\n```\n\n**৮-এর ব্যাখ্যা:** `\"0\"` (লেখা) আর `\" \"` (একটা space) ফাঁকা নয়, তাই truthy। `[0]` ফাঁকা নয়, তাই truthy (ভেতরের `0` দেখা হয় না)। `0`, `0.0`, `\"\"`, `[]`, `{}`, `None` falsy।"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "Python-এ `else if`-এর সঠিক রূপ কোনটা?",
+      "options": ["`else if`", "`elseif`", "`elif`", "`elsif`"],
+      "answerIndex": 2,
+      "explanation": "Python-এ `elif` লিখতে হয়।"
+    },
+    {
+      "question": "`match`-এর কোন অংশ `switch`-এর `default`-এর মতো?",
+      "options": ["`case default:`", "`case _:`", "`else:`", "`case *:`"],
+      "answerIndex": 1,
+      "explanation": "`_` হলো wildcard, যা সবকিছুর সাথে মেলে।"
+    },
+    {
+      "question": "`match`-এ একটা case মিললে তারপর কী হয়?",
+      "options": [
+        "পরের case-ও চলে, `break` না দিলে",
+        "শুধু ওই case চলে, তারপর match শেষ",
+        "Error হয়",
+        "সব case একসাথে চলে"
+      ],
+      "answerIndex": 1,
+      "explanation": "Python-এর `match`-এ fall-through নেই, `break`-ও লাগে না।"
+    },
+    {
+      "question": "Python-এ `if items:` কখন False হয়, যদি `items = []`?",
+      "options": [
+        "কখনো না, `[]` truthy",
+        "শুধু যদি items `None` হয়",
+        "সবসময় error হয়",
+        "`[]` ফাঁকা বলে falsy, তাই False"
+      ],
+      "answerIndex": 3,
+      "explanation": "ফাঁকা list, dict, string আর `0`, `None` Python-এ falsy।"
+    },
+    {
+      "question": "`\"adult\" if age >= 18 else \"minor\"` কিসের Python রূপ?",
+      "options": [
+        "ternary operator",
+        "`switch` statement",
+        "list comprehension",
+        "lambda"
+      ],
+      "answerIndex": 0,
+      "explanation": "এটা JS-এর `cond ? a : b`-এর Python রূপ।"
+    }
+  ],
+  "recap": [
+    "`if / elif / else` লেখো কোলন আর ৪ space indentation দিয়ে। `( )` বা `{ }` লাগে না, আর `else if` নয়, `elif`।",
+    "`&&`, `||`, `!` এর বদলে `and`, `or`, `not`। `0 < x < 10`-এর মতো chained comparison চলে।",
+    "ফাঁকা `[]`, `{}`, `\"\"`, `0`, `None` falsy। তাই `if items:` লেখাই Python-এর প্রথা।",
+    "Ternary: `a if cond else b`। `match`/`case` (3.10+) তে fall-through ও `break` নেই, `|` দিয়ে একাধিক value, `_` হলো default।",
+    "`match` list/tuple/dict-এর আকার মেলাতে পারে, ভেতরের অংশ capture করতে পারে, আর `case ... if শর্ত:` দিয়ে guard দেওয়া যায়।"
+  ]
+}

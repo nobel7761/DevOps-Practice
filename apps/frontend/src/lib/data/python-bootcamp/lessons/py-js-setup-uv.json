@@ -1,0 +1,137 @@
+{
+  "contentId": "py-js-setup-uv",
+  "title": "Setup: uv, project, Jupyter",
+  "sourceUrl": "https://docs.astral.sh/uv/",
+  "oneLiner": "এই lesson শেষে তুমি `uv` install করে নতুন Python project বানাতে, library যোগ-বাদ দিতে, code চালাতে, Python version বদলাতে আর VS Code/Cursor-এ Jupyter notebook চালাতে পারবে।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## একটা ছোট্ট গল্প দিয়ে শুরু করি\n\nনতুন Next.js project শুরু করতে তুমি কী করো? folder বানাও, `pnpm init` বা `create-next-app` চালাও, `pnpm add` দিয়ে library আনো, `pnpm dev` দিয়ে চালাও। সব এক জায়গায়, সব ঠিকঠাক।\n\nPython-এর পুরোনো যুগে এই কাজ ছিল ঝামেলার: `python`, `pip`, `venv`, `requirements.txt`, আলাদা আলাদা Python version... সব আলাদা tool, আলাদা নিয়ম। নতুনরা প্রায়ই \"কোন Python চলছে?\" বা \"library কোথায় install হলো?\" নিয়ে আটকে যেত।\n\nএখন আছে **`uv`**: একটা দ্রুত tool, যা Python project বানানো, library চালানো ও version সামলানো, সব এক কমান্ডে করে। আমাদের জন্য সহজ কথা: **`uv` = Python-এর `pnpm`**।\n\n```bash\nuv init my-app      # project তৈরি\ncd my-app\nuv add requests     # library যোগ\nuv run main.py      # চালাও\n```"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "compare",
+        "caption": "একই workflow: pnpm বনাম uv",
+        "beforeTitle": "JavaScript (pnpm)",
+        "before": "mkdir my-app && cd my-app\npnpm init\npnpm add openai\npnpm add -D typescript\npnpm remove openai\npnpm install\nnpx tsx main.ts",
+        "afterTitle": "Python (uv)",
+        "after": "uv init my-app\ncd my-app\nuv add openai\nuv add --dev ipykernel\nuv remove openai\nuv sync\nuv run main.py"
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Step 1: `uv` install করা\n\nদুটো উপায়, যেকোনো একটা:\n\n```bash\n# macOS/Linux, সরাসরি installer\ncurl -LsSf https://astral.sh/uv/install.sh | sh\n\n# macOS (Homebrew)\nbrew install uv\n```\n\nতারপর নতুন terminal খুলে যাচাই করো:\n\n```bash\nuv --version\n```\n\nএকটা version number ছাপা হলে তুমি তৈরি।\n\n## Step 2: প্রথম project\n\n```bash\nuv init my-app\ncd my-app\n```\n\n`uv init my-app` একটা নতুন folder বানিয়ে ভেতরে এই ফাইলগুলো দেয়:\n\n| ফাইল | কী | JS-এ সমতুল্য |\n|---|---|---|\n| `pyproject.toml` | project-এর নাম, dependency-র তালিকা | `package.json` |\n| `main.py` | তোমার প্রথম Python ফাইল | `index.js` |\n| `.python-version` | কোন Python version ব্যবহার হবে | `.nvmrc` |\n| `README.md` | project-এর বর্ণনা | `README.md` |\n| `.gitignore` | git যা ignore করবে (`.venv/` সহ) | `.gitignore` |\n\nএখনো `.venv/` আর `uv.lock` নেই। ওগুলো তৈরি হয় প্রথম `uv add`, `uv run` বা `uv sync` চালালে।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Step 3: library যোগ, বাদ, চালানো\n\n```bash\nuv add requests          # production dependency (≈ pnpm add)\nuv add --dev ipykernel   # শুধু development-এর জন্য (≈ pnpm add -D)\nuv remove requests       # সরিয়ে ফেলা (≈ pnpm remove)\nuv sync                  # pyproject/lock অনুযায়ী environment মিলিয়ে নেওয়া (≈ pnpm install)\nuv run main.py           # project-এর environment-এ script চালানো\nuv run python            # project-এর Python-এর REPL খোলা\n```\n\n`uv add openai` চালালে `pyproject.toml`-এর `dependencies` তালিকায় একটা লাইন যোগ হয়, অনেকটা এরকম (version আলাদা হতে পারে):\n\n```toml\n[project]\nname = \"my-app\"\nversion = \"0.1.0\"\ndependencies = [\n    \"openai>=1.0.0\",\n]\n```\n\n### তিনটা জিনিস যা তৈরি হয়, আর তাদের মানে\n\n| ফাইল/folder | কী | JS-এ সমতুল্য | git-এ রাখবে? |\n|---|---|---|---|\n| `.venv/` | project-এর নিজস্ব, আলাদা Python environment; library এখানে install হয় | `node_modules/` | না (`.gitignore`-এ আছে) |\n| `uv.lock` | সব library-র হুবহু version-এর তালিকা | `pnpm-lock.yaml` | হ্যাঁ |\n| `pyproject.toml` | তুমি কী চাও তার ঘোষণা | `package.json` | হ্যাঁ |\n\n**`.venv` কেন?** প্রতিটা project-এর library আলাদা থাকে, তাই এক project-এর library অন্য project-কে নষ্ট করে না। Python যুগে এটাকে বলে \"virtual environment\"; `uv` এটা নিজেই বানায়, তোমাকে হাতে `activate` করতে হয় না। শুধু `uv run` ব্যবহার করলেই হলো।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Python version সামলানো\n\n`.python-version` ফাইলে project-এর Python version লেখা থাকে। version নিয়ে কাজ:\n\n```bash\nuv python list          # কোন কোন Python version পাওয়া যায়/আছে\nuv python install 3.12  # Python 3.12 install করা\n```\n\n`uv` দরকার হলে নিজেই Python এনে দেয়, তাই আলাদা `nvm`-এর মতো tool-এর দরকার পড়ে না। ওপরে `.nvmrc`-এর সাথে তুলনা মনে রাখো: দুটোই \"এই project কোন version-এ চলে\" বলে।\n\n## Step 4: Jupyter notebook (VS Code / Cursor)\n\nAI-র কাজে আমরা প্রায়ই **notebook**-এ ছোট ছোট cell-এ code চালাই, ফল সাথে সাথে নিচে দেখি। সবচেয়ে সহজ উপায়:\n\n```bash\nuv add --dev ipykernel\n```\n\nতারপর VS Code বা Cursor-এ:\n\n1. নতুন ফাইল বানাও `hello.ipynb` নামে (বা Command Palette থেকে \"Create: New Jupyter Notebook\")।\n2. ওপরের ডানদিকে **Select Kernel** চাপো।\n3. তালিকা থেকে project-এর **`.venv`**-এর Python বেছে নাও।\n4. একটা cell-এ লেখো `print(\"Hello notebook\")`, তারপর **Shift + Enter** চাপো। নিচে ফল আসবে।\n\nবিকল্প উপায়: project না বদলে browser-এ Jupyter Lab চালানো:\n\n```bash\nuv run --with jupyter jupyter lab\n```\n\n(`--with jupyter` মানে \"শুধু এই চালানোর জন্য jupyter-ও রাখো\", `pyproject.toml` বদলায় না।)"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "JS developer-দের সাধারণ ভুল",
+      "markdown": "- **`python main.py` বা `pip install` সরাসরি চালানো**: এটা তোমার system-এর Python ব্যবহার করতে পারে, project-এর `.venv` নয়। project-এ সবসময় `uv add` আর `uv run` ব্যবহার করো।\n- **Project folder-এর বাইরে থেকে `uv add`/`uv run`**: `cd my-app` ভুলে গেলে ভুল জায়গায় কাজ হবে। আগে `cd`।\n- **Notebook-এ `ModuleNotFoundError`**: terminal-এ `uv run` ঠিক চলছে অথচ notebook-এ library নেই? সম্ভবত notebook-এর kernel project-এর `.venv` নয়, অন্য Python। **Select Kernel** থেকে `.venv` বেছে নাও।\n- **`.venv/` git-এ commit করা**: করো না। `uv init` এটা `.gitignore`-এ দিয়ে রাখে। `uv.lock` অবশ্য commit করো।\n- **`uv.lock` হাতে এডিট করা**: কোরো না। `uv add`/`uv remove`/`uv sync` ওটা নিজে সামলায়।\n- **Clone করার পর `.venv` নেই বলে ঘাবড়ানো**: স্বাভাবিক। `uv sync` (বা `uv run main.py`) চালালেই `uv.lock` থেকে আবার তৈরি হয়ে যায়।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "একটা নতুন Python project-এর প্রথম ১০ মিনিট",
+        "steps": [
+          {
+            "title": "uv install",
+            "body": "`brew install uv` বা installer script, তারপর `uv --version` দিয়ে যাচাই।"
+          },
+          {
+            "title": "Project তৈরি",
+            "body": "`uv init my-app` আর `cd my-app`। `pyproject.toml`, `main.py` ইত্যাদি তৈরি হয়।"
+          },
+          {
+            "title": "Library যোগ",
+            "body": "`uv add requests` আর `uv add --dev ipykernel`। এখন `.venv/` আর `uv.lock` তৈরি।"
+          },
+          {
+            "title": "Script চালানো",
+            "body": "`uv run main.py`। প্রতিবার `uv run`, কোনো activate লাগে না।"
+          },
+          {
+            "title": "Notebook",
+            "body": "`hello.ipynb` খুলে `.venv` kernel বেছে নাও, cell চালাও (Shift + Enter)।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\nপ্রথমে নিজে চেষ্টা করো, তারপর নিচে সমাধান মিলিয়ে নাও। এই lesson-এর practice terminal-ভিত্তিক।\n\n1. **(সহজ)** `uv` install করো আর version যাচাই করো।\n2. **(সহজ)** `ai-playground` নামে একটা project বানাও আর তার ভেতরে ঢোকো।\n3. **(সহজ)** `ls -a` দিয়ে ফাইল দেখো আর প্রতিটার JS-সমতুল্য লেখো (`pyproject.toml`, `main.py`, `.python-version`, `.gitignore`)।\n4. **(মাঝারি)** `requests` library যোগ করো। এরপর কোন নতুন ফাইল/folder তৈরি হলো দেখো আর `pyproject.toml`-এ কী বদলাল লেখো।\n5. **(মাঝারি)** `main.py`-কে এমনভাবে বদলাও যেন ফাইলটা `Hello from uv` ছাপে। `uv run` দিয়ে চালাও।\n6. **(মাঝারি)** `requests` সরিয়ে ফেলো। তারপর তোমার system-এ কোন কোন Python version আছে/পাওয়া যায় দেখো, আর Python 3.12 install করার কমান্ড লেখো।\n7. **(চ্যালেঞ্জ)** `ipykernel` dev dependency যোগ করো, `hello.ipynb` বানাও, kernel হিসেবে `.venv` বেছে নিয়ে একটা cell চালাও, যা `import sys` করে `sys.version` ছাপে।\n8. **(চ্যালেঞ্জ)** একজন সহকর্মী তোমার repo clone করেছে, তার কাছে `.venv/` নেই। সে কী কমান্ড চালাবে? আর project না বদলে শুধু একবারের জন্য Jupyter Lab চালানোর কমান্ড কী?"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n```bash\n# 1\nbrew install uv        # বা: curl -LsSf https://astral.sh/uv/install.sh | sh\nuv --version           # একটা version number ছাপবে\n\n# 2\nuv init ai-playground\ncd ai-playground\n\n# 3\nls -a\n# pyproject.toml   ≈ package.json\n# main.py          ≈ index.js (তোমার entry ফাইল)\n# .python-version  ≈ .nvmrc\n# .gitignore       ≈ .gitignore (একই কাজ, .venv/ ignore করে)\n# README.md        ≈ README.md\n\n# 4\nuv add requests\n# নতুন তৈরি: .venv/ (≈ node_modules) আর uv.lock (≈ pnpm-lock.yaml)\n# pyproject.toml-এর dependencies তালিকায় \"requests...\" লাইন যোগ হলো\n```\n\n```python\n# 5: main.py\nprint(\"Hello from uv\")\n```\n\n```bash\nuv run main.py         # Hello from uv\n\n# 6\nuv remove requests     # dependency তালিকা থেকে সরে গেল\nuv python list         # পাওয়া/থাকা সব version\nuv python install 3.12\n\n# 7\nuv add --dev ipykernel\n# hello.ipynb খুলে Select Kernel -> .venv বেছে নাও, তারপর cell-এ:\n#   import sys\n#   print(sys.version)\n# Shift + Enter চাপলে Python version নিচে ছাপা হবে\n\n# 8\nuv sync                          # uv.lock থেকে .venv আবার তৈরি\n# (অথবা সরাসরি: uv run main.py, ওটাই sync করে নেয়)\nuv run --with jupyter jupyter lab   # project না বদলে এবারের জন্য Jupyter Lab\n```\n\n**মনে রেখো:** `.venv/` কখনো git-এ যায় না, `uv.lock` যায়। তাই clone-এর পর `.venv` না থাকা স্বাভাবিক।"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "`uv init my-app` কী করে?",
+      "options": [
+        "system-এর সব Python মুছে দেয়",
+        "`my-app` project তৈরি করে, ভেতরে `pyproject.toml`, `main.py`, `.python-version` ইত্যাদি দেয়",
+        "শুধু `uv` নিজেকে update করে",
+        "`my-app` নামের একটা library install করে"
+      ],
+      "answerIndex": 1,
+      "explanation": "`uv init <name>` নতুন project folder ও তার শুরুর ফাইলগুলো বানায়।"
+    },
+    {
+      "question": "JS-এর `package.json`-এর Python/uv সমতুল্য কোনটা?",
+      "options": ["`main.py`", "`.venv/`", "`uv.lock`", "`pyproject.toml`"],
+      "answerIndex": 3,
+      "explanation": "`pyproject.toml`-এ project-এর নাম ও dependency তালিকা থাকে, ঠিক `package.json`-এর মতো।"
+    },
+    {
+      "question": "একটা library শুধু development-এর জন্য (যেমন `ipykernel`) যোগ করবে কীভাবে?",
+      "options": [
+        "`uv add ipykernel --prod`",
+        "`uv install ipykernel -g`",
+        "`uv add --dev ipykernel`",
+        "`uv dev ipykernel`"
+      ],
+      "answerIndex": 2,
+      "explanation": "`uv add --dev <pkg>` dev dependency যোগ করে, `pnpm add -D`-এর মতো।"
+    },
+    {
+      "question": "`.venv/` folder কিসের সাথে তুলনীয় আর git-এ যাবে কি?",
+      "options": [
+        "`node_modules/`-এর মতো; git-এ যাবে না",
+        "`package.json`-এর মতো; git-এ যাবে",
+        "`pnpm-lock.yaml`-এর মতো; git-এ যাবে",
+        "`.nvmrc`-এর মতো; git-এ যাবে না"
+      ],
+      "answerIndex": 0,
+      "explanation": "`.venv/` হলো project-এর library রাখার জায়গা। এটা `uv.lock` থেকে আবার বানানো যায়, তাই commit করা হয় না।"
+    },
+    {
+      "question": "Jupyter notebook-এ `ModuleNotFoundError` কিন্তু `uv run` ঠিক চলছে। সবচেয়ে সম্ভাব্য কারণ কী?",
+      "options": [
+        "`uv` ভাঙা, আবার install করতে হবে",
+        "notebook-এ Python library চলেই না",
+        "`uv.lock` মুছে গেছে",
+        "notebook-এর kernel project-এর `.venv` নয়, অন্য Python"
+      ],
+      "answerIndex": 3,
+      "explanation": "Select Kernel থেকে project-এর `.venv` বেছে নিলে এই সমস্যা মেটে।"
+    }
+  ],
+  "recap": [
+    "`uv` হলো Python-এর `pnpm`: project বানানো, library যোগ-বাদ, code চালানো ও Python version, সব এক tool-এ।",
+    "`uv init <name>` দেয় `pyproject.toml` (≈ `package.json`), `main.py`, `.python-version`, `README.md`, `.gitignore`।",
+    "`uv add`, `uv add --dev`, `uv remove`, `uv sync`, `uv run main.py`, `uv run python`: এই ছয়টা তোমার দৈনন্দিন কমান্ড।",
+    "`.venv/` (≈ `node_modules`) git-এ যায় না; `uv.lock` (≈ `pnpm-lock.yaml`) যায়। প্রথম `uv add`/`run`/`sync`-এ দুটোই তৈরি হয়।",
+    "Notebook-এর জন্য `uv add --dev ipykernel` করে VS Code/Cursor-এ `.venv` kernel বাছো; বিকল্প `uv run --with jupyter jupyter lab`।"
+  ]
+}

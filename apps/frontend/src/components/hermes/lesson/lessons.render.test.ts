@@ -9,13 +9,25 @@ import LessonBlockView from "./LessonBlockView";
 
 // Server-render smoke test: every lesson block and every simulator must render
 // without throwing and produce markup. (Not a visual check.)
-const DIR = path.join(__dirname, "../../../lib/data/hermes/docs");
-const files = fs.readdirSync(DIR).filter((f) => f.endsWith(".json"));
+// Hermes docs lessons and the Python Bootcamp lessons share this renderer.
+const DIRS = [
+  path.join(__dirname, "../../../lib/data/hermes/docs"),
+  path.join(__dirname, "../../../lib/data/python-bootcamp/lessons"),
+];
+const files = DIRS.flatMap((dir) =>
+  fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => path.join(dir, f))
+    : [],
+);
 
 describe("Hermes lessons render", () => {
-  it.each(files)("%s renders every block", (file) => {
+  it.each(files)("%s renders every block", (filePath) => {
+    const file = path.basename(filePath);
     const lesson = JSON.parse(
-      fs.readFileSync(path.join(DIR, file), "utf-8"),
+      fs.readFileSync(filePath, "utf-8"),
     ) as HermesLesson;
     lesson.blocks.forEach((block, i) => {
       const html = renderToStaticMarkup(

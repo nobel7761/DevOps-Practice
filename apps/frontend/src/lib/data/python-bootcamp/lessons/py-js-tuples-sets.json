@@ -1,0 +1,118 @@
+{
+  "contentId": "py-js-tuples-sets",
+  "title": "Tuple ও Set",
+  "sourceUrl": "https://docs.python.org/3/tutorial/datastructures.html",
+  "oneLiner": "এই lesson শেষে তুমি tuple আর set কখন ব্যবহার করতে হয় বুঝবে, duplicate সরাতে পারবে, আর set-এর operator দিয়ে দুটো তালিকার মিল-অমিল বের করতে পারবে।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## একটা ছোট্ট গল্প দিয়ে শুরু করি\n\nতোমার NestJS service-এ একটা function লাগবে, যেটা একসাথে দুটো জিনিস ফেরত দেয়: মোট দাম আর item-এর সংখ্যা। TypeScript-এ তুমি লিখতে:\n\n```ts\nfunction summarize(prices: number[]): [number, number] {\n  return [prices.reduce((a, b) => a + b, 0), prices.length];\n}\nconst [total, count] = summarize([100, 250, 50]);\n```\n\nPython-এ এই কাজের জন্য আছে **tuple**: একটা **সিল করা খাম**। একবার ভেতরে জিনিস ভরে সিল করলে আর বদলানো যায় না।\n\n```python\ndef summarize(prices):\n    return sum(prices), len(prices)     # আসলে একটা tuple ফেরত দিচ্ছে\n\ntotal, count = summarize([100, 250, 50])\nprint(total, count)    # 400 3\n```\n\nআর **set** হলো একটা **ব্যাগ যেখানে একই জিনিস দুবার রাখা যায় না**। JS-এর `new Set([...])`-এর মতোই। দুটোই AI/backend কাজে খুব দরকারি: tuple দিয়ে ছোট fixed গ্রুপ (যেমন `(lat, lng)`), set দিয়ে duplicate সরানো আর দ্রুত \"আছে কিনা\" দেখা।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "compare",
+        "caption": "একই কাজ: TypeScript বনাম Python",
+        "beforeTitle": "TypeScript",
+        "before": "const point: readonly [number, number] = [23.7, 90.4];\nconst tags = new Set([\"a\", \"b\", \"a\"]);\n\ntags.add(\"c\");\nconsole.log(tags.has(\"a\"));\ntags.delete(\"b\");\nconsole.log(tags.size);\n\nconst unique = [...new Set([1, 2, 2, 3])];",
+        "afterTitle": "Python",
+        "after": "point = (23.7, 90.4)\ntags = {\"a\", \"b\", \"a\"}\n\ntags.add(\"c\")\nprint(\"a\" in tags)\ntags.discard(\"b\")\nprint(len(tags))\n\nunique = list(set([1, 2, 2, 3]))"
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Tuple: বদলানো যায় না এমন list\n\n```python\npoint = (23.7, 90.4)\nprint(point[0])        # 23.7\nprint(len(point))      # 2\npoint[0] = 24.0        # TypeError: 'tuple' object does not support item assignment\n```\n\nTuple দেখতে list-এর মতো, শুধু `[]`-এর বদলে `()`। Index, slice, `len`, `for` loop সবই চলে। কিন্তু **একবার বানালে বদলানো যায় না** (immutable)।\n\n| | List | Tuple |\n|---|---|---|\n| লেখা | `[1, 2, 3]` | `(1, 2, 3)` |\n| বদলানো যায় | হ্যাঁ | না |\n| কখন ব্যবহার | একই ধরনের অনেক item (users-এর তালিকা) | ভিন্ন ধরনের কয়েকটা item নিয়ে একটা রেকর্ড (`(name, age)`) |\n| dict key হতে পারে | না | হ্যাঁ (যদি ভেতরের সবকিছু hashable হয়) |\n\n### এক element-এর tuple: কমা-টাই আসল\n\n```python\na = (1)      # এটা শুধু int 1, বন্ধনী বাড়তি\nb = (1,)     # এটা এক element-এর tuple\nprint(type(a), type(b))   # <class 'int'> <class 'tuple'>\n```\n\nআসলে tuple বানায় **কমা**, বন্ধনী নয়। তাই `x = 1, 2` ও একটা tuple।\n\n### একসাথে অনেক value ফেরত দেওয়া\n\n```python\ndef min_max(nums):\n    return min(nums), max(nums)\n\nlo, hi = min_max([4, 9, 1, 7])\nprint(lo, hi)     # 1 9\n```\n\n### Tuple দিয়ে dict key\n\nJS-এ `{[lat, lng]: ...}` লিখলে key string হয়ে যায়। Python-এ tuple সরাসরি key হতে পারে:\n\n```python\ncity_names = {(23.7, 90.4): \"Dhaka\", (22.3, 91.8): \"Chattogram\"}\nprint(city_names[(23.7, 90.4)])    # Dhaka\n```\n\n**সূক্ষ্ম কথা:** tuple নিজে বদলায় না, কিন্তু ভেতরে `list` থাকলে সেই list বদলানো যায়: `t = ([1], 2)` হলে `t[0].append(9)` চলে। তাই \"পুরোপুরি immutable\" বলতে হলে ভেতরের জিনিসও immutable হতে হয়।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Set: duplicate ছাড়া সংগ্রহ\n\n```python\nids = {3, 1, 2, 3, 1}\nprint(ids)           # {1, 2, 3}  (duplicate নেই)\nprint(len(ids))      # 3\n\nids.add(4)           # যোগ করো\nids.add(2)           # আগে থেকেই আছে, কিছু বদলায় না\nids.remove(4)        # নেই হলে KeyError\nids.discard(99)      # নেই হলেও error নেই\nprint(2 in ids)      # True\n```\n\n### সাবধান: `{}` খালি dict, set নয়\n\n```python\na = {}           # খালি dict!\nb = set()        # খালি set এভাবেই বানাতে হয়\nprint(type(a), type(b))    # <class 'dict'> <class 'set'>\n```\n\n`{1, 2}` set, `{\"a\": 1}` dict, আর `{}` দুঃখজনকভাবে dict।\n\n### JS Set-এর সাথে তুলনা\n\n| কাজ | JavaScript | Python |\n|---|---|---|\n| বানানো | `new Set([1, 2])` | `{1, 2}` বা `set([1, 2])` |\n| যোগ | `s.add(x)` | `s.add(x)` |\n| আছে কিনা | `s.has(x)` | `x in s` |\n| মোছা | `s.delete(x)` | `s.discard(x)` (বা `s.remove(x)`) |\n| সংখ্যা | `s.size` | `len(s)` |\n\n**বড় পার্থক্য:** JS Set insertion order মনে রাখে। Python set-এ **কোনো order-এর গ্যারান্টি নেই**। ক্রম লাগলে `sorted(s)` ব্যবহার করো। আর set-এর element-ও **hashable** হতে হবে: `{[1, 2]}` লিখলে `TypeError`, কিন্তু `{(1, 2)}` চলে।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Set-এর operator: মিল-অমিল বের করা\n\nদুটো set নিয়ে গণিতের মতো কাজ করা যায়। JS-এ এগুলো হাতে লিখতে হতো (বা নতুন ES method), Python-এ operator আছে।\n\n```python\npaid = {\"rina\", \"karim\", \"sumi\"}\nlogged_in = {\"karim\", \"sumi\", \"tania\"}\n\nprint(sorted(paid | logged_in))    # ['karim', 'rina', 'sumi', 'tania']  union: যেকোনো একটায়\nprint(sorted(paid & logged_in))    # ['karim', 'sumi']                   intersection: দুটোতেই\nprint(sorted(paid - logged_in))    # ['rina']                            difference: শুধু paid-এ\nprint(sorted(paid ^ logged_in))    # ['rina', 'tania']                   symmetric difference: যেকোনো একটায়, দুটোতে নয়\n```\n\n| Operator | নাম | মানে |\n|---|---|---|\n| `a \\| b` | union | দুটোর সব element |\n| `a & b` | intersection | যেগুলো দুটোতেই আছে |\n| `a - b` | difference | `a`-তে আছে, `b`-তে নেই |\n| `a ^ b` | symmetric difference | যেকোনো একটায় আছে, দুটোতে নয় |\n| `a <= b` | subset | `a`-এর সব element `b`-তে আছে |\n\nবাস্তব উদাহরণ: \"কোন paid user আজ লগইন করেনি?\" মানে `paid - logged_in`।\n\n### Duplicate সরানো\n\n```python\nemails = [\"a@x.com\", \"b@x.com\", \"a@x.com\", \"c@x.com\", \"b@x.com\"]\n\nunique = list(set(emails))              # duplicate গেল, কিন্তু ক্রম ঠিক থাকে না\nprint(len(unique))                      # 3\n\nordered = list(dict.fromkeys(emails))   # duplicate গেল, আর প্রথম দেখার ক্রম থাকল\nprint(ordered)                          # ['a@x.com', 'b@x.com', 'c@x.com']\n```\n\nক্রম দরকার হলে `dict.fromkeys(...)` কৌশলটা মনে রাখো (dict insertion order রাখে, আর key-তে duplicate থাকে না)।\n\n### কেন set এত দ্রুত?\n\n`x in my_list` পুরো list ঘেঁটে দেখে (n বড় হলে ধীর)। `x in my_set` hash দিয়ে প্রায় সঙ্গে সঙ্গে উত্তর দেয়। ১০ লক্ষ ID-র মধ্যে বারবার \"আছে কিনা\" দেখলে list-কে set বানিয়ে নাও:\n\n```python\nblocked = {101, 205, 309}          # set\nprint(205 in blocked)              # True, দ্রুত\n```"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "JS developer-দের সাধারণ ভুল",
+      "markdown": "- `s = {}` লিখে ভাবা এটা খালি set → এটা খালি **dict**। খালি set মানে `set()`।\n- `x = (5)` লিখে ভাবা tuple হলো → এটা `int`। এক element-এর tuple হলো `(5,)`।\n- Set-এর ক্রমের ওপর নির্ভর করা → ক্রমের গ্যারান্টি নেই। `sorted(s)` দাও, বা ক্রম রাখতে `dict.fromkeys`।\n- `list(set(xs))` দিয়ে duplicate সরিয়ে ভাবা ক্রম ঠিক আছে → ক্রম বদলে যেতে পারে।\n- Set-এর ভেতরে `list` বা `dict` রাখা → `TypeError: unhashable type`। ভেতরে tuple রাখো।\n- `s.remove(x)` দিয়ে না-থাকা element মোছা → `KeyError`। নিশ্চিত না হলে `discard`।\n- Tuple-এর element বদলানোর চেষ্টা (`t[0] = 1`) → `TypeError`। নতুন tuple বানাও।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "কোন সংগ্রহ কখন বেছে নেবে",
+        "steps": [
+          {
+            "title": "ক্রম আর বদলানো দরকার?",
+            "body": "তাহলে `list`। যেমন chat-এর message-এর তালিকা।"
+          },
+          {
+            "title": "ছোট fixed রেকর্ড, যা বদলাবে না?",
+            "body": "`tuple`। যেমন `(lat, lng)`, `(name, age)`, function-এর একাধিক return value, বা dict-এর key।"
+          },
+          {
+            "title": "duplicate সরাতে বা দ্রুত খুঁজতে চাও?",
+            "body": "`set`। যেমন unique user ID, blocklist, দুটো তালিকার মিল বের করা।"
+          },
+          {
+            "title": "নাম ধরে value খুঁজতে চাও?",
+            "body": "`dict`, যা আগের lesson-এ শিখেছ।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\nপ্রথমে নিজে চেষ্টা করো, তারপর নিচে সমাধান মিলিয়ে নাও।\n\n1. **(সহজ)** `coords = (23.7, 90.4)` বানাও। প্রথম মান print করো, তারপর `coords[0] = 0` লিখে দেখো কী error আসে (comment-এ লেখো)।\n2. **(সহজ)** এক element-এর একটা tuple বানাও যার মান `\"admin\"`, আর তার `type()` print করো।\n3. **(সহজ)** `tags = [\"ai\", \"ml\", \"ai\", \"nlp\", \"ml\"]` থেকে unique tag-এর সংখ্যা বের করো।\n4. **(মাঝারি)** `def stats(scores)` লেখো যেটা `(min, max, average)` tuple ফেরত দেয়। `[70, 90, 80]` দিয়ে চালিয়ে তিনটা variable-এ unpack করো।\n5. **(মাঝারি)** `emails` list থেকে duplicate সরাও, কিন্তু প্রথম দেখার ক্রম রাখো: `[\"b@x.com\", \"a@x.com\", \"b@x.com\", \"c@x.com\", \"a@x.com\"]`।\n6. **(মাঝারি)** `signed_up = {\"rina\", \"karim\", \"sumi\", \"tania\"}` আর `paid = {\"karim\", \"tania\"}`। বের করো: (ক) যারা signup করেছে কিন্তু paid নয়, (খ) যারা দুটোতেই আছে। প্রতিটা sorted list হিসেবে print করো।\n7. **(চ্যালেঞ্জ)** Grid-এ কিছু ঘর \"blocked\": `(0, 1)`, `(2, 2)`। এগুলো একটা set-এ রাখো। তারপর `[(0, 0), (0, 1), (1, 1), (2, 2)]` পথের কোন কোন ঘর চলাচলযোগ্য তার list বের করো।\n8. **(চ্যালেঞ্জ)** `visits = [(\"Dhaka\", \"Mon\"), (\"Dhaka\", \"Tue\"), (\"Khulna\", \"Mon\"), (\"Dhaka\", \"Mon\")]`। প্রতি শহরে কতগুলো **আলাদা** দিনে visit হয়েছে, তার dict বানাও।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n```python\n# 1\ncoords = (23.7, 90.4)\nprint(coords[0])     # 23.7\n# coords[0] = 0      # TypeError: 'tuple' object does not support item assignment\n\n# 2\nrole = (\"admin\",)\nprint(type(role))    # <class 'tuple'>\n\n# 3\ntags = [\"ai\", \"ml\", \"ai\", \"nlp\", \"ml\"]\nprint(len(set(tags)))    # 3\n\n# 4\ndef stats(scores):\n    return min(scores), max(scores), sum(scores) / len(scores)\n\nlow, high, avg = stats([70, 90, 80])\nprint(low, high, avg)    # 70 90 80.0\n\n# 5\nemails = [\"b@x.com\", \"a@x.com\", \"b@x.com\", \"c@x.com\", \"a@x.com\"]\nprint(list(dict.fromkeys(emails)))    # ['b@x.com', 'a@x.com', 'c@x.com']\n\n# 6\nsigned_up = {\"rina\", \"karim\", \"sumi\", \"tania\"}\npaid = {\"karim\", \"tania\"}\nprint(sorted(signed_up - paid))    # ['rina', 'sumi']\nprint(sorted(signed_up & paid))    # ['karim', 'tania']\n\n# 7\nblocked = {(0, 1), (2, 2)}\npath = [(0, 0), (0, 1), (1, 1), (2, 2)]\nwalkable = [cell for cell in path if cell not in blocked]\nprint(walkable)    # [(0, 0), (1, 1)]\n\n# 8\nvisits = [(\"Dhaka\", \"Mon\"), (\"Dhaka\", \"Tue\"), (\"Khulna\", \"Mon\"), (\"Dhaka\", \"Mon\")]\ndays_by_city = {}\nfor city, day in visits:\n    days_by_city.setdefault(city, set()).add(day)\nresult = {city: len(days) for city, days in days_by_city.items()}\nprint(result)    # {'Dhaka': 2, 'Khulna': 1}\n```\n\n(৭ আর ৮ নম্বরে `[... for ...]` আর `{... for ...}` লেখা আছে, এগুলো পরের lesson-এর comprehension। এখন শুধু পড়ে বুঝে নাও, loop দিয়ে লিখলেও চলবে।)"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "এক element-এর tuple কোনটা?",
+      "options": ["`(5)`", "`[5]`", "`(5,)`", "`{5}`"],
+      "answerIndex": 2,
+      "explanation": "Tuple বানায় কমা। `(5)` শুধু int, তাই এক element-এর জন্য `(5,)`।"
+    },
+    {
+      "question": "`s = {}` লিখলে `s` কী?",
+      "options": ["খালি dict", "খালি set", "খালি tuple", "খালি list"],
+      "answerIndex": 0,
+      "explanation": "`{}` খালি dict। খালি set বানাতে `set()` লিখতে হয়।"
+    },
+    {
+      "question": "`{1, 2, 3} & {2, 3, 4}`-এর ফল কী?",
+      "options": ["`{1, 2, 3, 4}`", "`{1}`", "`{4}`", "`{2, 3}`"],
+      "answerIndex": 3,
+      "explanation": "`&` হলো intersection, যেগুলো দুই set-এই আছে।"
+    },
+    {
+      "question": "`s.remove(x)` আর `s.discard(x)`-এর পার্থক্য কী?",
+      "options": [
+        "`discard` শুধু প্রথম element মোছে",
+        "`remove` x না থাকলে `KeyError` দেয়, `discard` দেয় না",
+        "দুটো একই",
+        "`remove` শুধু tuple-এ চলে"
+      ],
+      "answerIndex": 1,
+      "explanation": "না-থাকা element-এ `remove` KeyError দেয়, `discard` চুপচাপ কিছু করে না।"
+    },
+    {
+      "question": "নিচের কোনটা dict-এর key হতে পারে?",
+      "options": ["`[1, 2]`", "`{1, 2}`", "`{\"a\": 1}`", "`(1, 2)`"],
+      "answerIndex": 3,
+      "explanation": "Tuple hashable, তাই key হতে পারে। list, set, dict mutable বলে পারে না।"
+    }
+  ],
+  "recap": [
+    "Tuple হলো বদলানো-যায়-না এমন list: `(a, b)`। এক element হলে `(a,)`, কারণ tuple বানায় কমা।",
+    "Function থেকে একাধিক value ফেরত দেওয়া মানে আসলে tuple ফেরত দেওয়া। `lo, hi = f()` দিয়ে unpack করো। Tuple dict-এর key-ও হতে পারে।",
+    "Set duplicate রাখে না। `{1, 2}` দিয়ে বানাও, কিন্তু খালি set-এর জন্য `set()` (কারণ `{}` খালি dict)।",
+    "Set operator: `|` union, `&` intersection, `-` difference, `^` symmetric difference।",
+    "`x in set` খুব দ্রুত। Duplicate সরাতে `set(...)`, আর ক্রম রাখতে `dict.fromkeys(...)`।"
+  ]
+}
