@@ -1,0 +1,137 @@
+{
+  "contentId": "py-js-truthiness-operators",
+  "title": "Truthiness, None ও Operator",
+  "sourceUrl": "https://docs.python.org/3/library/stdtypes.html",
+  "oneLiner": "এই lesson শেষে তুমি জানবে Python-এ কোন মান falsy (খালি list/dict সহ!), `and`/`or`-এর আসল ফল, `is None` বনাম `==`, chained comparison, ternary আর `or` বনাম JS-এর `??`।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## একটা ছোট্ট গল্প দিয়ে শুরু করি\n\nতুমি JS-এ এই code বহুবার লিখেছ:\n\n```ts\nif (items) {\n  console.log(\"আছে\");\n}\n```\n\n`items` একটা খালি array `[]` হলে এটা চলে, কারণ **JS-এ খালি array/object truthy**। এই কোড Python-এ মুখস্থ অনুবাদ করলে কী হবে?\n\n```python\nitems = []\nif items:\n    print(\"আছে\")\nelse:\n    print(\"খালি\")    # এটাই ছাপে!\n```\n\n**Python-এ খালি list falsy।** একই-দেখতে এই ছোট পার্থক্য AI-র কাজে (যেমন tool-call-এর `[]` ফল বা খালি response) নীরব bug বানায়। এই lesson সেই ফাঁদগুলো খুলে দেখায়।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "compare",
+        "caption": "Truthy/falsy: JavaScript বনাম Python",
+        "beforeTitle": "JavaScript",
+        "before": "// falsy: false, 0, \"\", null, undefined, NaN\nBoolean([])        // true   (!)\nBoolean({})        // true   (!)\nBoolean(\"\")        // false\nBoolean(0)         // false\nBoolean(\"0\")       // true\n\nnull ?? \"default\"  // \"default\"\n0 ?? \"default\"     // 0\n0 || \"default\"     // \"default\"",
+        "afterTitle": "Python",
+        "after": "# falsy: False, 0, 0.0, \"\", None, [], {}, (), set()\nbool([])        # False  (!)\nbool({})        # False  (!)\nbool(\"\")        # False\nbool(0)         # False\nbool(\"0\")       # True\n\nNone or \"default\"   # \"default\"\n0 or \"default\"      # \"default\"   (0 falsy!)\nx = 0\nx if x is not None else \"default\"   # 0"
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Falsy মানের তালিকা\n\n**Python-এ এগুলো falsy** (বাকি সব truthy):\n\n| মান | টাইপ |\n|---|---|\n| `False` | bool |\n| `None` | NoneType |\n| `0`, `0.0` | সংখ্যা |\n| `\"\"` | খালি string |\n| `[]` | খালি list |\n| `{}` | খালি dict |\n| `()` | খালি tuple |\n| `set()` | খালি set |\n\n**JS-এ falsy:** `false`, `0`, `-0`, `0n`, `\"\"`, `null`, `undefined`, `NaN`। এখানে `[]` আর `{}` **নেই**।\n\n| মান | JS | Python |\n|---|---|---|\n| `[]` | truthy | **falsy** |\n| `{}` | truthy | **falsy** |\n| `\"\"` | falsy | falsy |\n| `0` | falsy | falsy |\n| `\"0\"` | truthy | truthy |\n| `\"False\"` | truthy | truthy |\n| `null` / `None` | falsy | falsy |\n\n```python\nprint(bool([]), bool({}), bool(\"\"), bool(0), bool(None))\n# False False False False False\nprint(bool(\"0\"), bool(\" \"), bool([0]), bool(\"False\"))\n# True True True True\n```\n\nএই কারণে Python-এ খালি list চেক করতে সাধারণত শুধু `if not items:` লেখা হয় (`len(items) == 0` লাগে না)।\n\n```python\ndata = {\"items\": []}\nif not data[\"items\"]:\n    print(\"empty\")    # empty\n```"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## `and`, `or`, `not`: &&, ||, ! নয়\n\nPython-এ `&&`, `||`, `!` নেই। আছে শব্দ: `and`, `or`, `not`।\n\n```python\nage = 25\nprint(age > 18 and age < 60)    # True\nprint(not age > 18)             # False\n```\n\n### বড় চমক: `and`/`or` `True`/`False` নয়, আসল operand ফেরত দেয়\n\nJS-এর `&&`/`||`-ও এমনই (operand ফেরত দেয়), তবে Python-এ **falsy-র সংজ্ঞা আলাদা**, তাই ফলও আলাদা হতে পারে।\n\nনিয়ম:\n- `a or b`: `a` truthy হলে `a`, নইলে `b`।\n- `a and b`: `a` falsy হলে `a`, নইলে `b`।\n\n```python\nprint(0 or \"default\")      # default\nprint(\"\" or \"Guest\")       # Guest\nprint(5 or \"default\")      # 5\nprint(0 and 5)             # 0\nprint(3 and 5)             # 5\nprint(\"\" and \"x\")          # (খালি, কারণ \"\" falsy, তাই \"\" ফেরত)\nprint([] or {})            # {}\nprint(repr(None or 0 or \"\"))   # ''  (সব falsy হলে শেষটা)\n```\n\nএটা কাজে লাগে default মান দিতে: `name = user_name or \"Guest\"`।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## `or` বনাম JS-এর `??`, আসল ফাঁদ\n\nJS-এ default দিতে দুই রকম আছে:\n\n- `x || d`: `x` falsy হলেই `d` (এতে `0` আর `\"\"`-ও পড়ে)।\n- `x ?? d`: শুধু `x` **null/undefined** হলে `d`।\n\nPython-এ `??` নেই। `x or d` অনেকটা JS-এর `||`-এর মতো: `0` আর `\"\"` বাদ পড়ে যায়।\n\n```python\ncount = 0\nprint(count or 10)    # 10   (আমরা চেয়েছিলাম 0!)\n```\n\n`0` একটা বৈধ মান (যেমন retry = 0, temperature = 0)। তখন `or` ভুল ফল দেয়। **ঠিক উপায়: `is None` দিয়ে স্পষ্ট চেক**, যা JS-এর `??`-এর খাঁটি সমতুল্য:\n\n```python\nretries = 0\nvalue = retries if retries is not None else 3\nprint(value)    # 0\n```\n\n```ts\n// JS\nconst value = retries ?? 3;\n```\n\n**নিয়ম:** মান `0`, `\"\"` বা `[]` হতে পারলে `or` ব্যবহার করো না। শুধু \"নেই (None)\" ধরতে চাইলে `is None`।\n\n```python\nresp = {\"text\": \"\", \"tokens\": 0}\nprint(resp.get(\"tokens\") if resp.get(\"tokens\") is not None else -1)   # 0\nprint(resp.get(\"missing\") is None)                                    # True\n```"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## `None`, `is`, `==`: কে কখন\n\n```python\nuser = None\nprint(user is None)    # True   (সঠিক, প্রচলিত উপায়)\nprint(user == None)    # True   (চলে, কিন্তু style নয়)\n```\n\n- `is None` / `is not None`: **None-কে চেক করার একমাত্র প্রচলিত উপায়**।\n- `==` মানে \"**মান সমান**\" (value equality)।\n- `is` মানে \"**একই object**\" (identity)।\n\n```python\na = [1, 2]\nb = [1, 2]\nc = a\nprint(a == b)    # True   (মান সমান)\nprint(a is b)    # False  (দুটো আলাদা list)\nprint(a is c)    # True   (একই list)\n```\n\nJS-এর `===` Python-এ **নেই**। Python-এর `==` আলাদা বিষয় না মিশিয়ে তুলনা করে না: `1 == \"1\"` হলো `False`। (তবে সংখ্যা/bool-এর ক্ষেত্রে `1 == 1.0` আর `True == 1` দুটোই `True`।)\n\n**নিয়ম:** `is` শুধু `None` (আর `True`/`False`)-এর সাথে। সংখ্যা বা string-এর সাথে `is` ব্যবহার করো না: ফল নির্ভরযোগ্য নয় (Python warning-ও দেয়)।\n\n### Comparison chaining: গণিতের মতো লেখা\n\n```python\nx = 7\nprint(0 < x < 10)         # True   (0 < x আর x < 10, দুটোই)\nprint(18 <= 25 < 60)      # True\n```\n\nJS-এ `0 < x < 10` ভুল ফল দিতে পারে (আগে `0 < x` একটা boolean হয়, তারপর সেটা `10`-এর সাথে তুলনা; যেমন `x = 15`-এও JS-এ `true` আসে), Python-এ এটা সঠিক ও পরিষ্কার।\n\n### `in` / `not in`\n\n```python\nprint(3 in [1, 2, 3])          # True\nprint(\"wor\" in \"hello world\")  # True\nprint(\"k\" in {\"k\": 1})         # True   (dict-এ key দেখে)\nprint(\"v\" in {\"k\": \"v\"})       # False  (value নয়, শুধু key)\nprint(\"a\" not in \"bcd\")        # True\n```\n\n### Ternary: `a if cond else b`\n\n```python\nage = 25\nlabel = \"adult\" if age >= 18 else \"minor\"\nprint(label)    # adult\n```\n\n```ts\n// JS\nconst label = age >= 18 ? \"adult\" : \"minor\";\n```\n\nলক্ষ করো: ক্রম আলাদা। আগে **ফল**, তারপর `if` condition, তারপর `else`।"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "JS developer-দের সাধারণ ভুল",
+      "markdown": "- **`if (items)` ধরে নেওয়া যে খালি list true**: Python-এ `[]`, `{}`, `\"\"`, `0`, `None` সব falsy। খালি response-কে \"নেই\" ভাবা যেতে পারে, ভুল হলে তা ধরো।\n- **`x or default` দিয়ে `0`/`\"\"` হারানো**: `retries or 3` যখন `retries = 0`, তখন `3` পাবে। `??` চাইলে `x if x is not None else default`।\n- **`user == None`**: কাজ করে, কিন্তু style নয়। লেখো `user is None`।\n- **`is` দিয়ে সংখ্যা/string তুলনা**: `x is \"abc\"` বা `n is 1000` লিখো না। `is` শুধু `None`-এর জন্য। মান তুলনা `==`।\n- **`===` / `!==` / `&&` / `||` / `!` লেখা**: Python-এ `==`, `!=`, `and`, `or`, `not`।\n- **`a ? b : c` লেখা**: Python-এ `b if a else c`।\n- **`\"0\"` falsy ভাবা**: না, `\"0\"` (খালি নয়) truthy। শুধু `\"\"` falsy।\n- **dict-এ `in` দিয়ে value খোঁজা**: `\"v\" in d` শুধু key দেখে।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "মান নেই কি না: কোন চেক ব্যবহার করবে?",
+        "steps": [
+          {
+            "title": "শুধু None ধরতে চাও?",
+            "body": "`if x is None:` বা `x if x is not None else d`। এটাই JS-এর `??`-এর সমতুল্য।"
+          },
+          {
+            "title": "খালি/শূন্যও 'নেই' ধরতে চাও?",
+            "body": "`if not x:` বা `x or default`। শুধু তখনই, যখন `0`, `\"\"`, `[]` সত্যিই 'নেই' বোঝায়।"
+          },
+          {
+            "title": "দুটো মান একই কিনা?",
+            "body": "`==` দিয়ে মান তুলনা। `is` শুধু `None`-এর জন্য।"
+          },
+          {
+            "title": "সীমার মধ্যে কিনা?",
+            "body": "chain করো: `0 < x < 10`। তালিকায় আছে কিনা: `x in items`।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\nপ্রথমে নিজে চেষ্টা করো, তারপর নিচে সমাধান মিলিয়ে নাও।\n\n1. **(সহজ)** `bool([])`, `bool({})`, `bool(\"\")`, `bool(0)`, `bool(None)` কী? আর `bool(\"0\")`, `bool(\" \")`, `bool([0])`?\n2. **(সহজ)** `name = \"\"` হলে `name or \"Guest\"` কী দেয়? আর `name = \"Rahim\"` হলে?\n3. **(সহজ)** `user = None` হলে সঠিক উপায়ে চেক করো `user` None কিনা।\n4. **(মাঝারি)** `age = 25` দিয়ে chain করে চেক করো `18 <= age < 60` আর ternary দিয়ে `\"adult\"` বা `\"minor\"` ছাপাও।\n5. **(মাঝারি)** `status = 200` হলে `\"success\"` ছাপাও যদি `200 <= status < 300`, নইলে `\"error\"`। (ternary দিয়ে)\n6. **(মাঝারি)** `first_or_none(xs)` function লেখো: list খালি না হলে প্রথম উপাদান, নইলে `None`। `[]` আর `[5]` দিয়ে চালাও।\n7. **(চ্যালেঞ্জ)** `retries = 0`। JS-এর `retries ?? 3`-এর সমতুল্য Python লেখো, আর বলো `retries or 3` কেন ভুল।\n8. **(চ্যালেঞ্জ)** `resp = {\"text\": \"\", \"tokens\": 0}`। (ক) `text` ফাঁকা হলে `\"no text\"` ছাপাও। (খ) `tokens` যোগ না থাকলে (key নেই) `-1`, থাকলে আসল মান (`0` সহ) ছাপাও।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n```python\n# 1\nprint(bool([]), bool({}), bool(\"\"), bool(0), bool(None))\n# False False False False False\nprint(bool(\"0\"), bool(\" \"), bool([0]))\n# True True True   (এগুলো খালি নয়, তাই truthy)\n\n# 2\nname = \"\"\nprint(name or \"Guest\")      # Guest\nname = \"Rahim\"\nprint(name or \"Guest\")      # Rahim\n\n# 3\nuser = None\nprint(user is None)         # True\n\n# 4\nage = 25\nprint(18 <= age < 60)                       # True\nprint(\"adult\" if age >= 18 else \"minor\")    # adult\n\n# 5\nstatus = 200\nprint(\"success\" if 200 <= status < 300 else \"error\")   # success\n\n# 6\ndef first_or_none(xs):\n    return xs[0] if xs else None\n\nprint(first_or_none([]))     # None\nprint(first_or_none([5]))    # 5\n\n# 7\nretries = 0\nvalue = retries if retries is not None else 3\nprint(value)                 # 0\nprint(retries or 3)          # 3  (ভুল: 0 falsy, তাই default চলে এল)\n\n# 8\nresp = {\"text\": \"\", \"tokens\": 0}\nprint(resp.get(\"text\") or \"no text\")     # no text\ntokens = resp.get(\"tokens\")\nprint(tokens if tokens is not None else -1)    # 0\n```\n\n**৭-এর ব্যাখ্যা:** `0` একটা বৈধ retry সংখ্যা। `or` falsy দেখলেই default দেয়, তাই `0` হারিয়ে যায়। `is not None` শুধু \"মান নেই\" ধরে, তাই `0` টিকে থাকে।"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "Python-এ `bool([])`-এর ফল কী?",
+      "options": [
+        "`True`, কারণ JS-এ `[]` truthy",
+        "`None`",
+        "`False`, কারণ খালি list falsy",
+        "`TypeError`"
+      ],
+      "answerIndex": 2,
+      "explanation": "Python-এ খালি list, dict, string, tuple, set আর `0`, `None` সব falsy। এটা JS থেকে আলাদা।"
+    },
+    {
+      "question": "`user` যে `None` তা Python-এ চেক করার প্রচলিত উপায় কোনটা?",
+      "options": [
+        "`user === None`",
+        "`user is None`",
+        "`user == null`",
+        "`!user`"
+      ],
+      "answerIndex": 1,
+      "explanation": "`None` চেক করতে `is None` ব্যবহার হয়। Python-এ `===` আর `null` নেই।"
+    },
+    {
+      "question": "`0 or 10`-এর ফল কী?",
+      "options": ["`0`", "`True`", "`None`", "`10`"],
+      "answerIndex": 3,
+      "explanation": "`0` falsy, তাই `or` ডান operand `10` ফেরত দেয়।"
+    },
+    {
+      "question": "JS-এর `x ?? 3`-এর খাঁটি Python সমতুল্য কোনটা?",
+      "options": [
+        "`x or 3`",
+        "`x and 3`",
+        "`x if x is not None else 3`",
+        "`x == None or 3`"
+      ],
+      "answerIndex": 2,
+      "explanation": "`??` শুধু null/undefined-এ default দেয়। Python-এ সেটা `is not None` দিয়ে; `x or 3` `0` আর `\"\"`-ও বদলে দেয়।"
+    },
+    {
+      "question": "`x = 7` হলে `0 < x < 10`-এর ফল কী?",
+      "options": [
+        "`True`, কারণ Python chained comparison বোঝে",
+        "`False`, কারণ `0 < x` আগে boolean হয়ে যায়",
+        "`SyntaxError`",
+        "`7`"
+      ],
+      "answerIndex": 0,
+      "explanation": "Python-এ `0 < x < 10` মানে `0 < x and x < 10`। JS-এ এটা ভিন্নভাবে ধরা হয়।"
+    }
+  ],
+  "recap": [
+    "Python-এ falsy: `False`, `None`, `0`, `0.0`, `\"\"`, `[]`, `{}`, `()`, `set()`। JS-এর সাথে বড় পার্থক্য: খালি list/dict Python-এ falsy।",
+    "`and`/`or`/`not` ব্যবহার হয়। `a or b` ও `a and b` আসল operand ফেরত দেয় (`True`/`False` নয়): `0 or \"x\"` হলো `\"x\"`।",
+    "`None` চেক করো `is None` দিয়ে। `==` মান তুলনা করে, `is` একই object কিনা। JS-এর `===` Python-এ নেই।",
+    "`x or default` আর JS-এর `??` এক নয়: `or` `0`/`\"\"`-কেও বাদ দেয়। খাঁটি সমতুল্য: `x if x is not None else default`।",
+    "Chained comparison `0 < x < 10`, `in`/`not in` (dict-এ key দেখে), আর ternary `a if cond else b`।"
+  ]
+}

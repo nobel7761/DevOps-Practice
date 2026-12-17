@@ -1,0 +1,141 @@
+{
+  "contentId": "py-js-comprehensions-unpacking",
+  "title": "Comprehension ও Unpacking",
+  "sourceUrl": "https://docs.python.org/3/tutorial/datastructures.html",
+  "oneLiner": "এই lesson শেষে তুমি এক লাইনে list/dict/set বানাতে (comprehension), আর `a, b = ...`, `first, *rest`, `*` ও `**` দিয়ে data ভেঙে ও জোড়া লাগাতে পারবে।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## একটা ছোট্ট গল্প দিয়ে শুরু করি\n\nতুমি JS-এ প্রতিদিন লেখো:\n\n```ts\nconst names = users.filter(u => u.active).map(u => u.name.toUpperCase());\nconst [first, ...rest] = names;\nconst merged = { ...defaults, ...overrides };\n```\n\nতিনটা লাইনে তিনটা আলাদা কাজ: filter+map, destructuring, spread। Python-এর কাছে এদের সবার নিজস্ব, আরও ছোট রূপ আছে:\n\n```python\nnames = [u[\"name\"].upper() for u in users if u[\"active\"]]\nfirst, *rest = names\nmerged = {**defaults, **overrides}\n```\n\nভাবো comprehension হলো একটা **ছাঁচ-মেশিন**: ওপরে কাঁচামাল ঢালো (`for u in users`), মাঝে ছাঁকনি লাগাও (`if u[\"active\"]`), নিচে তৈরি জিনিস বেরোয় (`u[\"name\"].upper()`)। আর unpacking হলো একটা **প্যাকেট খোলা**: ভেতরের জিনিসগুলো সোজা নাম দিয়ে হাতে নেওয়া।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "compare",
+        "caption": "একই কাজ: JS-এর map/filter/destructuring বনাম Python",
+        "beforeTitle": "TypeScript",
+        "before": "const nums = [1, 2, 3, 4, 5, 6];\n\nconst evens = nums.filter(n => n % 2 === 0);\nconst squares = nums.map(n => n * n);\nconst evenSq = nums\n  .filter(n => n % 2 === 0)\n  .map(n => n * n);\n\nconst [first, ...rest] = nums;\nconst copy = [...nums, 7];\nconst byId = Object.fromEntries(\n  users.map(u => [u.id, u.name])\n);",
+        "afterTitle": "Python",
+        "after": "nums = [1, 2, 3, 4, 5, 6]\n\nevens = [n for n in nums if n % 2 == 0]\nsquares = [n * n for n in nums]\neven_sq = [n * n for n in nums\n           if n % 2 == 0]\n\n\nfirst, *rest = nums\ncopy = [*nums, 7]\nby_id = {u[\"id\"]: u[\"name\"]\n         for u in users}"
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## List comprehension\n\nসূত্র: `[ কী_বানাবে  for  নাম  in  সংগ্রহ ]`। চাইলে শেষে `if` শর্ত।\n\n```python\nnums = [1, 2, 3, 4, 5, 6]\n\nsquares = [n * n for n in nums]\nprint(squares)      # [1, 4, 9, 16, 25, 36]\n\nevens = [n for n in nums if n % 2 == 0]\nprint(evens)        # [2, 4, 6]\n\neven_sq = [n * n for n in nums if n % 2 == 0]\nprint(even_sq)      # [4, 16, 36]\n```\n\n### `if` বনাম `if-else`: জায়গা আলাদা!\n\n* **শুধু বাছাই** (কিছু বাদ দাও): `if` যায় **শেষে**।\n* **প্রতিটার জন্য দুই রকম মান**: `x if শর্ত else y` যায় **শুরুতে**।\n\n```python\nscores = [45, 82, 30, 91]\n\npassed = [s for s in scores if s >= 40]                      # বাছাই\nprint(passed)       # [45, 82, 91]\n\nlabels = [\"pass\" if s >= 40 else \"fail\" for s in scores]     # দুই রকম মান\nprint(labels)       # ['pass', 'pass', 'fail', 'pass']\n```\n\n### Nested (সংক্ষেপে)\n\nদুটো `for` পাশাপাশি লিখলে ক্রম **সাধারণ nested loop-এর মতোই** বাঁ থেকে ডানে পড়তে হয়:\n\n```python\nmatrix = [[1, 2, 3], [4, 5, 6]]\nflat = [x for row in matrix for x in row]\nprint(flat)         # [1, 2, 3, 4, 5, 6]\n```\n\nJS-এ এটা `matrix.flat()`।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Dict আর set comprehension\n\nএকই সূত্র, শুধু বন্ধনী বদলায়:\n\n```python\nusers = [\n    {\"id\": 1, \"name\": \"Rina\", \"active\": True},\n    {\"id\": 2, \"name\": \"Karim\", \"active\": False},\n    {\"id\": 3, \"name\": \"Sumi\", \"active\": True},\n]\n\nby_id = {u[\"id\"]: u[\"name\"] for u in users}                # dict comprehension\nprint(by_id)        # {1: 'Rina', 2: 'Karim', 3: 'Sumi'}\n\nactive_names = {u[\"name\"] for u in users if u[\"active\"]}    # set comprehension\nprint(sorted(active_names))    # ['Rina', 'Sumi']\n\nlengths = {name: len(name) for name in [\"tea\", \"coffee\"]}\nprint(lengths)      # {'tea': 3, 'coffee': 6}\n```\n\n| বানাতে চাও | লিখবে | বন্ধনী |\n|---|---|---|\n| list | `[expr for x in xs]` | `[ ]` |\n| dict | `{k: v for x in xs}` | `{ }` (কোলন সহ) |\n| set | `{expr for x in xs}` | `{ }` (কোলন ছাড়া) |\n\nJS-এ dict বানাতে `Object.fromEntries(arr.map(...))` লিখতে হয়, Python-এর রূপ অনেক পরিষ্কার।\n\n### Generator expression: list না বানিয়ে সরাসরি হিসাব\n\n`[ ]`-এর বদলে `( )` দিলে পুরো list মেমরিতে বানানো হয় না, একটা একটা করে value আসে। `sum`, `any`, `all`, `max` এদের সাথে দারুণ:\n\n```python\norders = [{\"total\": 250}, {\"total\": 400}, {\"total\": 90}]\n\nprint(sum(o[\"total\"] for o in orders))         # 740  (বাড়তি বন্ধনী লাগে না)\nprint(any(o[\"total\"] > 300 for o in orders))   # True  (একটাও মিললেই True)\nprint(all(o[\"total\"] > 100 for o in orders))   # False (সবাই মেলেনি)\n```\n\n`any` আর `all` JS-এর `arr.some(...)` আর `arr.every(...)`-এর মতো।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## কখন comprehension **ব্যবহার করবে না**\n\nComprehension ছোট আর পরিষ্কার কাজের জন্য। জটিল হলে সাধারণ loop-ই ভালো।\n\n```python\n# খারাপ: এক লাইনে অনেক কিছু, পড়া কঠিন\nresult = [f(x, y) for x in xs if x > 0 for y in ys if y != x if g(x, y)]\n\n# ভালো: loop, নাম দেওয়া ধাপ\nresult = []\nfor x in xs:\n    if x <= 0:\n        continue\n    for y in ys:\n        if y != x and g(x, y):\n            result.append(f(x, y))\n```\n\nকখন loop-ই ভালো:\n\n* ভেতরে **side effect** আছে (`print`, ফাইলে লেখা, database-এ save)। Comprehension শুধু নতুন collection **বানানোর** জন্য।\n* তিন স্তরের বেশি nesting।\n* লাইনটা এক screen-এ ধরে না, বা কেউ পড়ে ২ বার না ভাবলে বোঝে না।\n\nনিয়ম: যদি comprehension পড়তে loop-এর চেয়ে বেশি সময় লাগে, loop লেখো।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Unpacking: প্যাকেট খুলে নাম দেওয়া\n\nJS-এর destructuring-এর Python রূপ:\n\n```python\npoint = (10, 20)\nx, y = point                  # JS: const [x, y] = point\nprint(x, y)                   # 10 20\n\nname, age = [\"Rina\", 28]      # list থেকেও চলে\nprint(name, age)              # Rina 28\n```\n\nসংখ্যা মিলতে হবে, নইলে `ValueError`:\n\n```python\na, b = [1, 2, 3]    # ValueError: too many values to unpack (expected 2)\n```\n\n### Star unpacking: বাকিগুলো একসাথে\n\n```python\nfirst, *rest = [10, 20, 30, 40]\nprint(first, rest)      # 10 [20, 30, 40]\n\n*init, last = [10, 20, 30, 40]\nprint(init, last)       # [10, 20, 30] 40\n\nhead, *middle, tail = [1, 2, 3, 4, 5]\nprint(head, middle, tail)   # 1 [2, 3, 4] 5\n```\n\nJS-এর `const [first, ...rest] = arr` ঠিক এর মতো, শুধু `...`-এর জায়গায় `*`। **`*name` সবসময় list হয়**, ফাঁকা হলেও `[]`। যে value দরকার নেই তার নাম দেওয়া হয় `_`: `_, status, _ = row`।\n\n### Swap আর loop-এর ভেতরে unpacking\n\n```python\na, b = 1, 2\na, b = b, a             # swap, temp ছাড়া\nprint(a, b)             # 2 1\n\nprices = {\"tea\": 10, \"coffee\": 25}\nfor item, price in prices.items():                   # (key, value) tuple খোলা হচ্ছে\n    print(item, price)\n\nfor i, item in enumerate([\"a\", \"b\", \"c\"], start=1):  # JS: arr.forEach((v, i) => ...)\n    print(i, item)\n# 1 a\n# 2 b\n# 3 c\n\nfor name, score in zip([\"Rina\", \"Karim\"], [90, 75]):  # দুটো list একসাথে\n    print(name, score)\n```"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## `*` আর `**`: Python-এর spread\n\nJS-এর `...` কাজ করে দুই জায়গায়। Python-এ দুই রকম চিহ্ন: `*` (list/tuple-এর জন্য), `**` (dict-এর জন্য)।\n\n```python\na = [1, 2]\nb = [3, 4]\nprint([*a, *b, 5])                  # [1, 2, 3, 4, 5]     JS: [...a, ...b, 5]\n\nd1 = {\"model\": \"gpt\", \"temp\": 0.7}\nd2 = {\"temp\": 0.2, \"max_tokens\": 100}\nprint({**d1, **d2})                 # {'model': 'gpt', 'temp': 0.2, 'max_tokens': 100}   JS: {...d1, ...d2}\n```\n\n### Function call-এ\n\n```python\ndef add(x, y, z):\n    return x + y + z\n\nnums = [1, 2, 3]\nprint(add(*nums))                   # 6   JS: add(...nums)\n\nparams = {\"x\": 10, \"y\": 20, \"z\": 30}\nprint(add(**params))                # 60  dict-এর key হয়ে যায় argument-এর নাম\n```\n\n`**dict` মানে `add(x=10, y=20, z=30)`। এটা AI কাজে খুব দেখবে: `client.create(**config)`।\n\n| কাজ | JavaScript | Python |\n|---|---|---|\n| list জোড়া | `[...a, ...b]` | `[*a, *b]` |\n| dict merge | `{...a, ...b}` | `{**a, **b}` বা `a \\| b` |\n| function-এ list খোলা | `f(...args)` | `f(*args)` |\n| function-এ dict খোলা | (সরাসরি নেই) | `f(**kwargs)` |\n| destructure, বাকি নেওয়া | `[a, ...rest] = arr` | `a, *rest = arr` |"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "JS developer-দের সাধারণ ভুল",
+      "markdown": "- `if-else` শেষে লেখা: `[x for x in xs if x > 0 else 0]` → `SyntaxError`। `else` থাকলে শর্ত যায় **শুরুতে**: `[x if x > 0 else 0 for x in xs]`।\n- Comprehension-এর ভেতরে `print` বা side effect চালানো। Loop ব্যবহার করো।\n- Generator expression দুবার ব্যবহার করা: `g = (x for x in xs)` একবার চলার পর **ফুরিয়ে যায়**, দ্বিতীয়বার খালি।\n- Unpacking-এ সংখ্যা না মেলা (`a, b = [1, 2, 3]`) → `ValueError`। বাকিটা ধরতে `*rest`।\n- `{**a, **b}` ভুলে `{*a, *b}` লিখলে dict নয়, set হয়ে যায় (key-গুলো থেকে)।\n- `[[0] * 3] * 3` দিয়ে matrix বানালে তিনটা row একই list। সঠিক: `[[0] * 3 for _ in range(3)]`।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "একটা comprehension লেখার চার ধাপ",
+        "steps": [
+          {
+            "title": "আগে সাধারণ loop লেখো",
+            "body": "`out = []`, `for x in xs:`, `if শর্ত:`, `out.append(f(x))`।"
+          },
+          {
+            "title": "কী বানাচ্ছ সেটা শুরুতে আনো",
+            "body": "`f(x)` হয়ে যায় বন্ধনীর প্রথম অংশ: `[f(x) ...]`।"
+          },
+          {
+            "title": "for লাইনটা পাশে বসাও",
+            "body": "`[f(x) for x in xs]`। `if` শর্ত থাকলে একদম শেষে: `... if শর্ত]`।"
+          },
+          {
+            "title": "পড়ে দেখো, জটিল লাগলে loop-এই ফিরে যাও",
+            "body": "এক নজরে না বুঝলে comprehension ভুল পছন্দ।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\nপ্রথমে নিজে চেষ্টা করো, তারপর নিচে সমাধান মিলিয়ে নাও।\n\n1. **(সহজ)** `prices = [100, 250, 80, 400]` থেকে প্রতিটার ১০% ছাড় দিয়ে নতুন দামের list বানাও।\n2. **(সহজ)** `words = [\"ai\", \"python\", \"ml\", \"backend\"]` থেকে শুধু ৪ অক্ষরের বেশি লম্বা শব্দগুলো নাও।\n3. **(সহজ)** `row = [\"Rina\", 28, \"Dhaka\"]` থেকে `name`, `age`, `city` unpack করো। তারপর `first, *rest = [1, 2, 3, 4]` লিখে `rest` print করো।\n4. **(মাঝারি)** `tokens = [120, 0, 340, 0, 85]` থেকে একটা list বানাও যেখানে `0` থাকলে `\"empty\"`, নইলে সংখ্যাটাই থাকবে।\n5. **(মাঝারি)** `users` list-এ প্রতিটা dict-এ `id` আর `name` আছে: `[{\"id\": 1, \"name\": \"Rina\"}, {\"id\": 2, \"name\": \"Karim\"}]`। `{id: name}` dict বানাও।\n6. **(মাঝারি)** `orders = [{\"total\": 250}, {\"total\": 400}, {\"total\": 90}]`। generator expression দিয়ে (ক) মোট টাকা, (খ) কোনো order কি ৩০০-র বেশি, (গ) সব order কি ১০০-র বেশি, বের করো।\n7. **(চ্যালেঞ্জ)** `messages = [{\"role\": \"user\", \"content\": \"hi\"}, {\"role\": \"assistant\", \"content\": \"hello\"}, {\"role\": \"user\", \"content\": \"bye\"}]`। শুধু user-এর content-গুলো একটা list-এ নাও, আর `Counter` ছাড়া প্রতিটা role কতবার এসেছে তার dict বানাও।\n8. **(চ্যালেঞ্জ)** `defaults = {\"model\": \"gpt\", \"temp\": 0.7}`, `overrides = {\"temp\": 0.2}`। `{**...}` দিয়ে merge করো, তারপর `def call(model, temp): ...` function-এ `**` দিয়ে merge করা dict পাঠিয়ে `\"gpt 0.2\"` ফরম্যাটে লেখা print করাও। আর `[[1, 2], [3], [4, 5]]` কে এক লাইনে flatten করো।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n```python\n# 1\nprices = [100, 250, 80, 400]\ndiscounted = [p * 0.9 for p in prices]\nprint(discounted)    # [90.0, 225.0, 72.0, 360.0]\n\n# 2\nwords = [\"ai\", \"python\", \"ml\", \"backend\"]\nlong_words = [w for w in words if len(w) > 4]\nprint(long_words)    # ['python', 'backend']\n\n# 3\nname, age, city = [\"Rina\", 28, \"Dhaka\"]\nprint(name, age, city)    # Rina 28 Dhaka\nfirst, *rest = [1, 2, 3, 4]\nprint(rest)               # [2, 3, 4]\n\n# 4\ntokens = [120, 0, 340, 0, 85]\nshown = [\"empty\" if t == 0 else t for t in tokens]\nprint(shown)    # [120, 'empty', 340, 'empty', 85]\n\n# 5\nusers = [{\"id\": 1, \"name\": \"Rina\"}, {\"id\": 2, \"name\": \"Karim\"}]\nby_id = {u[\"id\"]: u[\"name\"] for u in users}\nprint(by_id)    # {1: 'Rina', 2: 'Karim'}\n\n# 6\norders = [{\"total\": 250}, {\"total\": 400}, {\"total\": 90}]\nprint(sum(o[\"total\"] for o in orders))         # 740\nprint(any(o[\"total\"] > 300 for o in orders))   # True\nprint(all(o[\"total\"] > 100 for o in orders))   # False\n\n# 7\nmessages = [\n    {\"role\": \"user\", \"content\": \"hi\"},\n    {\"role\": \"assistant\", \"content\": \"hello\"},\n    {\"role\": \"user\", \"content\": \"bye\"},\n]\nuser_texts = [m[\"content\"] for m in messages if m[\"role\"] == \"user\"]\nprint(user_texts)    # ['hi', 'bye']\ncounts = {}\nfor m in messages:\n    counts[m[\"role\"]] = counts.get(m[\"role\"], 0) + 1\nprint(counts)        # {'user': 2, 'assistant': 1}\n\n# 8\ndefaults = {\"model\": \"gpt\", \"temp\": 0.7}\noverrides = {\"temp\": 0.2}\nconfig = {**defaults, **overrides}\n\ndef call(model, temp):\n    print(model, temp)\n\ncall(**config)       # gpt 0.2\n\nnested = [[1, 2], [3], [4, 5]]\nprint([x for sub in nested for x in sub])    # [1, 2, 3, 4, 5]\n```"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "`[n * 2 for n in nums if n > 0]`-এর JS সমতুল্য কোনটা?",
+      "options": [
+        "`nums.map(n => n * 2).filter(n => n > 0)`",
+        "`nums.filter(n => n > 0).map(n => n * 2)`",
+        "`nums.reduce(n => n * 2)`",
+        "`nums.some(n => n > 0)`"
+      ],
+      "answerIndex": 1,
+      "explanation": "আগে `if` দিয়ে বাছাই (filter), তারপর `n * 2` (map)।"
+    },
+    {
+      "question": "প্রতিটা সংখ্যার জন্য `\"pos\"` বা `\"neg\"` দিতে comprehension কোনটা?",
+      "options": [
+        "`[\"pos\" for n in nums if n > 0 else \"neg\"]`",
+        "`[\"pos\" if n > 0 else \"neg\" for n in nums]`",
+        "`[for n in nums: \"pos\" if n > 0]`",
+        "`[\"pos\", \"neg\" for n in nums]`"
+      ],
+      "answerIndex": 1,
+      "explanation": "`else` থাকলে `x if শর্ত else y` অংশটা `for`-এর আগে যায়।"
+    },
+    {
+      "question": "`first, *rest = [1, 2, 3]` এর পর `rest` কী?",
+      "options": ["`2`", "`(2, 3)`", "`[1, 2, 3]`", "`[2, 3]`"],
+      "answerIndex": 3,
+      "explanation": "`*rest` বাকি element নিয়ে সবসময় একটা list বানায়।"
+    },
+    {
+      "question": "`{**a, **b}` কীসের Python রূপ?",
+      "options": [
+        "`[...a, ...b]`",
+        "`{...a, ...b}`",
+        "`a.concat(b)`",
+        "`Object.keys(a)`"
+      ],
+      "answerIndex": 1,
+      "explanation": "`**` দিয়ে dict ছড়ানো হয়, JS-এর `{...a, ...b}`-এর মতো।"
+    },
+    {
+      "question": "`any(x > 10 for x in nums)` কী করে?",
+      "options": [
+        "সব x > 10 কিনা দেখে",
+        "কোনো একটা x > 10 হলেই `True` দেয়",
+        "সব x-কে যোগ করে",
+        "list বানিয়ে ফেরত দেয়"
+      ],
+      "answerIndex": 1,
+      "explanation": "`any` JS-এর `some`-এর মতো: একটাও মিললে `True`।"
+    }
+  ],
+  "recap": [
+    "List comprehension: `[expr for x in xs if শর্ত]`। Dict: `{k: v for ...}`, set: `{expr for ...}`।",
+    "শুধু বাছাই হলে `if` শেষে। দুই রকম মান হলে `x if শর্ত else y` শুরুতে।",
+    "`sum(... for ...)`, `any(...)`, `all(...)` generator expression দিয়ে চলে, আলাদা list লাগে না। জটিল হলে সাধারণ loop-ই ভালো।",
+    "Unpacking: `a, b = pair`, `first, *rest = xs`, swap: `a, b = b, a`, loop-এ `for k, v in d.items()` আর `enumerate`।",
+    "`*list` আর `**dict` হলো Python-এর spread, literal-এ ও function call-এ কাজ করে।"
+  ]
+}

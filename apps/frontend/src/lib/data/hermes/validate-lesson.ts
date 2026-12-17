@@ -5,6 +5,7 @@ import type { HermesLesson } from "./lesson.types";
 export function validateHermesLesson(
   lesson: HermesLesson,
   expectedContentId: string,
+  sourceUrlPattern: RegExp = /^https:\/\/hermes-agent\.nousresearch\.com\/docs\//,
 ): string[] {
   const problems: string[] = [];
   if (lesson.contentId !== expectedContentId)
@@ -12,11 +13,7 @@ export function validateHermesLesson(
       `contentId "${lesson.contentId}" != file "${expectedContentId}"`,
     );
   if (!lesson.title?.trim()) problems.push("missing title");
-  if (
-    !/^https:\/\/hermes-agent\.nousresearch\.com\/docs\//.test(
-      lesson.sourceUrl ?? "",
-    )
-  )
+  if (!sourceUrlPattern.test(lesson.sourceUrl ?? ""))
     problems.push("sourceUrl must be an official docs URL");
   if (!lesson.oneLiner?.trim()) problems.push("missing oneLiner");
   if (!Array.isArray(lesson.blocks) || lesson.blocks.length < 4)

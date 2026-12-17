@@ -1,0 +1,128 @@
+{
+  "contentId": "py-js-strings-fstrings",
+  "title": "String ও f-string",
+  "sourceUrl": "https://docs.python.org/3/library/stdtypes.html",
+  "oneLiner": "এই lesson শেষে তুমি Python string-এর quote, multi-line prompt, f-string-এর format (`:.2f`, `:,`, `=`), জনপ্রিয় method আর slicing দিয়ে কাজ করতে পারবে, আর বুঝবে JS template literal থেকে কোথায় আলাদা।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## একটা ছোট্ট গল্প দিয়ে শুরু করি\n\nAI app-এর প্রায় সব কাজই আসলে **text নিয়ে খেলা**: user-এর প্রশ্ন, system prompt, model-এর উত্তর, JSON-এর ভেতরের লেখা। তাই string তোমার সবচেয়ে বেশি ব্যবহার করা type হবে।\n\nJS-এ তুমি backtick আর `${}` দিয়ে লেখো:\n\n```ts\nconst name = \"Rahim\";\nconst msg = `Hello ${name}!`;\n```\n\nPython-এ একই কাজের নাম **f-string**: string-এর আগে একটা `f` বসাও, আর `{}`-এর ভেতরে যেকোনো expression:\n\n```python\nname = \"Rahim\"\nmsg = f\"Hello {name}!\"\nprint(msg)    # Hello Rahim!\n```"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "compare",
+        "caption": "Template literal বনাম f-string",
+        "beforeTitle": "JavaScript / TypeScript",
+        "before": "const name = \"Rahim\";\nconst price = 1234.5;\nconst tokens = 1500000;\n\nconsole.log(`Hi ${name}`);\nconsole.log(`Price: ${price.toFixed(2)}`);\nconsole.log(`Tokens: ${tokens.toLocaleString()}`);\nconsole.log(`${name.toUpperCase()}`);",
+        "afterTitle": "Python",
+        "after": "name = \"Rahim\"\nprice = 1234.5\ntokens = 1500000\n\nprint(f\"Hi {name}\")                # Hi Rahim\nprint(f\"Price: {price:.2f}\")       # Price: 1234.50\nprint(f\"Tokens: {tokens:,}\")       # Tokens: 1,500,000\nprint(f\"{name.upper()}\")           # RAHIM"
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Quote আর multi-line string\n\nPython-এ single `'...'` আর double `\"...\"` একই। যেটায় ভেতরের quote সামলানো সহজ সেটা বাছো:\n\n```python\na = \"It's fine\"            # ভেতরে ' আছে, তাই \" ব্যবহার\nb = 'She said \"hi\"'        # ভেতরে \" আছে, তাই ' ব্যবহার\nc = \"She said \\\"hi\\\"\"      # escape করেও লেখা যায়\nprint(a, b, c)    # It's fine She said \"hi\" She said \"hi\"\n```\n\n### Triple quote: multi-line, prompt-এর বন্ধু\n\nতিনটা `\"` দিয়ে শুরু ও শেষ করলে string অনেক লাইনে লেখা যায়, **newline সহ**। LLM prompt লেখার জন্য এটাই আদর্শ (JS-এ এর কাজ করে backtick):\n\n```python\nsystem_prompt = \"\"\"You are a helpful assistant.\nAnswer in Bangla.\nKeep it short.\"\"\"\n\nprint(system_prompt)\n```\n\nf-string আর triple quote একসাথেও চলে:\n\n```python\ntopic = \"uv\"\nprompt = f\"\"\"You are an expert.\nExplain {topic} in 2 lines.\"\"\"\nprint(prompt)\n# You are an expert.\n# Explain uv in 2 lines.\n```\n\nআর কিছু escape: `\\n` নতুন লাইন, `\\t` tab। Raw string `r\"a\\nb\"` escape বন্ধ করে (path/regex-এ কাজে লাগে)।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## f-string-এর ভেতরের জাদু: format spec\n\n`{মান:spec}` লিখলে মানটা সুন্দর করে সাজানো যায়। AI app-এ cost, token, percentage ছাপাতে এগুলো প্রতিদিন লাগে।\n\n| লেখা | ফল | কাজ |\n|---|---|---|\n| `f\"{3.14159:.2f}\"` | `3.14` | ২ দশমিক ঘর |\n| `f\"{1234567:,}\"` | `1,234,567` | হাজারের comma |\n| `f\"{1234.5:,.2f}\"` | `1,234.50` | comma + ২ দশমিক |\n| `f\"{0.256:.1%}\"` | `25.6%` | শতাংশ |\n| `f\"{7:03d}\"` | `007` | ৩ ঘর, ফাঁকায় `0` |\n| `f\"{'ab':>5}\"` | `   ab` | ডানে সাজানো (৫ ঘর) |\n| `f\"{'ab':<5}\"` | `ab   ` | বাঁয়ে সাজানো |\n| `f\"{x=}\"` | `x=42` (x = 42 হলে) | debug: নাম ও মান একসাথে |\n\n```python\nx = 42\nprint(f\"{x=}\")                  # x=42\nprint(f\"{x * 2=}\")              # x * 2=84\nprint(f\"{{literal}} {x}\")       # {literal} 42\n```\n\nশেষ লাইনে `{{ }}` দিয়ে আসল `{ }` চিহ্ন ছাপা হয়েছে।\n\n**JS-এর সাথে পার্থক্য:** JS-এ `toFixed(2)` একটা **string** ফেরত দেয়। Python-এ `:.2f` শুধু ছাপার সময় সাজায়, মূল সংখ্যা বদলায় না।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## জনপ্রিয় string method\n\nString-এর method প্রায় JS-এরই মতো, নাম একটু আলাদা:\n\n| কাজ | Python | JS সমতুল্য |\n|---|---|---|\n| দুই পাশের ফাঁকা সরানো | `s.strip()` | `s.trim()` |\n| ছোট/বড় হাতের | `s.lower()`, `s.upper()` | `toLowerCase()`, `toUpperCase()` |\n| ভাঙা | `s.split(\",\")` | `s.split(\",\")` |\n| জোড়া | `\", \".join(items)` | `items.join(\", \")` |\n| বদলানো | `s.replace(\"a\", \"b\")` | `s.replaceAll(\"a\", \"b\")` |\n| শুরু/শেষ | `s.startswith(\"x\")`, `s.endswith(\"x\")` | `startsWith`, `endsWith` |\n| খোঁজা | `s.find(\"x\")` (না পেলে `-1`) | `s.indexOf(\"x\")` |\n| আছে কিনা | `\"x\" in s` | `s.includes(\"x\")` |\n| দৈর্ঘ্য | `len(s)` | `s.length` |\n\n```python\nemail = \"  Nobel@Example.COM \\n\"\nprint(repr(email.strip().lower()))     # 'nobel@example.com'\n\nprint(\"a,b,c\".split(\",\"))              # ['a', 'b', 'c']\nprint(\"-\".join([\"python\", \"is\", \"fun\"]))   # python-is-fun\n\nurl = \"https://api.example.com/v1/chat\"\nprint(url.startswith(\"https\"))         # True\nprint(url.find(\"v1\"))                  # 24\nprint(\"example\" in url)                # True\nprint(len(\"Python\"))                   # 6\n```\n\n**`join` উল্টো দিকে!** JS-এ array-র method `items.join(\", \")`। Python-এ method টা **separator string-এর**: `\", \".join(items)`।\n\n### Indexing, slicing আর immutable\n\n```python\nt = \"Python\"\nprint(t[0], t[-1])     # P n   (-1 মানে শেষ অক্ষর)\nprint(t[1:4])          # yth   (শুরু থেকে শেষের আগ পর্যন্ত)\nprint(t[:2], t[2:])    # Py thon\nprint(t[::-1])         # nohtyP  (উল্টো)\n```\n\nString **immutable**: তৈরির পর বদলানো যায় না, নতুন string বানাতে হয়:\n\n```python\nt[0] = \"J\"     # TypeError: 'str' object does not support item assignment\nt = \"J\" + t[1:]    # Jython (নতুন string)\n```"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "JS developer-দের সাধারণ ভুল",
+      "markdown": "- **Backtick দিয়ে template লেখা**: Python-এ backtick নেই। `f\"...\"` ব্যবহার করো, আর `${x}` নয়, শুধু `{x}`।\n- **`f` ভুলে যাওয়া**: `\"Hi {name}\"` লিখলে `{name}` হুবহু ছাপা হবে, বদলাবে না। শুরুতে `f` চাই।\n- **`items.join(\", \")` লেখা**: `AttributeError`। সঠিক হলো `\", \".join(items)`। আর `join` শুধু string-এর list-এ কাজ করে, সংখ্যা থাকলে আগে `str()` করো।\n- **`s.length` / `s.indexOf`**: Python-এ `len(s)` আর `s.find(...)`। `find` না পেলে `-1` দেয়, error নয় (কিন্তু `s.index(...)` না পেলে `ValueError`)।\n- **`s[0] = \"H\"` দিয়ে বদলানো**: `TypeError`। string immutable।\n- **`\"a\" + 5`**: `TypeError`। JS-এর মতো নিজে convert হয় না। f-string বা `str(5)` ব্যবহার করো।\n- **`.strip()` ফল না ধরা**: `s.strip()` মূল `s` বদলায় না, নতুন string ফেরত দেয়। `s = s.strip()` লেখো।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "Prompt বানানোর সাধারণ ধাপ (Python-এ)",
+        "steps": [
+          {
+            "title": "Template লেখো",
+            "body": "triple-quote f-string-এ prompt-এর কাঠামো: `f\"\"\"...{question}...\"\"\"`।"
+          },
+          {
+            "title": "Input পরিষ্কার করো",
+            "body": "user-এর লেখায় `.strip()`, দরকারে `.lower()`।"
+          },
+          {
+            "title": "Value বসাও",
+            "body": "`{}`-এর ভেতরে variable ও format: `{cost:.4f}`, `{tokens:,}`।"
+          },
+          {
+            "title": "পাঠাও ও লগ করো",
+            "body": "model-কে পাঠাও, আর debug-এ `{prompt=}` বা `len(prompt)` দিয়ে যাচাই করো।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\nপ্রথমে নিজে চেষ্টা করো, তারপর নিচে সমাধান মিলিয়ে নাও।\n\n1. **(সহজ)** `name = \"Rahim\"` আর `age = 30` দিয়ে একটা f-string বানাও যা ছাপায়: `Name: Rahim, Age: 30`।\n2. **(সহজ)** `price = 1234.5` কে `1,234.50 BDT` আকারে ছাপাও আর `tokens = 1500000` কে `1,500,000` আকারে।\n3. **(সহজ)** `rate = 0.0731` কে শতাংশে (এক দশমিক ঘরে) ছাপাও। আর `x = 42` দিয়ে debug-style `x=42` ছাপাও।\n4. **(মাঝারি)** `email = \"  Nobel@Example.COM \\n\"` কে পরিষ্কার করো (ফাঁকা সরাও, ছোট হাতের করো) আর `repr` দিয়ে ছাপাও।\n5. **(মাঝারি)** `url = \"https://api.example.com/v1/chat\"`: এটা `https` দিয়ে শুরু কিনা, `/chat` দিয়ে শেষ কিনা, `v1`-এর position, আর `v1`-কে `v2` করে নতুন url ছাপাও।\n6. **(মাঝারি)** `secret = \"sk-abcdef123456\"`: প্রথম ৩ অক্ষর রেখে বাকি সব `*` দিয়ে ঢেকে ছাপাও।\n7. **(চ্যালেঞ্জ)** `topic = \"uv\"` নিয়ে ২ লাইনের একটা triple-quote f-string prompt বানাও (`You are an expert.` / `Explain uv in 2 lines.`)।\n8. **(চ্যালেঞ্জ)** `text = \"  the  quick brown   fox \"`: কয়টা শব্দ আছে, আর বাড়তি ফাঁকা সরিয়ে একটা করে space-এর string কী হবে? (ইঙ্গিত: `split()` আর `join`)"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n```python\n# 1\nname = \"Rahim\"\nage = 30\nprint(f\"Name: {name}, Age: {age}\")    # Name: Rahim, Age: 30\n\n# 2\nprice = 1234.5\ntokens = 1500000\nprint(f\"{price:,.2f} BDT\")    # 1,234.50 BDT\nprint(f\"{tokens:,}\")          # 1,500,000\n\n# 3\nrate = 0.0731\nprint(f\"{rate:.1%}\")          # 7.3%\nx = 42\nprint(f\"{x=}\")                # x=42\n\n# 4\nemail = \"  Nobel@Example.COM \\n\"\nprint(repr(email.strip().lower()))   # 'nobel@example.com'\n\n# 5\nurl = \"https://api.example.com/v1/chat\"\nprint(url.startswith(\"https\"))    # True\nprint(url.endswith(\"/chat\"))      # True\nprint(url.find(\"v1\"))             # 24\nprint(url.replace(\"v1\", \"v2\"))    # https://api.example.com/v2/chat\n\n# 6\nsecret = \"sk-abcdef123456\"\nprint(secret[:3] + \"*\" * (len(secret) - 3))   # sk-************\n\n# 7\ntopic = \"uv\"\nprompt = f\"\"\"You are an expert.\nExplain {topic} in 2 lines.\"\"\"\nprint(prompt)\n# You are an expert.\n# Explain uv in 2 lines.\n\n# 8\ntext = \"  the  quick brown   fox \"\nwords = text.split()                # split() বাড়তি ফাঁকা নিজেই বাদ দেয়\nprint(len(words))                   # 4\nprint(\" \".join(words))              # the quick brown fox\n```\n\n**৬-এর ব্যাখ্যা:** `secret[:3]` প্রথম ৩ অক্ষর, আর `\"*\" * 12` মানে `*` বারবার ১২ বার (string-কে সংখ্যা দিয়ে গুণ করা যায়)।"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "Python-এ multi-line string (যেমন একটা বড় prompt) লেখার উপায় কী?",
+      "options": [
+        "backtick `` ` `` দিয়ে",
+        "triple quote `\"\"\"...\"\"\"` দিয়ে",
+        "`<<EOF ... EOF` দিয়ে",
+        "`[...]` বন্ধনী দিয়ে"
+      ],
+      "answerIndex": 1,
+      "explanation": "তিনটা quote দিয়ে শুরু ও শেষ করলে string অনেক লাইনে লেখা যায়। Python-এ backtick নেই।"
+    },
+    {
+      "question": "`f\"{3.14159:.2f}\"`-এর ফল কী?",
+      "options": ["`3.14159`", "`3.1`", "`3`", "`3.14`"],
+      "answerIndex": 3,
+      "explanation": "`:.2f` মানে দশমিকের পর ২ ঘর।"
+    },
+    {
+      "question": "`s = \"hello\"` হলে `s[0] = \"H\"` লিখলে কী হয়?",
+      "options": [
+        "`s` হয়ে যায় `\"Hello\"`",
+        "`TypeError`, কারণ string immutable",
+        "`s` হয়ে যায় `\"Hhello\"`",
+        "`IndexError`"
+      ],
+      "answerIndex": 1,
+      "explanation": "String তৈরির পর বদলানো যায় না। নতুন string বানাতে হয়: `\"H\" + s[1:]`।"
+    },
+    {
+      "question": "Python-এ list জোড়া লাগানোর সঠিক লেখা কোনটা?",
+      "options": [
+        "`items.join(\", \")`",
+        "`join(items, \", \")`",
+        "`\", \".join(items)`",
+        "`items.concat(\", \")`"
+      ],
+      "answerIndex": 2,
+      "explanation": "Python-এ `join` separator string-এর method, আর ভেতরে iterable দিতে হয়।"
+    },
+    {
+      "question": "`x = 5` হলে `f\"{x=}\"` কী ছাপায়?",
+      "options": ["`5`", "`x=5`", "`{x=}`", "`x`"],
+      "answerIndex": 1,
+      "explanation": "`{x=}` debug-এর জন্য, নাম আর মান একসাথে ছাপে: `x=5`।"
+    }
+  ],
+  "recap": [
+    "Python-এ `'...'` আর `\"...\"` সমান। অনেক লাইনের prompt-এর জন্য triple quote `\"\"\"...\"\"\"`।",
+    "f-string: `f\"Hi {name}\"`। ভেতরে expression চলে, আর format spec: `{x:.2f}`, `{n:,}`, `{r:.1%}`, `{x=}`।",
+    "জনপ্রিয় method: `strip`, `lower`, `upper`, `split`, `replace`, `startswith`, `find` (না পেলে `-1`), আর `\"x\" in s`। `len(s)` দৈর্ঘ্য দেয়।",
+    "`\", \".join(items)`: join হয় separator-এর method, array-র নয়। Slicing: `s[1:4]`, `s[:2]`, `s[-1]`, `s[::-1]`।",
+    "String immutable: `s[0] = \"H\"` error; method (যেমন `strip`) নতুন string ফেরত দেয়, মূলটা বদলায় না।"
+  ]
+}

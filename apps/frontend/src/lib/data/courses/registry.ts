@@ -37,6 +37,10 @@ import {
 } from "./hermes-agent-mastery";
 
 import { CCDV_COURSE_ID, ccdvFoundationsCourse } from "./ccdv-foundations";
+import {
+  PYTHON_BOOTCAMP_COURSE_ID,
+  pythonBootcampCourse,
+} from "./python-bootcamp-js";
 
 export type CoursePlatform = "poridhi" | "udemy" | "own";
 
@@ -72,6 +76,11 @@ export const courseRegistry: CourseRegistryEntry[] = [
     id: "backend-python-aws-season-2",
     platform: "poridhi",
     course: backendPythonAwsSeason2Course,
+  },
+  {
+    id: PYTHON_BOOTCAMP_COURSE_ID,
+    platform: "own",
+    course: pythonBootcampCourse,
   },
   {
     id: HERMES_COURSE_ID,

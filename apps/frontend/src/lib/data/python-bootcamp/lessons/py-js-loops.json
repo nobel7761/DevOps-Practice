@@ -1,0 +1,142 @@
+{
+  "contentId": "py-js-loops",
+  "title": "Loop: for, while, range, enumerate, zip",
+  "sourceUrl": "https://docs.python.org/3/tutorial/controlflow.html",
+  "oneLiner": "এই lesson শেষে তুমি Python-এর for-in, range, enumerate, zip আর while দিয়ে loop লিখতে পারবে, আর বুঝবে কেন Python-এ C-style `for (let i = 0; ...)` নেই।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## একটা ছোট্ট গল্প দিয়ে শুরু করি\n\nতুমি একটা order-এর item-গুলোর দাম যোগ করছ। TypeScript-এ সবচেয়ে চেনা রূপ:\n\n```ts\nlet total = 0;\nfor (let i = 0; i < prices.length; i++) {\n  total += prices[i];\n}\n```\n\nএখানে `i` একটা counter, যেটা আসলে তোমার দরকারই ছিল না। তুমি চেয়েছিলে \"প্রতিটা দাম নিয়ে যোগ করো\"। Python এই কথাটাই সরাসরি বলতে দেয়:\n\n```python\ntotal = 0\nfor price in prices:\n    total += price\n```\n\nভাবো তুমি একটা **কনভেয়র বেল্টের সামনে দাঁড়িয়ে**। বেল্ট একটা একটা করে জিনিস সামনে আনছে, তুমি শুধু বলছ \"প্রতিটা জিনিস নিয়ে এটা করো\"। কত নম্বর জিনিস, সেই হিসাব রাখতে হচ্ছে না। **Python-এ `for` সবসময় এই `for ... in ...` ধরনের**, মানে value-গুলোর উপর দিয়ে হাঁটা। C-style `for (init; cond; step)` Python-এ নেই।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "compare",
+        "caption": "একই কাজ: TypeScript বনাম Python",
+        "beforeTitle": "TypeScript",
+        "before": "for (const p of prices) { ... }\n\nfor (let i = 0; i < 5; i++) { ... }\n\nprices.forEach((p, i) => { ... });\n\nfor (let i = 0; i < a.length; i++) {\n  use(a[i], b[i]);\n}\n\nwhile (retries < 3) { retries++; }",
+        "afterTitle": "Python",
+        "after": "for p in prices:\n    ...\n\nfor i in range(5):\n    ...\n\nfor i, p in enumerate(prices):\n    ...\n\nfor x, y in zip(a, b):\n    use(x, y)\n\nwhile retries < 3:\n    retries += 1"
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## for ... in: value-র উপর দিয়ে হাঁটা\n\nPython-এর `for x in something` **value** দেয়, JS-এর `for...of`-এর মতো। এটা JS-এর `for...in`-এর মতো **নয়** (যেটা key বা index দেয়)।\n\n```ts\nfor (const x of [10, 20]) {}   // x = 10, 20      <- Python-এর for\nfor (const k in [10, 20]) {}   // k = \"0\", \"1\"    <- Python-এ এর সমতুল্য নেই\n```\n\n```python\nfor x in [10, 20, 30]:\n    print(x)               # 10, 20, 30\n\nfor ch in \"hey\":           # string-ও iterable, অক্ষর ধরে ধরে\n    print(ch)              # h, e, y\n```\n\nlist, tuple, string, dict, set, file, `range(...)` সবকিছুর উপর `for` চলে। এগুলোকে একসাথে বলে **iterable**।\n\n### range: সংখ্যার ধারা\n\nC-style loop-এর কাজ চালায় `range`:\n\n| লেখা | কী দেয় | উদাহরণ |\n|---|---|---|\n| `range(5)` | `0, 1, 2, 3, 4` | stop আগে পর্যন্ত, stop নিজে বাদ |\n| `range(1, 6)` | `1, 2, 3, 4, 5` | `range(start, stop)` |\n| `range(0, 10, 2)` | `0, 2, 4, 6, 8` | `range(start, stop, step)` |\n| `range(10, 0, -3)` | `10, 7, 4, 1` | step ঋণাত্মক হলে উল্টো দিকে |\n\n```python\nfor i in range(1, 6):\n    print(i, end=\" \")      # 1 2 3 4 5   (end=\" \" মানে নতুন লাইন না দিয়ে space)\n```\n\n`range(5)` একটা লুকানো list নয়, একটা অলস (lazy) ধারা। তাই `range(1_000_000)` মেমরি খায় না। list চাইলে `list(range(5))` থেকে `[0, 1, 2, 3, 4]`।\n\n### enumerate: index-ও লাগলে\n\nindex দরকার হলে `range(len(x))` লিখো না, `enumerate` ব্যবহার করো। এটা `(index, value)` জোড়া দেয়:\n\n```python\nlangs = [\"python\", \"js\", \"go\"]\nfor i, lang in enumerate(langs):\n    print(i, lang)         # 0 python / 1 js / 2 go\n\nfor i, lang in enumerate(langs, start=1):\n    print(f\"{i}. {lang}\")  # 1. python / 2. js / 3. go\n```\n\nJS-এর `arr.forEach((value, index) => ...)`-এ ক্রম value, index। Python-এর `enumerate`-এ ক্রম উল্টো: **index, value**।\n\n### zip: দুটো list একসাথে\n\n```python\nnames = [\"Rahim\", \"Karim\", \"Salma\"]\nages = [30, 25, 28]\nfor name, age in zip(names, ages):\n    print(f\"{name} is {age}\")\n\nprint(dict(zip(names, ages)))   # {'Rahim': 30, 'Karim': 25, 'Salma': 28}\n```\n\n`zip` ছোট list-এর দৈর্ঘ্যে থেমে যায়: `list(zip([1, 2, 3], [\"a\", \"b\"]))` থেকে `[(1, 'a'), (2, 'b')]`।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## while, break, continue আর for...else\n\n**while** JS-এর মতোই, শুধু `( )` আর `{ }` নেই:\n\n```python\nretries = 0\nwhile retries < 3:\n    retries += 1\n    print(\"try\", retries)\n```\n\nPython-এ `++` আর `--` নেই। বাড়াতে `retries += 1`। `do...while`-ও নেই। দরকারে `while True:` লিখে ভেতরে `break` দাও।\n\n**break** পুরো loop থামায়, **continue** বর্তমান পাক ছেড়ে পরেরটায় যায়, JS-এর মতোই।\n\n### for...else: Python-এর অদ্ভুত কিন্তু কাজের জিনিস\n\n`else` আসলে loop-এরও থাকতে পারে। সেটা চলে **শুধু যদি loop `break` ছাড়া স্বাভাবিকভাবে শেষ হয়**। \"খুঁজে পাওয়া গেল কি না\" ধরনের কাজে কাজে লাগে:\n\n```python\ndef find_user(users, name):\n    for u in users:\n        if u == name:\n            print(\"found\", u)\n            break\n    else:\n        print(\"not found\")     # break হয়নি, মানে পাওয়া যায়নি\n\nfind_user([\"a\", \"b\"], \"b\")     # found b\nfind_user([\"a\", \"b\"], \"z\")     # not found\n```\n\nJS-এ এর জন্য আলাদা `found` flag variable রাখতে হতো।\n\n### dict-এর উপর loop\n\n```python\nstock = {\"apple\": 10, \"banana\": 0, \"mango\": 5}\n\nfor key in stock:                  # শুধু key\n    print(key)\n\nfor key, value in stock.items():   # key আর value একসাথে (JS-এর Object.entries)\n    print(key, value)\n\nstock.values()                     # শুধু value, যেমন sum(stock.values()) থেকে 15\n```\n\ndict-এর উপর সরাসরি `for` চালালে **key** পাওয়া যায়। JS-এর `Object.entries(obj)`-এর বদলে Python-এ `.items()`।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## JS-এর সাথে মিলিয়ে নেওয়ার ছোট তালিকা\n\n| JavaScript | Python |\n|---|---|\n| `for (const x of arr)` | `for x in arr:` |\n| `for (let i = 0; i < n; i++)` | `for i in range(n):` |\n| `arr.forEach((x, i) => ...)` | `for i, x in enumerate(arr):` |\n| `Object.entries(obj)` | `for k, v in d.items():` |\n| `for (const k in obj)` | `for k in d:` |\n| index দিয়ে দুটো array একসাথে | `for x, y in zip(a, b):` |\n| `i++` | `i += 1` |\n| `do { } while (c)` | `while True:` + `break` |\n| `arr.map(f)` / `arr.filter(f)` | সাধারণত list comprehension (পরের lesson-গুলোতে) |\n\nএকটা ছোট তথ্য: loop শেষ হওয়ার পরেও loop variable বেঁচে থাকে। `for i in range(3): pass` এর পরে `print(i)` থেকে `2` আসে। JS-এর `let i` block-এর বাইরে থাকে না, Python-এ থাকে।"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "JS developer-দের সাধারণ ভুল",
+      "markdown": "- `for (let i = 0; i < n; i++)` লেখা → `SyntaxError`। লিখতে হবে `for i in range(n):`।\n- `for k in arr` ভেবে index পাওয়ার আশা করা → Python-এ `for x in arr` **value** দেয়। index চাইলে `enumerate`।\n- `range(len(arr))` দিয়ে index loop চালানো → কাজ করে, কিন্তু Python-এর প্রথা নয়। `enumerate(arr)` পড়তে সহজ।\n- `range(1, 5)` ভেবে ১ থেকে ৫ পর্যন্ত পাওয়া → **stop বাদ যায়**। ১ থেকে ৫ চাইলে `range(1, 6)`।\n- `i++` / `i--` লেখা → `SyntaxError`। আর `++i` লিখলে error হয় না, কিন্তু কিছুই করে না (দুটো unary `+`)! লিখো `i += 1`।\n- `for k in my_dict` থেকে `(key, value)` আশা করা → শুধু key আসে। জোড়া চাইলে `.items()`।\n- loop চলাকালীন যে list-এর উপর হাঁটছ, সেটা থেকে `remove`/`append` করা → উপাদান বাদ পড়ে বা অদ্ভুত ফল আসে। নতুন list বানাও, অথবা `arr[:]` কপির উপর হাঁটো।\n- `zip` কম দৈর্ঘ্যে চুপচাপ থেমে যায়, কোনো error দেয় না। দুটো list-এর দৈর্ঘ্য সমান কিনা নিজে খেয়াল রাখো।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "কোন loop কখন বাছবে",
+        "steps": [
+          {
+            "title": "শুধু value দরকার",
+            "body": "`for item in items:` লেখো। এটাই ৮০% ক্ষেত্রে যথেষ্ট।"
+          },
+          {
+            "title": "index-ও দরকার",
+            "body": "`for i, item in enumerate(items):`। `range(len(items))` এড়িয়ে চলো।"
+          },
+          {
+            "title": "একই সাথে দুটো list দরকার",
+            "body": "`for a, b in zip(list_a, list_b):`। দৈর্ঘ্য ছোটটার সমান ধরে থামে।"
+          },
+          {
+            "title": "নির্দিষ্ট বার বা সংখ্যার ধারা দরকার",
+            "body": "`for i in range(n):` বা `range(start, stop, step)`।"
+          },
+          {
+            "title": "শর্ত মিথ্যা না হওয়া পর্যন্ত চালাও",
+            "body": "`while condition:`। retry বা polling-এর জন্য সুবিধার, কিন্তু ভেতরে condition বদলাতে ভুলো না, নইলে infinite loop।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\nপ্রথমে নিজে চেষ্টা করো, তারপর নিচে সমাধান মিলিয়ে নাও।\n\n1. **(সহজ)** `prices = [120, 80, 45]`। `for` দিয়ে প্রতিটা দাম print করো, তারপর মোট যোগফল বের করো।\n2. **(সহজ)** `range` দিয়ে `1 2 3 4 5` এক লাইনে print করো। তারপর `10, 7, 4, 1` আর `0, 2, 4, 6, 8` list আকারে বানাও।\n3. **(সহজ)** `langs = [\"python\", \"js\", \"go\"]`। `enumerate` দিয়ে `1. python`, `2. js`, `3. go` print করো (১ থেকে শুরু)।\n4. **(মাঝারি)** `names = [\"Rahim\", \"Karim\", \"Salma\"]` আর `ages = [30, 25, 28]`। `zip` দিয়ে `Rahim is 30` ধরনের লাইন print করো, তারপর একটা dict বানাও।\n5. **(মাঝারি)** `while` দিয়ে একটা retry loop লেখো: `retries` ০ থেকে শুরু, প্রতি বার `try 1`, `try 2`, `try 3` print হবে, তারপর `done 3`।\n6. **(মাঝারি)** `find_user(users, name)`: `for...else` দিয়ে পেলে `found <name>`, না পেলে `not found` print করো।\n7. **(মাঝারি)** `stock = {\"apple\": 10, \"banana\": 0, \"mango\": 5}`। `.items()` আর `continue` দিয়ে শুধু যেগুলোর stock শূন্য নয় সেগুলো print করো। তারপর মোট stock বের করো।\n8. **(চ্যালেঞ্জ)** `orders = [(\"u1\", 100), (\"u2\", 50), (\"u1\", 30)]` (user, amount)। loop চালিয়ে প্রতি user-এর মোট amount-এর একটা dict বানাও। (ইঙ্গিত: `d.get(key, 0)`)"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n```python\n# 1\nprices = [120, 80, 45]\nfor p in prices:\n    print(p)               # 120, 80, 45 (আলাদা লাইনে)\ntotal = 0\nfor p in prices:\n    total += p\nprint(total)               # 245\n\n# 2\nfor i in range(1, 6):\n    print(i, end=\" \")      # 1 2 3 4 5\nprint()\nprint(list(range(10, 0, -3)))   # [10, 7, 4, 1]\nprint(list(range(0, 10, 2)))    # [0, 2, 4, 6, 8]\n\n# 3\nlangs = [\"python\", \"js\", \"go\"]\nfor i, lang in enumerate(langs, start=1):\n    print(f\"{i}. {lang}\")\n# 1. python\n# 2. js\n# 3. go\n\n# 4\nnames = [\"Rahim\", \"Karim\", \"Salma\"]\nages = [30, 25, 28]\nfor n, a in zip(names, ages):\n    print(f\"{n} is {a}\")\n# Rahim is 30\n# Karim is 25\n# Salma is 28\nprint(dict(zip(names, ages)))   # {'Rahim': 30, 'Karim': 25, 'Salma': 28}\n\n# 5\nretries = 0\nwhile retries < 3:\n    retries += 1\n    print(\"try\", retries)\nprint(\"done\", retries)\n# try 1\n# try 2\n# try 3\n# done 3\n\n# 6\ndef find_user(users, name):\n    for u in users:\n        if u == name:\n            print(\"found\", u)\n            break\n    else:\n        print(\"not found\")\n\nfind_user([\"a\", \"b\"], \"b\")   # found b\nfind_user([\"a\", \"b\"], \"z\")   # not found\n\n# 7\nstock = {\"apple\": 10, \"banana\": 0, \"mango\": 5}\nfor k, v in stock.items():\n    if v == 0:\n        continue\n    print(k, v)\n# apple 10\n# mango 5\nprint(sum(stock.values()))   # 15\n\n# 8\norders = [(\"u1\", 100), (\"u2\", 50), (\"u1\", 30)]\ntotals = {}\nfor user, amount in orders:\n    totals[user] = totals.get(user, 0) + amount\nprint(totals)   # {'u1': 130, 'u2': 50}\n```\n\n**৮-এর ব্যাখ্যা:** `totals.get(user, 0)` key না থাকলে `0` দেয়। তাই প্রথমবার দেখা user-এর জন্য `0 + amount` হয়। JS-এ এর সমতুল্য `totals[user] = (totals[user] ?? 0) + amount`।"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "Python-এর `for x in [10, 20]` এ `x` কী পায়?",
+      "options": [
+        "index: 0, 1",
+        "value: 10, 20",
+        "key-value জোড়া",
+        "string \"0\", \"1\""
+      ],
+      "answerIndex": 1,
+      "explanation": "Python-এর `for` value দেয়, JS-এর `for...of`-এর মতো।"
+    },
+    {
+      "question": "`list(range(1, 6))` কী দেয়?",
+      "options": [
+        "`[1, 2, 3, 4, 5, 6]`",
+        "`[0, 1, 2, 3, 4, 5]`",
+        "`[2, 3, 4, 5, 6]`",
+        "`[1, 2, 3, 4, 5]`"
+      ],
+      "answerIndex": 3,
+      "explanation": "`range(start, stop)`-এ stop বাদ যায়, তাই ১ থেকে ৫।"
+    },
+    {
+      "question": "index আর value দুটোই লাগলে কোনটা প্রথা-সম্মত?",
+      "options": [
+        "`for i in range(len(x))`",
+        "`for i, v in enumerate(x)`",
+        "`for i in x.index()`",
+        "`x.forEach(...)`"
+      ],
+      "answerIndex": 1,
+      "explanation": "`enumerate` (index, value) জোড়া দেয়।"
+    },
+    {
+      "question": "`for...else`-এর `else` কখন চলে?",
+      "options": [
+        "প্রতিবার loop-এর শেষে, সবসময়",
+        "শুধু যখন `break` হয়েছে",
+        "শুধু যখন loop `break` ছাড়া শেষ হয়েছে",
+        "শুধু যখন loop একবারও চলেনি"
+      ],
+      "answerIndex": 2,
+      "explanation": "`else` চলে যদি `break` দিয়ে থামানো না হয়।"
+    },
+    {
+      "question": "`for k in my_dict:`-এ `k` কী?",
+      "options": [
+        "প্রতিটা key",
+        "প্রতিটা value",
+        "(key, value) tuple",
+        "শুধু index"
+      ],
+      "answerIndex": 0,
+      "explanation": "dict-এর উপর সরাসরি loop চালালে key পাওয়া যায়। জোড়া চাইলে `.items()`।"
+    }
+  ],
+  "recap": [
+    "Python-এর `for x in iterable:` value-র উপর দিয়ে হাঁটে (JS-এর `for...of`)। C-style `for (let i = 0; ...)` নেই।",
+    "সংখ্যার ধারা চাইলে `range(start, stop, step)`, stop বাদ যায়। index লাগলে `enumerate`, দুটো list একসাথে চালাতে `zip`।",
+    "`while` শর্ত ধরে চলে। `++` নেই, `i += 1` লেখো। `break` থামায়, `continue` পরের পাকে যায়।",
+    "`for...else`-এর `else` চলে শুধু যদি loop `break` ছাড়া শেষ হয়। \"পাওয়া গেল কি না\" ধরনের কাজে কাজে লাগে।",
+    "dict-এর উপর `for k in d` key দেয়, `for k, v in d.items()` জোড়া দেয়।"
+  ]
+}

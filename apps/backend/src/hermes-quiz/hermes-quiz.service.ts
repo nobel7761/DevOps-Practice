@@ -35,6 +35,9 @@ function resolveDataFile(contentId: string): string {
     : join(SRC_DATA_DIR, `${contentId}.json`);
 }
 
+// Hermes docs lessons and the Python Bootcamp lessons share this quiz engine.
+const QUIZ_CONTENT_ID = /^(hermes-doc|py-js)-[a-z0-9-]+$/;
+
 @Injectable()
 export class HermesQuizService {
   constructor(
@@ -45,7 +48,7 @@ export class HermesQuizService {
   ) {}
 
   private loadBank(contentId: string): SdQuestion[] {
-    if (!/^hermes-doc-[a-z0-9-]+$/.test(contentId))
+    if (!QUIZ_CONTENT_ID.test(contentId))
       throw new NotFoundException(`অচেনা lesson: ${contentId}`);
     const filePath = resolveDataFile(contentId);
     if (!existsSync(filePath)) {
@@ -64,7 +67,7 @@ export class HermesQuizService {
       .find({ userId, contentId, submittedAt: { $exists: true } })
       .sort({ createdAt: -1 })
       .exec();
-    const validId = /^hermes-doc-[a-z0-9-]+$/.test(contentId);
+    const validId = QUIZ_CONTENT_ID.test(contentId);
     return {
       contentId,
       available: validId && existsSync(resolveDataFile(contentId)),
