@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { LogOut, ShieldCheck, Trophy } from "lucide-react";
 import {
   Avatar,
   AvatarFallback,
@@ -69,6 +69,13 @@ export default function UserMenu() {
           <DropdownMenuItem asChild>
             <Link href="/admin">
               <ShieldCheck /> User approvals
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {isSuperAdmin(user) && (
+          <DropdownMenuItem asChild>
+            <Link href="/admin/leaderboard">
+              <Trophy /> Leaderboard
             </Link>
           </DropdownMenuItem>
         )}

@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { adminApi } from "@/lib/api/admin";
 import type { AuthUser } from "@/lib/api/auth";
 import { isSuperAdmin } from "@/lib/auth/access";
+import AdminNav from "./AdminNav";
 import AdminUsersTable from "./AdminUsersTable";
 
 function useAdminUsers() {
@@ -35,7 +36,8 @@ export default function AdminScreen() {
   }
   return (
     <main className="mx-auto max-w-5xl px-4 py-10">
-      <h1 className="mb-6 text-2xl font-semibold">User approvals & access</h1>
+      <h1 className="mb-4 text-2xl font-semibold">Admin</h1>
+      <AdminNav />
       <AdminContent />
     </main>
   );

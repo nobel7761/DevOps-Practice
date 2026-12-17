@@ -8,6 +8,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { UsersModule } from './users/users.module';
 import { AdminModule } from './admin/admin.module';
+import { LeaderboardModule } from './leaderboard/leaderboard.module';
 import { AuthModule } from './auth/auth.module';
 import { QuizModule } from './quiz/quiz.module';
 import { InterviewModule } from './interview/interview.module';
@@ -91,6 +92,7 @@ if (!existsSync(envPath)) {
     UsersModule,
     AuthModule,
     AdminModule,
+    LeaderboardModule,
     QuizModule,
     InterviewModule,
     NotesModule,
