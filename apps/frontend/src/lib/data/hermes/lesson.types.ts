@@ -34,6 +34,9 @@ export type DiagramSpec =
       before: string;
       afterTitle?: string;
       after: string;
+      /** Set to render that side as a syntax-highlighted code block instead of markdown. */
+      beforeLang?: string;
+      afterLang?: string;
     };
 
 export type CalloutTone = "tip" | "warning" | "info";

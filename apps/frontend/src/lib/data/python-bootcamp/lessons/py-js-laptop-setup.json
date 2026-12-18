@@ -1,0 +1,147 @@
+{
+  "contentId": "py-js-laptop-setup",
+  "title": "Starter: Laptop setup — VS Code + Jupyter (Windows ও Mac)",
+  "sourceUrl": "https://docs.astral.sh/uv/getting-started/installation/",
+  "oneLiner": "এই lesson শেষে তোমার laptop (Windows বা Mac) পুরো course-এর জন্য তৈরি থাকবে: VS Code, দরকারি extension, `uv`, Python, একটা `python-bootcamp` project, আর Jupyter, VS Code-এর ভেতরে ও browser-এ JupyterLab দুটোতেই।",
+  "blocks": [
+    {
+      "type": "markdown",
+      "markdown": "## শুরুর আগে একটা ছোট্ট গল্প\n\nনতুন office-এ প্রথম দিন। তোমাকে একটা ঝকঝকে laptop দেওয়া হলো। প্রথম দিনেই কি তুমি feature লেখো? না। আগে Node, pnpm, VS Code, ESLint, Prettier সব ঠিক করো, যাতে পরের তিন মাস কাজ মসৃণভাবে চলে।\n\nPython course-এর আগেও আমরা ঠিক এটাই করব, **একবারই**, ভালো করে। এরপর প্রতিটা lesson-এ শুধু code লিখবে আর চালাবে।\n\nএই course-এ code চালানোর দুটো জায়গা থাকবে:\n\n| জায়গা | কখন ব্যবহার করব | JS দুনিয়ায় কাছাকাছি |\n|---|---|---|\n| **`.py` ফাইল** (VS Code) | আসল project, script, app | `.ts` ফাইল + `tsx main.ts` |\n| **Notebook `.ipynb`** (VS Code বা JupyterLab) | ছোট ছোট experiment, data দেখা, LLM-এর response দেখা | browser DevTools console, তবে save করা যায় |\n\n### আমরা কী কী install করব\n\n| Tool | কাজ | JS-এ সমতুল্য |\n|---|---|---|\n| **VS Code** | editor | VS Code (একই!) |\n| **Git** | version control | Git |\n| **`uv`** | Python install, project, library, চালানো | `nvm` + `pnpm` একসাথে |\n| **Python** | ভাষাটা নিজে (`uv` এনে দেবে) | Node.js |\n| **`ipykernel`** | notebook-কে project-এর Python দিয়ে চালায় | — |\n| **`jupyterlab`** | browser-এ notebook-এর পূর্ণ app | — |\n| **`ruff`** | lint + format | ESLint + Prettier |\n\n> 💡 **কোথায় ক্লিক করে code চালাবে?** এই course-এর প্রতিটা Python বা terminal code block-এর ওপরের ডানদিকে **▶ কীভাবে চালাবো?** লেখা আছে। চাপলে VS Code ও Jupyter দুটোর জন্যই step-by-step ধাপ দেখাবে। তাই lesson-এর লেখা ছোট থাকে, আর দরকার হলে ধাপগুলো এক click-এ পাওয়া যায়।"
+    },
+    {
+      "type": "diagram",
+      "diagram": {
+        "kind": "steps",
+        "caption": "পুরো setup-এর রোডম্যাপ (একবারই করতে হবে, ~৩০ মিনিট)",
+        "steps": [
+          {
+            "title": "VS Code + Git",
+            "body": "editor আর version control install।"
+          },
+          {
+            "title": "uv + Python",
+            "body": "`uv` install, তারপর `uv python install 3.13`।"
+          },
+          {
+            "title": "Extension",
+            "body": "Python, Jupyter, Ruff, Even Better TOML।"
+          },
+          {
+            "title": "Settings",
+            "body": "save করলেই format, notebook-এ line number ইত্যাদি।"
+          },
+          {
+            "title": "Course project",
+            "body": "`python-bootcamp` folder, `uv init`, `uv add --dev ipykernel jupyterlab ruff`।"
+          },
+          {
+            "title": "Jupyter যাচাই",
+            "body": "VS Code notebook আর browser-এ JupyterLab, দুটোতেই একটা cell চালানো।"
+          }
+        ]
+      }
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Step 1: VS Code আর Git\n\n### Windows\n\nWindows 11-এ `winget` আগে থেকেই আছে। **Start menu → Terminal** খোলো (PowerShell) আর চালাও:\n\n```bash\nwinget install -e --id Microsoft.VisualStudioCode\nwinget install -e --id Git.Git\n```\n\ninstaller দিয়ে করলে (code.visualstudio.com থেকে) এই দুটো box অবশ্যই tick দিও:\n\n- ✅ **Add to PATH** (terminal-এ `code .` কাজ করবে)\n- ✅ **Add \"Open with Code\" action** (folder-এ right-click করে খোলা যাবে)\n\n### Mac\n\n```bash\nbrew install --cask visual-studio-code\nxcode-select --install     # Git আর দরকারি developer tool\n```\n\nMac-এ তারপর VS Code খুলে **`Cmd + Shift + P`** → `Shell Command: Install 'code' command in PATH` চালাও।\n\n### যাচাই\n\n**নতুন** terminal খুলে (পুরোনোটা নতুন PATH জানে না):\n\n```bash\ncode --version\ngit --version\n```\n\nদুটোই একটা version ছাপলে তুমি তৈরি।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Step 2: `uv` আর Python\n\n`uv` আমাদের Python-ও install করে দেবে, তাই python.org থেকে আলাদা করে Python নামানোর দরকার নেই।\n\n### Windows (PowerShell)\n\n```bash\npowershell -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\"\n```\n\n(বিকল্প: `winget install --id=astral-sh.uv -e`)\n\n### Mac\n\n```bash\ncurl -LsSf https://astral.sh/uv/install.sh | sh\n```\n\n(বিকল্প: `brew install uv`)\n\n### Python install আর যাচাই\n\nterminal **বন্ধ করে আবার খোলো**, তারপর:\n\n```bash\nuv --version\nuv python install 3.13\nuv python list --only-installed\n```\n\nশেষ command-এ `cpython-3.13...` দেখলেই হলো।\n\n> **Windows-এ একটা ফাঁদ:** terminal-এ `python` লিখলে Microsoft Store খুলে যায়? ওটা Windows-এর একটা নকল shortcut। **Settings → Apps → Advanced app settings → App execution aliases**-এ গিয়ে `python.exe` আর `python3.exe` বন্ধ করে দাও। আমরা যদিও সবসময় `uv run` ব্যবহার করব, তাই এতে সাধারণত সমস্যা হয় না।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Step 3: VS Code extension (যা যা লাগবে)\n\nVS Code-এ বাঁদিকের **Extensions** icon (`Ctrl + Shift + X`, Mac: `Cmd + Shift + X`) চাপো, নাম লিখে খুঁজে **Install** চাপো।\n\n### অবশ্যই লাগবে\n\n| Extension | ID | কী করে | JS-এ সমতুল্য |\n|---|---|---|---|\n| **Python** (Microsoft) | `ms-python.python` | Python চালানো, interpreter বাছা। সাথে **Pylance** (autocomplete, type check) আর **Python Debugger** নিজে থেকে আসে | built-in TS support |\n| **Jupyter** (Microsoft) | `ms-toolsai.jupyter` | VS Code-এর ভেতরে `.ipynb` notebook খোলা ও চালানো | — |\n| **Ruff** (Astral) | `charliermarsh.ruff` | ভুল ধরা আর code সুন্দর করা, খুব দ্রুত | ESLint + Prettier |\n| **Even Better TOML** | `tamasfe.even-better-toml` | `pyproject.toml`-এ রং আর ভুল ধরা | `package.json` IntelliSense |\n\n### থাকলে ভালো (optional)\n\n| Extension | ID | কেন |\n|---|---|---|\n| **Data Wrangler** | `ms-toolsai.datawrangler` | পরে pandas শেখার সময় table সুন্দর করে দেখায় |\n| **Error Lens** | `usernamehw.errorlens` | error লাইনের পাশেই লিখে দেখায় |\n| **GitLens** | `eamodio.gitlens` | কে কখন কোন লাইন বদলেছে |\n\n### এক command-এ সব (terminal থেকে)\n\n```bash\ncode --install-extension ms-python.python\ncode --install-extension ms-toolsai.jupyter\ncode --install-extension charliermarsh.ruff\ncode --install-extension tamasfe.even-better-toml\n```\n\n**Pylance**, **Python Debugger** আর Jupyter-এর সঙ্গী extension-গুলো (Renderers, Keymap ইত্যাদি) নিজে থেকেই সাথে install হয়।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Step 4: VS Code settings (best feel-এর জন্য)\n\n**`Ctrl + Shift + P`** (Mac: `Cmd + Shift + P`) → `Preferences: Open User Settings (JSON)`। ফাইলে আগে থেকে কিছু থাকলে সেগুলো রেখে, `{ }`-এর ভেতরে এগুলো যোগ করো:\n\n```json\n{\n  \"[python]\": {\n    \"editor.defaultFormatter\": \"charliermarsh.ruff\",\n    \"editor.formatOnSave\": true,\n    \"editor.codeActionsOnSave\": {\n      \"source.organizeImports\": \"explicit\"\n    }\n  },\n  \"notebook.formatOnSave.enabled\": true,\n  \"notebook.lineNumbers\": \"on\",\n  \"notebook.output.scrolling\": true,\n  \"python.analysis.typeCheckingMode\": \"basic\",\n  \"python.analysis.inlayHints.functionReturnTypes\": true,\n  \"python.terminal.activateEnvironment\": true,\n  \"files.exclude\": {\n    \"**/__pycache__\": true,\n    \"**/.ipynb_checkpoints\": true\n  }\n}\n```\n\n| Setting | কী পাবে |\n|---|---|\n| `formatOnSave` + Ruff | `Ctrl + S` চাপলেই code সুন্দর হয়ে যায়, Prettier-এর মতো |\n| `organizeImports` | save করলে `import` সাজানো থাকে |\n| `notebook.formatOnSave.enabled` | notebook cell-ও save-এ format হয় |\n| `notebook.lineNumbers` | cell-এ line number, error খুঁজতে সুবিধা |\n| `notebook.output.scrolling` | লম্বা output-এ পুরো notebook লম্বা হয়ে যায় না |\n| `typeCheckingMode: basic` | Pylance হালকা type ভুল ধরে, TypeScript-এর মতো অনুভূতি |\n| `inlayHints.functionReturnTypes` | function কী return করে, পাশে ছোট করে দেখায় |\n| `files.exclude` | Python-এর cache folder Explorer থেকে লুকানো থাকে |"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Step 5: course-এর project বানানো\n\nপুরো course-এর practice এক জায়গায় রাখব: **`python-bootcamp`** নামের একটা uv project। প্রতিটা lesson-এর **▶ কীভাবে চালাবো?** গাইড এই folder ধরে নিয়েই লেখা।\n\n```bash\n# home folder-এ যাও (Windows PowerShell ও Mac দুটোতেই চলে)\ncd ~\nmkdir dev\ncd dev\n\nuv init python-bootcamp\ncd python-bootcamp\nuv add --dev ipykernel jupyterlab ruff\ncode .\n```\n\nশেষ command `code .` VS Code-এ folder-টা খুলে দেবে। এখন তোমার folder-এ যা থাকবে:\n\n| ফাইল/folder | কী |\n|---|---|\n| `pyproject.toml` | project-এর তালিকা (≈ `package.json`) |\n| `main.py` | প্রথম Python ফাইল |\n| `.python-version` | কোন Python (≈ `.nvmrc`) |\n| `.venv/` | project-এর নিজস্ব Python আর library (≈ `node_modules`) |\n| `uv.lock` | হুবহু version-এর তালিকা (≈ `pnpm-lock.yaml`) |\n\n### VS Code-কে project-এর Python চেনানো\n\n1. **`Ctrl + Shift + P`** → `Python: Select Interpreter`\n2. তালিকা থেকে **`.venv`** লেখা Python (`./.venv/Scripts/python.exe` Windows-এ, `./.venv/bin/python` Mac-এ) বেছে নাও।\n3. নিচের ডানদিকের status bar-এ এখন `3.13.x ('.venv')`-এর মতো কিছু দেখাবে।\n\nVS Code এই পছন্দ মনে রাখে। পরের বার folder খুললে আবার করতে হবে না।\n\n> **কেন `Documents` বা Desktop-এ নয়?** Windows-এ ওগুলো অনেক সময় OneDrive-এ sync হয়। `.venv`-এ হাজার হাজার ছোট ফাইল থাকে; sync হলে সব ধীর হয়ে যায়, মাঝে মাঝে ফাইল আটকেও যায়।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Step 6: Jupyter, দুই ভাবে\n\n### (A) VS Code-এর ভেতরে notebook (প্রতিদিনের জন্য সেরা)\n\n1. Explorer-এ **New File** → নাম দাও **`playground.ipynb`**। notebook view খুলবে।\n2. ওপরের ডানদিকে **Select Kernel** → **Python Environments** → **`.venv`** বেছে নাও।\n3. প্রথম cell-এ লেখো `print(\"Hello Jupyter\")` আর **`Shift + Enter`** চাপো।\n4. নিচে `Hello Jupyter` দেখালেই সব ঠিক।\n\n### (B) Browser-এ JupyterLab (বড় data নিয়ে কাজ, বা আলাদা window চাইলে)\n\n```bash\ncd python-bootcamp\nuv run jupyter lab\n```\n\nbrowser নিজে খুলবে। বাঁদিকে `playground.ipynb` দেখবে; খুলে একটা cell চালাও। kernel-এর নাম **Python 3 (ipykernel)**। `uv run` দিয়ে চালিয়েছ বলে এটাই তোমার `.venv`। কাজ শেষে terminal-এ **`Ctrl + C`**।\n\n### কোনটা কখন?\n\n| | VS Code notebook | JupyterLab |\n|---|---|---|\n| শুরু করা | ফাইল খুললেই | terminal-এ `uv run jupyter lab` |\n| Autocomplete, Ruff, Git | সব আছে | সীমিত |\n| `.py` আর notebook পাশাপাশি | হ্যাঁ, একই window | আলাদা |\n| বড় table, অনেক chart | চলে | একটু বেশি আরামদায়ক |\n| এই course-এ আমার পরামর্শ | **প্রতিদিন এটা** | মাঝে মাঝে, বা পছন্দ হলে |\n\n### Notebook-এর দরকারি shortcut\n\nCell-এর বাইরে (বাঁদিকে নীল দাগ, **command mode**, `Esc` চাপলে আসে):\n\n| Shortcut | কাজ |\n|---|---|\n| `Shift + Enter` | cell চালাও, পরের cell-এ যাও |\n| `Ctrl + Enter` | cell চালাও, এখানেই থাকো |\n| `A` / `B` | ওপরে / নিচে নতুন cell |\n| `D D` (দুবার) | cell মুছে ফেলো |\n| `M` / `Y` | cell-কে Markdown / Code বানাও |\n| `Enter` | cell-এর ভেতরে লেখা শুরু (edit mode) |\n\n**Restart** (kernel আবার শুরু) আর **Run All** ওপরের toolbar-এ আছে। কোনো ফল অদ্ভুত লাগলে আগে এই দুটো চাপো।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## Step 7: শেষ যাচাই (health check)\n\nনিচের code দুই জায়গাতেই চালাও: একবার `check.py` ফাইল হিসেবে, একবার `playground.ipynb`-এর একটা cell-এ। কীভাবে চালাবে জানতে code block-এর ওপরের **▶ কীভাবে চালাবো?** চাপো। এটাই তোমার প্রথম অনুশীলন।\n\n```python\nimport platform\nimport sys\n\nprint(\"Python:\", sys.version.split()[0])\nprint(\"কোথা থেকে চলছে:\", sys.executable)\nprint(\"OS:\", platform.system())\nprint(\"venv-এ আছি?\", sys.prefix != sys.base_prefix)\n```\n\n**সঠিক ফল** দেখতে মোটামুটি এরকম:\n\n```text\nPython: 3.13.1\nকোথা থেকে চলছে: C:\\Users\\তোমার-নাম\\dev\\python-bootcamp\\.venv\\Scripts\\python.exe\nOS: Windows\nvenv-এ আছি? True\n```\n\nদুটো জিনিস মিলিয়ে নাও:\n\n- **path-এ `.venv` আছে**। তার মানে project-এর Python চলছে, system-এর নয়।\n- **`venv-এ আছি? True`**। `False` হলে interpreter বা kernel ভুল বাছা হয়েছে; Step 5 আর Step 6 আবার দেখো।"
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "title": "আটকে গেলে: সাধারণ সমস্যা ও সমাধান",
+      "markdown": "- **`uv` / `code` is not recognized (Windows) বা command not found (Mac)**: install-এর পর terminal (আর VS Code) পুরো বন্ধ করে আবার খোলো। নতুন PATH শুধু নতুন window-ই চেনে।\n- **PowerShell-এ \"running scripts is disabled on this system\"**: একবার চালাও `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, তারপর terminal আবার খোলো।\n- **Kernel-এর তালিকায় `.venv` নেই**: আগে `uv add --dev ipykernel` হয়েছে কিনা দেখো, তারপর `Ctrl + Shift + P` → `Developer: Reload Window`।\n- **Notebook-এ `ModuleNotFoundError`, অথচ `uv run` ঠিক চলে**: notebook অন্য Python-এ চলছে। ওপরের ডানদিকের kernel থেকে `.venv` বেছে নাও।\n- **`python` লিখলে Microsoft Store খোলে**: App execution aliases বন্ধ করো (Step 2 দেখো), অথবা শুধু `uv run python` ব্যবহার করো।\n- **JupyterLab খুলছে না**: terminal-এ ছাপা `http://localhost:8888/lab?token=...` link-টা হাতে browser-এ খোলো। port ব্যস্ত থাকলে Jupyter নিজেই `8889` নেয়।\n- **Save করলে format হচ্ছে না**: Ruff extension install আছে কিনা আর settings JSON-এ `\"editor.defaultFormatter\": \"charliermarsh.ruff\"` ঠিকভাবে বসেছে কিনা দেখো।"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## 🏋️ Practice: নিজে করে দেখো\n\n1. **(সহজ)** `uv --version`, `code --version`, `git --version`: তিনটাই চালাও আর version লিখে রাখো।\n2. **(সহজ)** VS Code-এর Extensions panel-এ গিয়ে দেখো Python, Pylance, Python Debugger, Jupyter আর Ruff, পাঁচটাই install আছে।\n3. **(মাঝারি)** `python-bootcamp`-এ `check.py` বানিয়ে Step 7-এর code `.py` ফাইল হিসেবে চালাও। path-এ `.venv` আছে কিনা দেখো।\n4. **(মাঝারি)** একই code `playground.ipynb`-এর একটা cell-এ চালাও, প্রথমে VS Code-এ, তারপর JupyterLab-এ।\n5. **(চ্যালেঞ্জ)** `check.py`-এ ইচ্ছা করে বাজে formatting করো, যেমন `x=[1,2,3]` আর বাড়তি ফাঁকা লাইন। `Ctrl + S` চাপো। Ruff কী বদলে দিল?"
+    },
+    {
+      "type": "markdown",
+      "markdown": "## ✅ সমাধান (আগে নিজে চেষ্টা করেছ তো?)\n\n1. তিনটাই একটা করে version number ছাপবে। কোনোটা \"not recognized\" বললে terminal বন্ধ করে আবার খোলো।\n2. Extensions panel-এর সার্চ বক্সে `@installed` লিখলে install থাকা সব extension দেখাবে।\n3. ও 4. তিন জায়গাতেই `venv-এ আছি? True` আর path-এ `python-bootcamp` ও `.venv` দেখাবে। JupyterLab-এ কাজ শেষে terminal-এ `Ctrl + C`।\n5. Ruff সাজিয়ে দেবে এভাবে:\n\n```python\nx = [1, 2, 3]\n```\n\ncomma-র পরে space, `=`-এর দুপাশে space, বাড়তি ফাঁকা লাইন বাদ। ঠিক Prettier-এর মতো, তুমি কিছু না করেই।"
+    }
+  ],
+  "quiz": [
+    {
+      "question": "এই course-এ Python install করব কীভাবে?",
+      "options": [
+        "python.org থেকে installer নামিয়ে",
+        "`uv python install 3.13` দিয়ে",
+        "Microsoft Store থেকে",
+        "`npm install python` দিয়ে"
+      ],
+      "answerIndex": 1,
+      "explanation": "`uv` নিজেই Python এনে দেয় আর project-এর সাথে মিলিয়ে রাখে, তাই আলাদা installer লাগে না।"
+    },
+    {
+      "question": "VS Code-এ Python-এর জন্য কোন extension-টা ESLint + Prettier-এর কাজ করে?",
+      "options": ["Pylance", "Jupyter", "Ruff", "Even Better TOML"],
+      "answerIndex": 2,
+      "explanation": "Ruff lint (ভুল ধরা) আর format (সাজানো) দুটোই করে, খুব দ্রুত।"
+    },
+    {
+      "question": "`uv add --dev ipykernel` কেন দরকার?",
+      "options": [
+        "notebook যাতে project-এর `.venv`-এর Python দিয়ে চলে",
+        "VS Code-কে দ্রুত চালানোর জন্য",
+        "Git install করার জন্য",
+        "Python-কে Windows-এ চালু করার জন্য"
+      ],
+      "answerIndex": 0,
+      "explanation": "`ipykernel` থাকলেই `.venv` notebook-এর kernel হিসেবে তালিকায় আসে।"
+    },
+    {
+      "question": "Health check-এ `venv-এ আছি? False` এলে মানে কী?",
+      "options": [
+        "Python ঠিকমতো install হয়নি",
+        "VS Code-এর extension নষ্ট",
+        "সব ঠিক আছে, এটাই স্বাভাবিক",
+        "ভুল interpreter বা kernel বাছা হয়েছে, project-এর `.venv` নয়"
+      ],
+      "answerIndex": 3,
+      "explanation": "`Python: Select Interpreter` বা notebook-এর kernel থেকে `.venv` বেছে নিলে `True` হবে।"
+    },
+    {
+      "question": "Browser-এ JupyterLab চালু করার সঠিক command কোনটা (project folder থেকে)?",
+      "options": [
+        "`jupyter start`",
+        "`uv lab open`",
+        "`uv run jupyter lab`",
+        "`code --jupyter`"
+      ],
+      "answerIndex": 2,
+      "explanation": "`uv run` project-এর `.venv` থেকে `jupyter lab` চালায়, তাই kernel-ও সেই `.venv`।"
+    }
+  ],
+  "recap": [
+    "Setup একবারই: VS Code + Git, `uv` + `uv python install 3.13`, তারপর `python-bootcamp` project।",
+    "দরকারি extension: Python (সাথে Pylance ও Debugger), Jupyter, Ruff, Even Better TOML।",
+    "Settings-এ Ruff দিয়ে format-on-save চালু, ঠিক Prettier-এর মতো অনুভূতি।",
+    "`uv add --dev ipykernel jupyterlab ruff`: VS Code notebook-এ `.venv` kernel, আর browser-এ `uv run jupyter lab`।",
+    "Health check-এ path-এ `.venv` আর `venv-এ আছি? True` দেখা মানে সব ঠিক।",
+    "প্রতিটা code block-এর **▶ কীভাবে চালাবো?** চাপলে VS Code ও Jupyter-এর step-by-step ধাপ পাবে।"
+  ]
+}

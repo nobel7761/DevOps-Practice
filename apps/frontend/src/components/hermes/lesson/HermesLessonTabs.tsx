@@ -14,6 +14,7 @@ import type { HermesLesson } from "@/lib/data/hermes/lesson.types";
 import { lessonToMarkdown } from "@/lib/data/hermes/lesson-to-markdown";
 import { SdQuiz } from "@/components/system-design/quiz/SdQuiz";
 import LessonBlockView from "./LessonBlockView";
+import LessonCodeActions from "./LessonCodeActions";
 import LessonRecap from "./LessonRecap";
 
 const TAB_TRIGGER_CLASS =
@@ -39,9 +40,11 @@ export default function HermesLessonTabs({ lesson }: { lesson: HermesLesson }) {
       <TabsContent value="lesson">
         <Card>
           <CardContent>
-            {lesson.blocks.map((block, index) => (
-              <LessonBlockView key={index} block={block} />
-            ))}
+            <LessonCodeActions contentId={lesson.contentId}>
+              {lesson.blocks.map((block, index) => (
+                <LessonBlockView key={index} block={block} />
+              ))}
+            </LessonCodeActions>
             <LessonRecap points={lesson.recap} />
           </CardContent>
         </Card>

@@ -43,6 +43,10 @@ const weeks: BootcampWeek[] = [
         title: "০. শুরু করি",
         lessons: [
           {
+            slug: "laptop-setup",
+            title: "Starter: Laptop setup — VS Code + Jupyter (Windows ও Mac)",
+          },
+          {
             slug: "why-python",
             title: "Python কেন AI Engineer-এর ভাষা? JS vs Python mindset",
           },

@@ -2,6 +2,7 @@
 
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
+import { useCodeBlockActions } from "./CodeBlockActions";
 
 const SHELL_LANGUAGES = new Set([
   "bash",
@@ -20,6 +21,8 @@ export default function CodeBlock({
   code: string;
 }) {
   const isShell = !language || SHELL_LANGUAGES.has(language.toLowerCase());
+  const renderActions = useCodeBlockActions();
+  const actions = renderActions?.({ language, code });
 
   return (
     <div className="my-4 overflow-hidden rounded-lg border border-border shadow-sm">
@@ -30,6 +33,7 @@ export default function CodeBlock({
         <span className="ml-2 font-mono text-xs text-neutral-400">
           {isShell ? "bash" : language}
         </span>
+        {actions && <div className="ml-auto flex items-center">{actions}</div>}
       </div>
       <SyntaxHighlighter
         language={isShell ? "bash" : language}
